@@ -213,7 +213,7 @@
 | 文件 | 作用 |
 |---|---|
 | `apps/web/src/services/motionAnalysis.ts` | 动作分析编排：抽帧结果 → 引擎调用 → 结果组装 |
-| `apps/web/src/services/motion-engine/` | 质量、特征、视角、识别、分段、步态、证据（见 `docs/engineering/motion-analysis-v2.md`） |
+| `apps/web/src/services/motion-engine/` | 质量、特征、视角、识别、分段、步态、证据（见 [motion-analysis-v2.md](motion-analysis-v2.md)） |
 | `apps/web/src/services/motionRules.ts` | 规则与阈值（v4） |
 | `apps/web/src/services/motionConsistency.ts` | 关注项置信度公式 |
 | `apps/web/src/services/motionKinematics.ts` | Savitzky–Golay 求导 |
