@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 2,
+  "clip": "deadlift-gym",
+  "annotationStatus": "provisional",
+  "annotator": "agent (关键帧复核 2026-11-28)",
+  "reviewedBy": null,
+  "source": "Pexels 20549943（a man is lifting a barbell in a gym，竖屏 1080x1920）",
+  "sourceNote": "Pexels License 免费使用；入库的是逐帧姿态序列，原视频不进仓库",
+  "fps": 15,
+  "aspect": 0.5625,
+  "durationSec": 16,
+  "action": "deadlift",
+  "movementFamily": "strength",
+  "view": "oblique",
+  "viewNote": "斜侧 3/4（相机在受试者左前方）；髋铰链可见，矢状面角度可参考但非纯侧面",
+  "activeIntervals": [
+    {
+      "startMs": 0,
+      "endMs": 16000
+    }
+  ],
+  "reps": [
+    {
+      "startMs": 1933,
+      "bottomMs": 2800,
+      "endMs": 3133
+    },
+    {
+      "startMs": 3867,
+      "bottomMs": 4000,
+      "endMs": 5067
+    },
+    {
+      "startMs": 5933,
+      "bottomMs": 6667,
+      "endMs": 7133
+    },
+    {
+      "startMs": 8133,
+      "bottomMs": 9000,
+      "endMs": 9333
+    },
+    {
+      "startMs": 10333,
+      "bottomMs": 10733,
+      "endMs": 11533
+    },
+    {
+      "startMs": 12600,
+      "bottomMs": 13000,
+      "endMs": 13867
+    }
+  ],
+  "partialRepetitions": [],
+  "gaitCycles": null,
+  "gaitSubtype": null,
+  "issues": [],
+  "angleKeys": [],
+  "notes": "真实健身房多人场景；主体为画面中央杠铃硬拉，逐底帧复核 6 次最低点（髋角 ~80–100°）。背景另有人坐着/站立，但主体始终居中。视角估计 oblique 与画面一致。"
+}

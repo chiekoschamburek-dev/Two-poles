@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 2,
+  "clip": "deadlift-home",
+  "annotationStatus": "provisional",
+  "annotator": "agent (关键帧复核 2026-11-28)",
+  "reviewedBy": null,
+  "source": "Mixkit 49436（woman practicing a deadlift in a home gym，720p）",
+  "sourceNote": "Mixkit License 免费使用、无水印；入库的是逐帧姿态序列，原视频不进仓库",
+  "fps": 15,
+  "aspect": 1.7777777777777777,
+  "durationSec": 9,
+  "action": "deadlift",
+  "movementFamily": "strength",
+  "view": "oblique",
+  "viewNote": "侧后方 3/4（可见部分背部与左侧髋铰链）；不是纯侧拍，角度类结论降级",
+  "activeIntervals": [
+    {
+      "startMs": 0,
+      "endMs": 9000
+    }
+  ],
+  "reps": [
+    {
+      "startMs": 733,
+      "bottomMs": 2067,
+      "endMs": 3000
+    },
+    {
+      "startMs": 6067,
+      "bottomMs": 7200,
+      "endMs": 8333
+    }
+  ],
+  "partialRepetitions": [],
+  "gaitCycles": null,
+  "gaitSubtype": null,
+  "issues": [],
+  "angleKeys": [],
+  "notes": "家庭健身房杠铃硬拉 2 次（髋角 ~90–100°），逐底帧复核与区间一致。视角估计 oblique 与 3/4 机位一致；不要当纯侧面数据用。"
+}

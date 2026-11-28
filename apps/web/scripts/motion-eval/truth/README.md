@@ -6,7 +6,7 @@
 ## 夹具覆盖（2026-11-28）
 
 冻结夹具已入仓库（`../fixtures/*.series.json` + `manifest.json`），CI 能真跑 `--gate`。
-当前 **4/7** 有夹具，均通过：
+当前 **6/7** 有夹具，均通过：
 
 | clip | 素材来源 | 状态 |
 |---|---|---|
@@ -14,11 +14,12 @@
 | easy-run | `apps/web/public/demo-videos/easy-run.mp4` | ✅ 已冻结 |
 | sit-to-stand | `apps/web/public/demo-videos/sit-to-stand.mp4` | ✅ 已冻结 |
 | mmfit-squat | MM-Fit `w00_rgb.mp4` 第 1 组深蹲（CC BY 4.0） | ✅ 替代 `test_squat`，已冻结 |
-| deadlift-demo | `.scratch/deadlift-demo.webm` | ⏳ 缺素材 |
-| peso-muerto | `.scratch/peso-muerto.webm` | ⏳ 缺素材 |
-| peso-muerto-sumo | `.scratch/peso-muerto-sumo.webm` | ⏳ 缺素材 |
+| deadlift-gym | Pexels 20549943（斜侧 3/4，6 次） | ✅ 替代 `deadlift-demo`，已冻结 |
+| deadlift-home | Mixkit 49436（侧后 3/4，2 次） | ✅ 替代 `peso-muerto`，已冻结 |
+| peso-muerto-sumo | `.scratch/peso-muerto-sumo.webm` | ⏳ 仍缺素材（无公开相扑硬拉片段） |
 
 被替代/未恢复的原真值放在 `legacy/`（含说明），不参与门禁覆盖率。
+替代片段只入库逐帧姿态序列，原视频不进仓库；真值按新画面重新标注，不复用旧名字。
 
 ### 数据集替代样本：mmfit-squat
 
@@ -41,6 +42,28 @@
 3. `snapshot(t)` 导出原始帧逐底复核，写新真值（新的 clip 名），再 `eval:fixtures` 冻结。
 
 原视频只作本地取帧用，不进仓库；入库的是逐帧姿态序列。
+
+### 库存素材替代：deadlift-gym / deadlift-home
+
+两条常规硬拉原素材（`deadlift-demo`、`peso-muerto`）同样不可恢复，改用可免费使用的库存片段：
+
+| clip | 来源 | 内容 | 许可 |
+|---|---|---|---|
+| `deadlift-gym` | Pexels `20549943`（a man is lifting a barbell in a gym，竖屏 1080×1920，16s） | 斜侧 3/4、杠铃硬拉 6 次 | Pexels License（免费使用/可修改） |
+| `deadlift-home` | Mixkit `49436`（woman practicing a deadlift in a home gym，720p，9s） | 侧后方 3/4、杠铃硬拉 2 次 | Mixkit License（免费、无水印） |
+
+两条都按逐底帧复核后重新标注；真值里的 `view` 记为 **oblique**——`deadlift-gym` 是左前方 3/4、
+`deadlift-home` 是侧后方 3/4，视角估计器给出的也是 oblique，与画面一致。
+
+**视角估计的已知局限**：纯侧面机位做硬拉时，弯腰帧会把「肩/髋分离比」拉高，`estimateView`
+可能判成 oblique（本批在 Mixkit 49436 上实测分离比 0.406、yaw≈60°）。选数据集/库存素材时，
+先用 `eval:replay` 的 E 列确认 action/view/count 三项都与画面一致，再冻结。
+
+### 仍未覆盖：peso-muerto-sumo
+
+原片是「正面 10.4s 后切侧面」的相扑硬拉；公开库存里没找到可用的相扑硬拉片段
+（Pexels/Mixkit 的相扑相关结果要么是常规硬拉、要么是正面机位——正面 2D 髋角被压缩，
+引擎无法分割计数）。这条真值保留在顶层作为未覆盖项，`--gate` 会显式列出。
 
 补齐方式（需要原始素材）：
 
@@ -109,13 +132,15 @@ landmarks 会让 easy-run 被判成 deadlift（2026-11-27 实测），不要用 
 ## 各片重点
 
 - `sit-to-stand`: 只有坐下没有起身，`reps` 必须为空，另记 1 次 `descent-only`。
-- `peso-muerto`（legacy，待补）: 第二次硬拉中段黑屏约 6 秒，记 `occluded-cycle`，不计完整次数。
-- `deadlift-demo`（legacy，待补）: 首尾各一次半程，中间才是完整 1 次；视角为背向 3/4。
-- `peso-muerto-sumo`（legacy，待补）: 实际是侧拍；相扑站距沿镜头轴展开，本片不可评估。
+- `peso-muerto`（legacy，已由 `deadlift-home` 替代）: 第二次硬拉中段黑屏约 6 秒，记 `occluded-cycle`，不计完整次数。
+- `deadlift-demo`（legacy，已由 `deadlift-gym` 替代）: 首尾各一次半程，中间才是完整 1 次；视角为背向 3/4。
+- `peso-muerto-sumo`（仍未覆盖）: 实际是侧拍；相扑站距沿镜头轴展开，本片不可评估。
 - `easy-run`: 背向跑，步频 121 低于旧 140 门槛，但仍是跑步。
 - `brisk-walk`: 步行，不应套深蹲或跑姿结论。
 - `mmfit-squat`: 正面徒手深蹲 10 次，膝角最低约 75°；单次动作 600–733ms，
   用于验证「快速连续重复」的计数与 `OFFLINE_TIMING.minRepMs` 口径。
+- `deadlift-gym`: 斜侧 3/4 杠铃硬拉 6 次；背景另有人，主体始终居中。
+- `deadlift-home`: 侧后方 3/4 杠铃硬拉 2 次；不是纯侧拍，角度类结论降级。
 
 ## 口径说明
 

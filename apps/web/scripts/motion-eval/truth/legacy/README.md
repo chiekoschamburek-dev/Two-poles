@@ -5,8 +5,8 @@
 | 文件 | 原素材 | 状态 |
 |---|---|---|
 | `test_squat.json` | `data_demo/test_squat.mp4` | 已由 `mmfit-squat.json`（MM-Fit w00 第 1 组深蹲，CC BY 4.0）替代 |
-| `deadlift-demo.json` | `.scratch/deadlift-demo.webm` | 未恢复；如需补回，用公开硬拉数据集重建并重新标注 |
-| `peso-muerto.json` | `.scratch/peso-muerto.webm` | 未恢复 |
-| `peso-muerto-sumo.json` | `.scratch/peso-muerto-sumo.webm` | 未恢复 |
+| `deadlift-demo.json` | `.scratch/deadlift-demo.webm` | 已由 `deadlift-gym.json`（Pexels 20549943）替代 |
+| `peso-muerto.json` | `.scratch/peso-muerto.webm` | 已由 `deadlift-home.json`（Mixkit 49436）替代 |
+| `peso-muerto-sumo.json`（仍在顶层，未覆盖） | `.scratch/peso-muerto-sumo.webm` | 未恢复；无公开相扑硬拉片段，暂保留为未覆盖项 |
 
 **不要**把这里的文件名直接改回 `truth/` 顶层——那会让门禁以为对应夹具存在并产生误导性的未覆盖/失败。替代素材必须新写一份真值（新的 `clip` 名），不要复用旧名字。

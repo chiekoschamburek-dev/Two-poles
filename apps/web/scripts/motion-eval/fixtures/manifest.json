@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "frozenAt": "2026-11-28T11:03:55.464Z",
+  "frozenAt": "2026-11-28T13:44:12.299Z",
   "note": "replay 只读 fixtures/；刷新夹具必须显式重跑 freeze-fixtures，保证评测数据变更可审计",
   "clips": [
     {
@@ -11,6 +11,24 @@
       "fps": 30,
       "capturedAt": "2026-11-27T15:42:51.058Z",
       "frameCount": 299
+    },
+    {
+      "clip": "deadlift-gym",
+      "file": "deadlift-gym.series.json",
+      "sha256": "de022e0ee3a389612b6fc2b499725741f72e62028d23fe8118245a508e8c55db",
+      "bytes": 775354,
+      "fps": 15,
+      "capturedAt": "2026-11-28T13:33:22.194Z",
+      "frameCount": 242
+    },
+    {
+      "clip": "deadlift-home",
+      "file": "deadlift-home.series.json",
+      "sha256": "11420e09d2b9b1e3e061c893d89cbcfd3f514bf8c0234707b52fbbee0513a69f",
+      "bytes": 450808,
+      "fps": 15,
+      "capturedAt": "2026-11-28T13:38:25.016Z",
+      "frameCount": 140
     },
     {
       "clip": "easy-run",
