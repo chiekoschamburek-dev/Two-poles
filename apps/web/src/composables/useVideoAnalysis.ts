@@ -193,6 +193,8 @@ export function useVideoAnalysis() {
       objectUrl = ''
     }
     resetAnalysisState()
+    // 换视频时 tracker 也要重置：上一段视频的主体状态会污染新视频的首帧
+    resetPoseTracker()
     cancelled = false
     progress.value = 0
     statusText.value = '正在读取视频……'
@@ -228,6 +230,17 @@ export function useVideoAnalysis() {
       throw new VideoAnalysisError('model', `端侧姿态模型加载失败：${(err as Error)?.message || '未知错误'}。${POSE_ASSETS_HINT}后重试`)
     }
     return engine
+  }
+
+  /**
+   * 重置姿态跟踪器：MediaPipe 的 VIDEO 模式带时序跟踪，结果依赖"上一帧"。
+   * 跨视频、跨趟（粗扫→精扫）复用时，tracker 会带着上一趟的主体状态进入新一趟；
+   * 素材里有第二个人时可能串人（实测 easy-run 在 8.3–8.95s 整段被跟成另一个人，
+   * 髋跑到肩上方，预检因此判 unknown）。每趟扫描都应该从干净状态开始。
+   */
+  function resetPoseTracker(): void {
+    engine?.close()
+    engine = null
   }
 
   function seekTo(target: number): Promise<void> {
@@ -423,6 +436,10 @@ export function useVideoAnalysis() {
         if (span) range = span
       }
       const fineFps = gaitCandidate ? GAIT_FPS : ANALYSIS_FPS
+      // 粗扫的 5fps 跳帧会让 tracker 状态和精扫完全脱节；精扫必须从干净 tracker 开始。
+      // 粗扫帧也一并丢弃重采，否则缓存里那批帧仍带着串人/跳帧的痕迹。
+      resetPoseTracker()
+      frameCache.clear()
       const fineTimes = fineGridTimes(range.startMs, range.endMs, fineFps, coarseTimes)
       const frames = await scanTimes(fineTimes, seq, (done, total) => {
         progress.value = total ? 0.35 + 0.6 * done / total : 0.95

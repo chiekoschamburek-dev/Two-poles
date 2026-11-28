@@ -292,6 +292,8 @@ async function main() {
           range: pipeline?.precheck?.analyzedRange,
           sampling: pipeline?.precheck?.sampling,
           classificationDebug: pipeline?.precheck?.classificationDebug,
+          precheckFps: pipeline?.precheckFps ?? null,
+          precheckFrames: pipeline?.precheckFrames ?? null,
           frames: pipeline.frames
         }, null, 2))
         console.log(`  已 dump 管线帧：${out}`)

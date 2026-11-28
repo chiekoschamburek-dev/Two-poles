@@ -259,11 +259,14 @@ function serializableFrame(frame: MotionFrame) {
     const wallStart = performance.now()
     await pipeline.prepare(file)
     const pre = await pipeline.precheck()
-    if (!pre.view || !pre.action) return { precheck: pre, rejected: true }
+    // 预检自己的精扫帧：analyze() 会覆盖 capturedFrames()，不先快照就没法复盘预检判定
+    const precheckFrames = pipeline.capturedFrames().map(serializableFrame)
+    const precheckFps = pipeline.capturedFps()
+    if (!pre.view || !pre.action) return { precheck: pre, precheckFrames, precheckFps, rejected: true }
     const result = await pipeline.analyze(pre.action as AnalysisAction, pre.view as AnalysisView)
     void fps; void maxSeconds
     return {
-      precheck: pre, rejected: false, result,
+      precheck: pre, precheckFrames, precheckFps, rejected: false, result,
       // 真实管线实际喂给识别/计数的帧（含分析区间裁剪），用于离线复盘 live 行为
       frames: pipeline.capturedFrames().map(serializableFrame),
       wallMs: Math.round(performance.now() - wallStart),
