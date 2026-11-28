@@ -1,0 +1,104 @@
+﻿class_id,zh_name,category,source_class
+1,糖果,其他,candy
+2,蛋挞,其他,egg tart
+3,薯条,谷薯类,french fries
+4,巧克力,其他,chocolate
+5,饼干,谷薯类,biscuit
+6,爆米花,谷薯类,popcorn
+7,布丁,其他,pudding
+8,冰淇淋,奶类,ice cream
+9,奶酪黄油,奶类,cheese butter
+10,蛋糕,其他,cake
+11,葡萄酒,其他,wine
+12,奶昔,奶类,milkshake
+13,咖啡,其他,coffee
+14,果汁,其他,juice
+15,牛奶,奶类,milk
+16,茶,其他,tea
+17,杏仁,坚果类,almond
+18,红豆,豆类,red beans
+19,腰果,坚果类,cashew
+20,蔓越莓干,水果类,dried cranberries
+21,大豆,豆类,soy
+22,核桃,坚果类,walnut
+23,花生,坚果类,peanut
+24,鸡蛋,蛋类,egg
+25,苹果,水果类,apple
+26,枣,水果类,date
+27,杏,水果类,apricot
+28,牛油果,水果类,avocado
+29,香蕉,水果类,banana
+30,草莓,水果类,strawberry
+31,樱桃,水果类,cherry
+32,蓝莓,水果类,blueberry
+33,树莓,水果类,raspberry
+34,芒果,水果类,mango
+35,橄榄,油脂类,olives
+36,桃,水果类,peach
+37,柠檬,水果类,lemon
+38,梨,水果类,pear
+39,无花果,水果类,fig
+40,菠萝,水果类,pineapple
+41,葡萄,水果类,grape
+42,猕猴桃,水果类,kiwi
+43,甜瓜,水果类,melon
+44,橙子,水果类,orange
+45,西瓜,水果类,watermelon
+46,牛排,肉类,steak
+47,猪肉,肉类,pork
+48,鸡鸭肉,肉类,chicken duck
+49,香肠,肉类,sausage
+50,炸肉,肉类,fried meat
+51,羊肉,肉类,lamb
+52,酱料,其他,sauce
+53,蟹,肉类,crab
+54,鱼,肉类,fish
+55,贝类,肉类,shellfish
+56,虾,肉类,shrimp
+57,汤,其他,soup
+58,面包,谷薯类,bread
+59,玉米,谷薯类,corn
+60,汉堡,其他,hamburg
+61,披萨,其他,pizza
+62,花卷包子,谷薯类,hanamaki baozi
+63,馄饨饺子,谷薯类,wonton dumplings
+64,意面,谷薯类,pasta
+65,面条,谷薯类,noodles
+66,米饭,谷薯类,rice
+67,派,谷薯类,pie
+68,豆腐,豆类,tofu
+69,茄子,蔬菜类,eggplant
+70,土豆,谷薯类,potato
+71,大蒜,蔬菜类,garlic
+72,花椰菜,蔬菜类,cauliflower
+73,番茄,蔬菜类,tomato
+74,海带,蔬菜类,kelp
+75,紫菜,蔬菜类,seaweed
+76,小葱,蔬菜类,spring onion
+77,油菜,蔬菜类,rape
+78,姜,蔬菜类,ginger
+79,秋葵,蔬菜类,okra
+80,生菜,蔬菜类,lettuce
+81,南瓜,蔬菜类,pumpkin
+82,黄瓜,蔬菜类,cucumber
+83,白萝卜,蔬菜类,white radish
+84,胡萝卜,蔬菜类,carrot
+85,芦笋,蔬菜类,asparagus
+86,竹笋,蔬菜类,bamboo shoots
+87,西兰花,蔬菜类,broccoli
+88,芹菜,蔬菜类,celery stick
+89,香菜薄荷,蔬菜类,cilantro mint
+90,荷兰豆,蔬菜类,snow peas
+91,卷心菜,蔬菜类,cabbage
+92,豆芽,蔬菜类,bean sprouts
+93,洋葱,蔬菜类,onion
+94,辣椒,蔬菜类,pepper
+95,青豆,蔬菜类,green beans
+96,四季豆,蔬菜类,French beans
+97,杏鲍菇,蔬菜类,king oyster mushroom
+98,香菇,蔬菜类,shiitake
+99,金针菇,蔬菜类,enoki mushroom
+100,平菇,蔬菜类,oyster mushroom
+101,白蘑菇,蔬菜类,white button mushroom
+102,沙拉,其他,salad
+103,其他食材,其他,other ingredients

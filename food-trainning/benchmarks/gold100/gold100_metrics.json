@@ -1,0 +1,27 @@
+{
+  "images": 100,
+  "eval_images": 93,
+  "gold_avg_items": 4.333333333333333,
+  "vlm_avg_items": 4.838709677419355,
+  "best_gold": {
+    "threshold": 0.1,
+    "precision": 0.18695652173913044,
+    "recall": 0.21339950372208435,
+    "f1": 0.19930475086906144
+  },
+  "best_vlm": {
+    "threshold": 0.1,
+    "precision": 0.2108695652173913,
+    "recall": 0.21555555555555556,
+    "f1": 0.21318681318681318
+  },
+  "vlm_noise": {
+    "exact_sets": 46,
+    "changed_rows": 47,
+    "mean_jaccard": 0.7774876258747224,
+    "added_by_human": 26,
+    "removed_by_human": 73,
+    "vlm_false_neg": 10,
+    "vlm_false_pos": 0
+  }
+}

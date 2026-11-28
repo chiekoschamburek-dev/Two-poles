@@ -1,0 +1,13 @@
+# 本机已全部满足，不需要执行 pip install。
+# 记录在这里是为了换机器时能复现同一套版本。
+#
+# torch/torchvision 必须装 CUDA 12.8 轮子（RTX 5060 是 sm_120，cu118/cu121 轮子跑不了）：
+#   pip install torch==2.11.0 torchvision==0.26.0 --index-url https://download.pytorch.org/whl/cu128
+#
+# 实测可用组合（2026-11-26，Windows 11 + RTX 5060 Laptop 8GB）：
+torch==2.11.0+cu128
+torchvision==0.26.0+cu128
+numpy>=1.26
+pillow>=10.0
+matplotlib>=3.8
+pytest>=8.0

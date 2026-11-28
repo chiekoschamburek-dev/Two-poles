@@ -1,0 +1,248 @@
+"""离线自检：不依赖 5 GB 数据、不联网，用合成图把整条链路跑一遍。
+
+运行：
+    python -m pytest tests -q
+
+为什么不用 pytest 的 tmp_path：本机沙箱禁止写系统临时目录（实测 PermissionError），
+所以所有临时文件都落在工程内的 `runs/_pytest/`，跑完自动清理。
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import time
+import uuid
+from pathlib import Path
+
+import numpy as np
+import pytest
+import torch
+from PIL import Image
+
+import food
+from foodkit.config import PROJECT_ROOT
+from foodkit.data import stratified_holdout
+from foodkit.metrics import MetricAccumulator, calibrate_rejection, confusion_pairs
+from foodkit.prepare import check_tree, prepare
+
+WORK_ROOT = PROJECT_ROOT / "runs" / "_pytest"
+
+
+@pytest.fixture()
+def workdir():
+    directory = WORK_ROOT / f"{time.strftime('%H%M%S')}-{uuid.uuid4().hex[:6]}"
+    directory.mkdir(parents=True, exist_ok=True)
+    try:
+        yield directory
+    finally:
+        shutil.rmtree(directory, ignore_errors=True)
+
+
+def make_image(path: Path, size: tuple[int, int] = (256, 256), seed: int | None = None) -> None:
+    rng = np.random.default_rng(seed)
+    array = rng.integers(0, 255, (size[1], size[0], 3), dtype=np.uint8)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(array).save(path, "JPEG", quality=88)
+
+
+def make_dataset(root: Path, counts: dict[str, tuple[int, int, int]]) -> None:
+    """counts: 类名 -> (train, val, test) 张数。"""
+    for class_index, (name, (train_count, val_count, test_count)) in enumerate(sorted(counts.items())):
+        for split, count in (("train", train_count), ("val", val_count), ("test", test_count)):
+            for index in range(count):
+                make_image(root / split / name / f"{index:03d}.jpg",
+                           seed=hash((class_index, split, index)) % (2 ** 31))
+
+
+# --------------------------------------------------------------------------- #
+# 切分
+# --------------------------------------------------------------------------- #
+def test_holdout_is_deterministic_and_seed_independent():
+    classes = ["a", "b", "c"]
+    targets = [index for index in range(3) for _ in range(20)]
+
+    first = stratified_holdout(targets, classes, 0.10)
+    os.environ["PYTHONHASHSEED"] = "123"
+    torch.manual_seed(999)
+    import random
+
+    random.seed(999)
+    second = stratified_holdout(targets, classes, 0.10)
+
+    assert first[0] == second[0] and first[1] == second[1], "验证集切分必须与全局 seed 无关"
+    train_indices, val_indices = first
+    assert len(train_indices) == 54 and len(val_indices) == 6
+    # 每类正好留出 2 张
+    for target in range(3):
+        assert sum(1 for index in val_indices if targets[index] == target) == 2
+    assert not set(train_indices) & set(val_indices)
+
+
+# --------------------------------------------------------------------------- #
+# 指标
+# --------------------------------------------------------------------------- #
+def test_metrics_math_and_confusion_pairs():
+    classes = ["甲", "乙", "丙"]
+    accumulator = MetricAccumulator(3)
+    accumulator.matrix = torch.tensor([[2, 1, 0], [0, 2, 0], [0, 0, 3]], dtype=torch.long)
+    accumulator.samples = 8
+    accumulator.topk_correct = 8
+
+    metrics = accumulator.compute(classes)
+    assert metrics["samples"] == 8
+    assert metrics["top1"] == pytest.approx(7 / 8)
+    # 逐类 F1：甲 2/(3+2) → 0.8；乙 2/(2+3) → 0.8；丙 3/(3+3) → 1.0
+    assert metrics["macro_f1"] == pytest.approx((0.8 + 0.8 + 1.0) / 3)
+    assert metrics["per_class"][0]["recall"] == pytest.approx(2 / 3)
+    assert metrics["per_class"][1]["precision"] == pytest.approx(2 / 3)
+    assert metrics["per_class"][2]["f1"] == pytest.approx(1.0)
+
+    pairs = confusion_pairs(accumulator.matrix, classes, top_n=5)
+    assert pairs[0] == {"true": "甲", "predicted": "乙", "count": 1, "share_of_true": pytest.approx(1 / 3)}
+
+
+def test_rejection_threshold_keeps_precision():
+    confidences = torch.tensor([0.99, 0.97, 0.95, 0.90, 0.85, 0.60])
+    correct = torch.tensor([True, True, True, False, True, False])
+    outcome = calibrate_rejection(confidences, correct, target_precision=0.95)
+    assert outcome["threshold"] == pytest.approx(0.95)
+    assert outcome["coverage"] == pytest.approx(3 / 6)
+    assert outcome["precision"] == pytest.approx(1.0)
+
+
+# --------------------------------------------------------------------------- #
+# prepare：去重与切分
+# --------------------------------------------------------------------------- #
+def test_prepare_falls_back_when_all_images_share_one_session(workdir):
+    """没有 EXIF、修改时间又完全相同（例如整批下载的照片）时，不能让 train 变成空集。"""
+    source = workdir / "flat"
+    stamp = time.time()
+    for class_name in ("炒饭", "饺子"):
+        for index in range(9):
+            path = source / class_name / f"{index:03d}.jpg"
+            make_image(path, seed=5000 + index)
+            os.utime(path, (stamp, stamp))  # 全部同一个场次
+
+    out = workdir / "flat_out"
+    result = prepare(src=source, out=out, val_ratio=0.2, test_ratio=0.2, seed=3,
+                     min_per_class=8, warn_per_class=20)
+    assert not result.errors, result.errors
+    assert any("退化为逐张切分" in message for message in result.warnings)
+    counts = result.counts["炒饭"]
+    assert counts["train"] > 0 and counts["val"] > 0 and counts["test"] > 0
+    assert check_tree(out, min_per_class=8, warn_per_class=20) == 0
+
+
+def test_prepare_dedupes_and_splits_by_session(workdir):
+    source = workdir / "photos"
+    for class_index, class_name in enumerate(["番茄炒蛋", "宫保鸡丁"]):
+        for index in range(6):
+            path = source / class_name / f"IMG_{class_index}_{index}.jpg"
+            make_image(path, seed=1000 + class_index * 10 + index)
+            stamp = time.time() - (index * 3600)  # 每张相隔 1 小时 → 不同场次
+            os.utime(path, (stamp, stamp))
+        # 同一张图再存一份，用来验证精确去重
+        shutil.copy2(source / class_name / f"IMG_{class_index}_0.jpg",
+                     source / class_name / "copy_of_first.jpg")
+
+    out = workdir / "prepared"
+    result = prepare(src=source, out=out, val_ratio=0.2, test_ratio=0.2, seed=7,
+                     min_per_class=4, warn_per_class=6)
+    assert not result.errors, result.errors
+    assert len(result.duplicates) == 2, "每个类里各有一张完全重复的图应被丢弃"
+    for split in ("train", "val", "test"):
+        for class_name in ("番茄炒蛋", "宫保鸡丁"):
+            assert (out / split / class_name).is_dir(), f"{split}/{class_name} 应存在"
+    assert (out / "dataset_report.md").is_file()
+    assert (out / "dataset_manifest.csv").is_file()
+    assert check_tree(out, min_per_class=4, warn_per_class=6) == 0
+
+
+# --------------------------------------------------------------------------- #
+# 端到端（CPU）
+# --------------------------------------------------------------------------- #
+@pytest.mark.slow
+def test_end_to_end_train_test_predict(workdir):
+    data = workdir / "mini_food"
+    make_dataset(data, {"番茄炒蛋": (4, 2, 2), "宫保鸡丁": (4, 2, 2), "红烧肉": (4, 2, 2)})
+    run = workdir / "run"
+
+    code = food.main([
+        "train", "--dataset", "folder", "--data", str(data), "--run", str(run),
+        "--device", "cpu", "--batch-size", "4", "--workers", "0", "--epochs", "1",
+        "--warmup-epochs", "0", "--from-scratch", "--log-every", "1000",
+    ])
+    assert code == 0
+    assert (run / "best.pt").is_file()
+    assert (run / "last.pt").is_file()
+    history = (run / "history.json").read_text(encoding="utf-8")
+    assert '"epoch": 1' in history
+
+    code = food.main(["test", "--dataset", "folder", "--data", str(data), "--run", str(run),
+                      "--device", "cpu", "--batch-size", "4", "--workers", "0", "--tta", "flip"])
+    assert code == 0
+    for name in ("test_metrics.json", "test_confusion.csv", "test_per_class.csv", "rejection.json", "report.md"):
+        assert (run / name).is_file(), f"缺少产物 {name}"
+    metrics = (run / "test_metrics.json").read_text(encoding="utf-8")
+    assert '"top1"' in metrics and '"macro_f1"' in metrics
+
+    sample = data / "test" / "红烧肉" / "000.jpg"
+    code = food.main(["predict", "--run", str(run), str(sample), "--device", "cpu", "--json"])
+    assert code == 0
+
+    # 目录批量预测
+    code = food.main(["predict", "--run", str(run), str(data / "test"), "--device", "cpu"])
+    assert code == 0
+    assert (run / "predictions.csv").is_file()
+
+
+def test_end_to_end_rejects_bad_dataset(workdir):
+    data = workdir / "broken"
+    make_dataset(data, {"only": (3, 1, 1)})
+    with pytest.raises(SystemExit):
+        # 只有一个类别时必须拒绝训练（项目里用 SystemExit 表达"参数/数据不合规"）
+        food.main(["train", "--dataset", "folder", "--data", str(data), "--run", str(workdir / "r2"),
+                   "--device", "cpu", "--batch-size", "2", "--workers", "0", "--epochs", "1"])
+
+
+# --------------------------------------------------------------------------- #
+# 类别映射 / 开集
+# --------------------------------------------------------------------------- #
+def test_class_mapping_covers_every_segmentation_class():
+    """映射表必须覆盖 FoodSeg103 的 103 个类，否则推理时会出现英文类名漏到界面上。"""
+    from foodkit.mapping import FOOD_CATEGORIES, coverage_report
+
+    seg_dir = PROJECT_ROOT / "data" / "foodseg103"
+    if not (seg_dir / "meta.json").is_file():
+        pytest.skip("没有 FoodSeg103 元数据，跳过映射覆盖检查")
+    report = coverage_report(seg_dir)
+    assert report["classes"] == 103
+    assert report["missing"] == [], f"未映射的类：{report['missing']}"
+    assert list(report["per_category"]) == list(FOOD_CATEGORIES)
+    assert len(FOOD_CATEGORIES) == 10
+
+
+def test_mapping_lookup_is_case_insensitive():
+    """数据集里有 `French beans` 这种大写开头的类名。"""
+    from foodkit.mapping import category_of, zh_name
+
+    assert zh_name("French beans") == "四季豆"
+    assert zh_name("french beans") == "四季豆"
+    assert category_of("Tomato") == "蔬菜类"
+
+
+def test_abstain_auroc_and_calibration():
+    import numpy as np
+
+    from foodkit.abstain import auroc, calibrate
+
+    rng = np.random.default_rng(0)
+    known = {"max_prob": rng.normal(0.9, 0.05, 500)}
+    unknown = {"max_prob": rng.normal(0.7, 0.1, 500)}
+    outcome = calibrate(known, unknown, target_accept=0.95)
+    entry = outcome["scores"]["max_prob"]
+    assert outcome["recommended_score"] == "max_prob"
+    assert entry["auroc"] > 0.9
+    assert 0.0 < entry["unknown_detection_rate"] <= 1.0
+    assert auroc(np.array([1.0, 1.0]), np.array([0.0, 0.0])) == pytest.approx(1.0)
