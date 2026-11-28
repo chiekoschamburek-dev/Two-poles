@@ -12,6 +12,7 @@ import { createRepMachine } from '@/composables/repMachine'
 import type { RepInterval } from '@/composables/repMachine'
 import { angleAt, clampVisibility, frameVisibility, jointScore, jointVisibility, trunkAngleAt, LANDMARK_INDEX } from '@/composables/poseMath'
 import { templateFor, repRuleForTemplate, type MotionActionTemplate } from '@/services/motionTemplates'
+import { OFFLINE_TIMING } from '@/services/motionConfig'
 import { rulesFor } from '@/services/motionRules'
 import { consistencyRulesFor } from '@/services/motionConsistency'
 import { computeKinematics, kinematicsMetrics } from '@/services/motionKinematics'
@@ -338,8 +339,8 @@ function validateRepIntervals(
       drop(interval, `幅度不足（${(max - min).toFixed(0)}° < 全局行程 55% = ${amplitudeFloor.toFixed(0)}°）`)
       continue
     }
-    if (interval.endMs - interval.startMs < 700) {
-      drop(interval, `时长不足（${interval.endMs - interval.startMs}ms < 700ms）`)
+    if (interval.endMs - interval.startMs < OFFLINE_TIMING.minRepMs) {
+      drop(interval, `时长不足（${interval.endMs - interval.startMs}ms < ${OFFLINE_TIMING.minRepMs}ms）`)
       continue
     }
     // 副信号区间（例如硬拉用膝角补漏）只校幅度/时长/换人/起始俯身；

@@ -48,9 +48,10 @@
 
 ## 真值与评测
 
-- `apps/web/scripts/motion-eval/truth/*.json`：7 条真实素材的人工标注，`annotationStatus: provisional`、`reviewedBy: null`（**agent 标注，未人工复核**）。
+- `apps/web/scripts/motion-eval/truth/*.json`：人工标注的真实素材，`annotationStatus: provisional`、`reviewedBy: null`（**agent 标注，未人工复核**）。原 7 条里有 4 条素材已不可恢复；其中 `test_squat` 由 MM-Fit（CC BY 4.0）深蹲片段替代并重新标注，其余 3 条归档在 `truth/legacy/`。
 - `apps/web/scripts/motion-eval/fixtures/`：冻结的逐帧序列 + `manifest.json`（sha256）；`--gate` 先校验再评测，防止改真值让测试变绿。
-- 命令：`npm run eval:replay -- --gate`。当前 7/7 通过。
+- 命令：`npm run eval:replay -- --gate`。当前 **4/4** 冻结夹具通过（brisk-walk / easy-run / sit-to-stand / mmfit-squat）。
+- 离线计数的最短一次动作时长取 `OFFLINE_TIMING.minRepMs = 500ms`：快速徒手深蹲的真实动作段只有 600–670ms，旧硬编码 700ms 会把它们全部丢弃。
 - **容差**：步态周期允许 ±1–2（2D 姿态下人工标注不确定度，写在 truth 的 `gaitCyclesTolerance` 与 notes）；**重复次数仍要求精确**。
 
 ## 已知限制

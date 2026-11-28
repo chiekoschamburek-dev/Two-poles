@@ -62,7 +62,12 @@ export const DEFAULT_MOTION_CALIBRATION = DEFAULT_CALIBRATION
 export { DEFAULT_CALIBRATION }
 
 const REALTIME_TIMING = { minRepMs: 700, maxStageMs: 6000 }
-const OFFLINE_TIMING = { minStageMs: 200, minRepMs: 500, maxStageMs: 8000 }
+/**
+ * 离线分析的最短一次动作时长。快速徒手深蹲的真实动作段实测 600–670ms，
+ * 用实时侧更严的 700ms 会把它们全部丢掉（MM-Fit 素材验证，2026-11-28）；
+ * 完成判定仍由「接近底部 + 回到接近顶部」与幅度门槛把关，不靠时长。
+ */
+export const OFFLINE_TIMING = { minStageMs: 200, minRepMs: 500, maxStageMs: 8000 }
 
 const PHASE_TEXT: Record<MotionFigureKind, { down: string; up: string }> = {
   knee: { down: '下蹲', up: '起身' },
