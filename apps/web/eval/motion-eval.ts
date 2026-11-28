@@ -201,6 +201,45 @@ function serializableFrame(frame: MotionFrame) {
 }
 
 // CDP 驱动入口。返回结构化数据，不做人类可读渲染。
+/** 逐帧采集：detectAt + 组装 series 行；captureSeries / captureSeriesRange 共用同一口径 */
+async function captureFramesAt(times: number[]): Promise<{ frames: MotionFrame[]; rows: unknown[] }> {
+  const frames: MotionFrame[] = []
+  const rows: unknown[] = []
+  for (const time of times) {
+    const frame = await detectAt(time)
+    frames.push(frame)
+    const knee = measureJointAngle(frame, 'knee')
+    const hip = measureJointAngle(frame, 'hip')
+    rows.push({
+      timeMs: frame.timeMs,
+      visibility: frame.visibility,
+      kneeAngle: knee.angle,
+      kneeVisibility: knee.visibility,
+      hipAngle: hip.angle,
+      trunkAngle: measureTrunkAngle(frame.points.shoulder.left, frame.points.hip.left),
+      realtimeVisibility: computeMetrics(lastLandmarks as never).visibility,
+      landmarks: lastLandmarks.map(p => ({ x: Math.round(p.x * 1e4) / 1e4, y: Math.round(p.y * 1e4) / 1e4, v: Math.round((p.visibility ?? 0) * 1e4) / 1e4 }))
+    })
+  }
+  return { frames, rows }
+}
+
+function seriesPayload(fps: number, frames: MotionFrame[], rows: unknown[]) {
+  const view = detectView(frames)
+  // 通道 a 必须用生产同一条分类入口（classifyTemplate），否则会漏掉弯举/平板等模板级判定。
+  const classification = classifyTemplate(frames, fps)
+  return {
+    fps, frames: rows, frameCount: frames.length,
+    aspect: video.videoWidth > 0 && video.videoHeight > 0 ? video.videoWidth / video.videoHeight : null,
+    view: view.view, viewConfidence: view.confidence,
+    viewEstimate: estimateView(frames, fps, { aspect: video.videoWidth / video.videoHeight }),
+    action: classification.action, actionConfident: classification.confident,
+    signals: classification.signals,
+    precheck: precheckMotion({ fps, frames }),
+    timing: { modelLoadMs, inferenceP50: pctl(inferenceMs, 0.5), inferenceP95: pctl(inferenceMs, 0.95), samples: inferenceMs.length },
+    engineState: engine?.state ?? null
+  }
+}
 ;(window as unknown as Record<string, unknown>).__eval = {
   ready: () => Boolean(video.src && video.readyState >= 2),
   meta: () => ({ duration: video.duration, width: video.videoWidth, height: video.videoHeight }),
@@ -216,40 +255,49 @@ function serializableFrame(frame: MotionFrame) {
     engineClock = 0
     const step = 1 / fps
     const span = Math.min(video.duration, maxSeconds)
-    const frames: MotionFrame[] = []
-    const rows: unknown[] = []
-    for (let time = step; time <= span - step / 2; time += step) {
-      const frame = await detectAt(time)
-      frames.push(frame)
-      const knee = measureJointAngle(frame, 'knee')
-      const hip = measureJointAngle(frame, 'hip')
-      const side = knee.visibility >= hip.visibility ? 'knee' : 'hip'
-      void side
-      rows.push({
-        timeMs: frame.timeMs,
-        visibility: frame.visibility,
-        kneeAngle: knee.angle,
-        kneeVisibility: knee.visibility,
-        hipAngle: hip.angle,
-        trunkAngle: measureTrunkAngle(frame.points.shoulder.left, frame.points.hip.left),
-        realtimeVisibility: computeMetrics(lastLandmarks as never).visibility,
-        landmarks: lastLandmarks.map(p => ({ x: Math.round(p.x * 1e4) / 1e4, y: Math.round(p.y * 1e4) / 1e4, v: Math.round((p.visibility ?? 0) * 1e4) / 1e4 }))
-      })
-    }
-    const view = detectView(frames)
-    // 通道 a 必须用生产同一条分类入口（classifyTemplate），否则会漏掉弯举/平板等模板级判定。
-    const classification = classifyTemplate(frames, fps)
-    return {
-      fps, frames: rows, frameCount: frames.length,
-      aspect: video.videoWidth > 0 && video.videoHeight > 0 ? video.videoWidth / video.videoHeight : null,
-      view: view.view, viewConfidence: view.confidence,
-      viewEstimate: estimateView(frames, fps, { aspect: video.videoWidth / video.videoHeight }),
-      action: classification.action, actionConfident: classification.confident,
-      signals: classification.signals,
-      precheck: precheckMotion({ fps, frames }),
-      timing: { modelLoadMs, inferenceP50: pctl(inferenceMs, 0.5), inferenceP95: pctl(inferenceMs, 0.95), samples: inferenceMs.length },
-      engineState: engine?.state ?? null
-    }
+    const times: number[] = []
+    for (let time = step; time <= span - step / 2; time += step) times.push(time)
+    const { frames, rows } = await captureFramesAt(times)
+    return seriesPayload(fps, frames, rows)
+  },
+
+  /**
+   * 指定区间采集：用于把数据集长会话里的单组动作截成夹具（与 captureSeries 同口径）。
+   * 起点对齐到 (k+0.5)/fps，避免 t=0 还没解码完成。
+   */
+  async captureSeriesRange(startSec: number, endSec: number, fps: number) {
+    inferenceMs.length = 0
+    passBase += 10_000_000
+    engineClock = 0
+    const step = 1 / fps
+    const start = Math.max(0, startSec)
+    const end = Math.min(video.duration, endSec)
+    const times: number[] = []
+    for (let time = start + step / 2; time <= end - step / 2; time += step) times.push(time)
+    const { frames, rows } = await captureFramesAt(times)
+    return { ...seriesPayload(fps, frames, rows), startSec: start, endSec: end }
+  },
+
+  /** 直接加载 URL（数据集长视频走 CORS 视频流）；本地素材仍走 file input */
+  async loadUrl(url: string) {
+    video.crossOrigin = 'anonymous'
+    video.src = url
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('视频元数据超时（30s）')), 30_000)
+      video.addEventListener('loadedmetadata', () => { clearTimeout(timer); resolve() }, { once: true })
+      video.addEventListener('error', () => { clearTimeout(timer); const e = video.error; reject(new Error('视频加载失败 code=' + (e?.code ?? '?') + ' msg=' + (e?.message ?? ''))) }, { once: true })
+    })
+    return { duration: video.duration, width: video.videoWidth, height: video.videoHeight }
+  },
+
+  /** 原始画面快照（不带骨架叠加），用于人工核对真值 */
+  async snapshot(tSec: number) {
+    await seek(tSec)
+    const canvas = document.createElement('canvas')
+    canvas.width = video.videoWidth || 640
+    canvas.height = video.videoHeight || 480
+    canvas.getContext('2d')!.drawImage(video, 0, 0, canvas.width, canvas.height)
+    return canvas.toDataURL('image/png')
   },
 
   /** 通道 b：真实 composable 端到端，交叉校验接线与纯管道一致 */

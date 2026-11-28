@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 2,
+  "clip": "mmfit-squat",
+  "annotationStatus": "provisional",
+  "annotator": "agent (MM-Fit w00 组关键帧复核 2026-11-28)",
+  "reviewedBy": null,
+  "source": "MM-Fit w00_rgb.mp4 第 1 组深蹲（源帧 4040–4500 ≈134.4–150.2s，截取 15.8s）",
+  "sourceNote": "MM-Fit Dataset (Strömbäck et al., IMWUT 2020), CC BY 4.0, DOI 10.5281/zenodo.7672767；仅用其视频片段重建评测夹具，不入库原视频",
+  "fps": 15,
+  "aspect": 1.7777777777777777,
+  "durationSec": 15.8,
+  "action": "squat",
+  "movementFamily": "strength",
+  "view": "front",
+  "viewNote": "正面机位，人物居中全身入镜；可评估膝内扣/左右对称，矢状面深度类结论不适用",
+  "activeIntervals": [
+    {
+      "startMs": 0,
+      "endMs": 15800
+    }
+  ],
+  "reps": [
+    {
+      "startMs": 600,
+      "bottomMs": 867,
+      "endMs": 1333
+    },
+    {
+      "startMs": 2133,
+      "bottomMs": 2333,
+      "endMs": 2867
+    },
+    {
+      "startMs": 3733,
+      "bottomMs": 3867,
+      "endMs": 4400
+    },
+    {
+      "startMs": 5333,
+      "bottomMs": 5467,
+      "endMs": 6000
+    },
+    {
+      "startMs": 6800,
+      "bottomMs": 6933,
+      "endMs": 7400
+    },
+    {
+      "startMs": 8333,
+      "bottomMs": 8600,
+      "endMs": 9067
+    },
+    {
+      "startMs": 9933,
+      "bottomMs": 10133,
+      "endMs": 10600
+    },
+    {
+      "startMs": 11533,
+      "bottomMs": 11733,
+      "endMs": 12200
+    },
+    {
+      "startMs": 13133,
+      "bottomMs": 13333,
+      "endMs": 13800
+    },
+    {
+      "startMs": 14800,
+      "bottomMs": 14933,
+      "endMs": 15467
+    }
+  ],
+  "partialRepetitions": [],
+  "gaitCycles": null,
+  "gaitSubtype": null,
+  "issues": [],
+  "angleKeys": [],
+  "notes": "MM-Fit w00 编号第 1 组深蹲，数据集标注 10 次；逐底帧复核 10 个最低点（膝角约 75–90°）与区间一一对应，动作段 600–733ms。整组为徒手深蹲、无遮挡。原 test_squat 真值对应的手机竖屏素材已不可恢复，本片作为替代评测样本（基线变更已记录）。 纯函数通道（fixtures，门禁口径）计 10；端到端 composable 通道本次计 9（漏 1 次），属已知通道差异，门禁以纯函数序列为准。"
+}

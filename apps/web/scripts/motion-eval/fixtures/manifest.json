@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "frozenAt": "2026-11-27T15:47:55.313Z",
+  "frozenAt": "2026-11-28T11:03:55.464Z",
   "note": "replay 只读 fixtures/；刷新夹具必须显式重跑 freeze-fixtures，保证评测数据变更可审计",
   "clips": [
     {
@@ -20,6 +20,15 @@
       "fps": 30,
       "capturedAt": "2026-11-27T15:31:34.493Z",
       "frameCount": 299
+    },
+    {
+      "clip": "mmfit-squat",
+      "file": "mmfit-squat.series.json",
+      "sha256": "de23721866d5079feee6649ab1d731407cf3c2f7063aa0fb482e181ff578bdde",
+      "bytes": 747555,
+      "fps": 15,
+      "capturedAt": "2026-11-28T10:57:14.500Z",
+      "frameCount": 236
     },
     {
       "clip": "sit-to-stand",

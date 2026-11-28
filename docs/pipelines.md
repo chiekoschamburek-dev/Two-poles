@@ -104,10 +104,11 @@
 
 ## 1.10 真值与评测边界
 
-- 7 条真实素材人工标注在 `apps/web/scripts/motion-eval/truth/`，状态 `provisional`（agent 标注、未人工复核）；
+- 真实素材人工标注在 `apps/web/scripts/motion-eval/truth/`，状态 `provisional`（agent 标注、未人工复核）；
 - 冻结夹具 `fixtures/` + `manifest.json`（sha256）**已入仓库**，`npm run eval:replay -- --gate` 先验签再评测；
-  当前 **3/7 有夹具且通过**（brisk-walk / easy-run / sit-to-stand），另 4 条素材只在本地、未冻结，
-  门禁输出会显式列出未覆盖真值；补齐步骤见 `apps/web/scripts/motion-eval/truth/README.md`；
+  当前 **4/7 有夹具且通过**（brisk-walk / easy-run / sit-to-stand + MM-Fit 深蹲替代 `test_squat`），
+  另 3 条硬拉素材不可恢复、未冻结，门禁输出会显式列出未覆盖真值；
+  补齐步骤与数据集替代说明见 `apps/web/scripts/motion-eval/truth/README.md`；
 - 步态周期允许 **±1–2** 容差（2D 标注不确定度），**重复次数仍要求精确**；
 - 所以"全绿"只代表"引擎与标注一致"，**不等于**人体工效学准确率，对外不要这样表述。
 

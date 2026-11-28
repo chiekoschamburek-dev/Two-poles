@@ -1,28 +1,52 @@
 # 真值标注目录
 
-放 `<clip>.json`，文件名 = `run-eval.mjs` / `replay.ts` 里素材的 basename（如 `peso-muerto.json`、`test_squat.json`）。
+放 `<clip>.json`，文件名 = `run-eval.mjs` / `replay.ts` 里素材的 basename（如 `peso-muerto.json`、`mmfit-squat.json`）。
 没有对应文件时，报告会如实标 `untested` / `未标注`，不会编造准确率。
 
-## 夹具覆盖（2026-11-27）
+## 夹具覆盖（2026-11-28）
 
 冻结夹具已入仓库（`../fixtures/*.series.json` + `manifest.json`），CI 能真跑 `--gate`。
-当前 **3/7** 有夹具，均通过：
+当前 **4/7** 有夹具，均通过：
 
 | clip | 素材来源 | 状态 |
 |---|---|---|
 | brisk-walk | `apps/web/public/demo-videos/brisk-walk.mp4` | ✅ 已冻结 |
 | easy-run | `apps/web/public/demo-videos/easy-run.mp4` | ✅ 已冻结 |
 | sit-to-stand | `apps/web/public/demo-videos/sit-to-stand.mp4` | ✅ 已冻结 |
+| mmfit-squat | MM-Fit `w00_rgb.mp4` 第 1 组深蹲（CC BY 4.0） | ✅ 替代 `test_squat`，已冻结 |
 | deadlift-demo | `.scratch/deadlift-demo.webm` | ⏳ 缺素材 |
 | peso-muerto | `.scratch/peso-muerto.webm` | ⏳ 缺素材 |
 | peso-muerto-sumo | `.scratch/peso-muerto-sumo.webm` | ⏳ 缺素材 |
-| test_squat | `data_demo/test_squat.mp4` | ⏳ 缺素材 |
+
+被替代/未恢复的原真值放在 `legacy/`（含说明），不参与门禁覆盖率。
+
+### 数据集替代样本：mmfit-squat
+
+原 `test_squat` 的手机竖屏素材已不可恢复，改用 **MM-Fit**（Strömbäck et al., IMWUT 2020，
+**CC BY 4.0**，DOI `10.5281/zenodo.7672767`）`w00_rgb.mp4` 的第 1 组深蹲：
+
+- 源帧 4040–4500（30fps），截取 134.4–150.2s → 15fps、1280×720，人物正面全身、徒手深蹲 10 次；
+- 只入库**逐帧姿态序列**（fixtures），原视频不进仓库；真值见 `mmfit-squat.json`；
+- 复核方式：抽取每个区间的最低点帧逐一目检，与数据集标注的 10 次一致。
+
+该样本暴露出旧校验的硬编码 700ms 最短动作时长会丢掉 600–670ms 的真实徒手深蹲，
+现已改用 `OFFLINE_TIMING.minRepMs = 500ms`（`motionConfig.ts`，与离线配置统一）。
+
+数据集截取流程（可复现，不需要下载整个 GB 级原片）：
+
+1. `ffmpeg -ss <起点> -t <时长> -i <Zenodo content URL> -vf fps=15 -c:v libx264 -pix_fmt yuv420p ...`
+   （ffmpeg 走 HTTP Range，只取目标段；加 `-reconnect 1 -reconnect_at_eof 1` 防尾块提前 EOF）；
+2. 用评测页注入的 `__eval.loadUrl(url)` + `captureSeriesRange(start, end, 15)` 采集序列
+   （需要带 CORS 的 Range 代理，否则跨域视频不能进 canvas/MediaPipe）；
+3. `snapshot(t)` 导出原始帧逐底复核，写新真值（新的 clip 名），再 `eval:fixtures` 冻结。
+
+原视频只作本地取帧用，不进仓库；入库的是逐帧姿态序列。
 
 补齐方式（需要原始素材）：
 
-1. 把素材放到上表路径；
+1. 把素材放到上表路径（或用公开数据集截取一段，像 mmfit-squat 一样新写真值）；
 2. `EVAL=1 npm run build` + `npm run preview`，然后 `npm run eval:motion -- --target preview --recapture`；
-3. `npm run eval:fixtures` 重新生成 manifest，跑 `npm run eval:replay -- --gate` 确认 7/7 后提交。
+3. `npm run eval:fixtures` 重新生成 manifest，跑 `npm run eval:replay -- --gate` 确认全绿后提交。
 
 **重采必须用 `--target preview`（worker/GPU）**。dev 模式强制主线程 CPU，同一视频采到的
 landmarks 会让 easy-run 被判成 deadlift（2026-11-27 实测），不要用 dev 的产物冻结夹具。
@@ -82,15 +106,16 @@ landmarks 会让 easy-run 被判成 deadlift（2026-11-27 实测），不要用 
 4. 次数 / 阶段 / 问题有无：目视逐帧判定，约 10 分钟一片
 5. 标完先写 `annotationStatus: "provisional"`；用户抽查后再改 `reviewed` 并填 `reviewedBy`
 
-## 当前 7 条的重点
+## 各片重点
 
 - `sit-to-stand`: 只有坐下没有起身，`reps` 必须为空，另记 1 次 `descent-only`。
-- `peso-muerto`: 第二次硬拉中段黑屏约 6 秒，记 `occluded-cycle`，不计完整次数。
-- `deadlift-demo`: 首尾各一次半程，中间才是完整 1 次；视角为背向 3/4。
-- `peso-muerto-sumo`: 实际是侧拍；相扑站距沿镜头轴展开，本片不可评估。
+- `peso-muerto`（legacy，待补）: 第二次硬拉中段黑屏约 6 秒，记 `occluded-cycle`，不计完整次数。
+- `deadlift-demo`（legacy，待补）: 首尾各一次半程，中间才是完整 1 次；视角为背向 3/4。
+- `peso-muerto-sumo`（legacy，待补）: 实际是侧拍；相扑站距沿镜头轴展开，本片不可评估。
 - `easy-run`: 背向跑，步频 121 低于旧 140 门槛，但仍是跑步。
 - `brisk-walk`: 步行，不应套深蹲或跑姿结论。
-- `test_squat`: 4 次浅蹲，V1 计数本来就是 4；它测的是分类/视角，不是计数。
+- `mmfit-squat`: 正面徒手深蹲 10 次，膝角最低约 75°；单次动作 600–733ms，
+  用于验证「快速连续重复」的计数与 `OFFLINE_TIMING.minRepMs` 口径。
 
 ## 口径说明
 
