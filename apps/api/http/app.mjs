@@ -836,7 +836,7 @@ export function resolveAuthSecret(options = {}) {
   if (process.env.NODE_ENV === 'production' && (!provided || provided === DEV_FALLBACK_SECRET)) {
     throw new Error(
       '生产环境必须设置 AUTH_SECRET（例如 openssl rand -hex 32），当前缺失或仍是开发默认值；'
-      + '拒绝启动，避免所有人共用公开的签名密钥。见 docs/engineering/deploy.md 的生产检查清单。'
+      + '拒绝启动，避免所有人共用公开的签名密钥。见 docs/deploy.md 的生产检查清单。'
     )
   }
   return provided ?? DEV_FALLBACK_SECRET

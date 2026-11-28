@@ -68,7 +68,7 @@ ssh root@8.160.176.215 '/opt/node/current/bin/node -e "…见下…"'
 
 Node API 是**旧版本也能跑**的：客户端对未部署的新接口做 404 兜底（队列延后重试、不产生冲突），所以可以前端先发、API 后跟进。
 - 试用期内 `COOKIE_SECURE=false`（与 http 直连 IP 的调试入口共用一套环境）；IP 入口退役后切 `true`。
-- 安卓 App（Capacitor）的构建顺序与镜像配置见 [README.md](README.md) 的「安卓 App（Capacitor）」一节；改原生代码/图标才需要重出 APK，纯网页更新对 App 零发版。
+- 安卓 App（Capacitor）的构建顺序与镜像配置见 [README.md](../README.md) 的「安卓 App（Capacitor）」一节；改原生代码/图标才需要重出 APK，纯网页更新对 App 零发版。
 
 ## 结构
 
@@ -102,8 +102,8 @@ export default {
 ```jsonc
 {
   "entry": "./apps/api/llm.js",
-  "installCommand": "cd UI && npm install --include=dev",
-  "buildCommand": "cd UI && npm install --include=dev && npm run build",
+  "installCommand": "cd apps/web && npm install --include=dev",
+  "buildCommand": "cd apps/web && npm install --include=dev && VITE_API_BASE_URL=same-origin npm run build",
   "assets": {
     "directory": "./apps/web/dist",
     "notFoundStrategy": "singlePageApplication"
@@ -124,8 +124,8 @@ export default {
 |---|---|
 | 生产分支 | `main` |
 | 根目录 | `/` |
-| 安装命令 | `cd UI && npm install --include=dev` |
-| 构建命令 | `cd UI && npm install --include=dev && npm run build` |
+| 安装命令 | `cd apps/web && npm install --include=dev` |
+| 构建命令 | `cd apps/web && npm install --include=dev && VITE_API_BASE_URL=same-origin npm run build` |
 | 静态资源目录 | `apps/web/dist` |
 | 函数文件路径 | `apps/api/llm.js` |
 | Node.js 版本 | 22.x |
