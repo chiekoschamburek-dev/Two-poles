@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "frozenAt": "2026-11-28T13:44:12.299Z",
+  "frozenAt": "2026-11-28T15:12:57.973Z",
   "note": "replay 只读 fixtures/；刷新夹具必须显式重跑 freeze-fixtures，保证评测数据变更可审计",
   "clips": [
     {
@@ -11,6 +11,15 @@
       "fps": 30,
       "capturedAt": "2026-11-27T15:42:51.058Z",
       "frameCount": 299
+    },
+    {
+      "clip": "deadlift-demo",
+      "file": "deadlift-demo.series.json",
+      "sha256": "5fb4745100d4a9065aedf6e93792c6d116cd132656ebc6b3865772393103a295",
+      "bytes": 354703,
+      "fps": 15,
+      "capturedAt": "2026-11-28T14:05:00.061Z",
+      "frameCount": 110
     },
     {
       "clip": "deadlift-gym",
@@ -47,6 +56,24 @@
       "fps": 15,
       "capturedAt": "2026-11-28T10:57:14.500Z",
       "frameCount": 236
+    },
+    {
+      "clip": "peso-muerto-sumo",
+      "file": "peso-muerto-sumo.series.json",
+      "sha256": "3bdf27e89e9fede6c66a2a270e5cdbf934f979a25e0566161ee50523072ffa3d",
+      "bytes": 1025266,
+      "fps": 15,
+      "capturedAt": "2026-11-28T13:57:45.468Z",
+      "frameCount": 331
+    },
+    {
+      "clip": "peso-muerto",
+      "file": "peso-muerto.series.json",
+      "sha256": "b0326d3c32edd897cb1aa8ec498e201de0f4b08c7f4cfe8c4c214f8a143c8d64",
+      "bytes": 1173566,
+      "fps": 15,
+      "capturedAt": "2026-11-28T15:07:47.667Z",
+      "frameCount": 455
     },
     {
       "clip": "sit-to-stand",

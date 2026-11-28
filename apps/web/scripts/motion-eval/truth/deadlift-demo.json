@@ -4,7 +4,7 @@
   "annotationStatus": "provisional",
   "annotator": "agent (keyframe review 2026-11-26)",
   "reviewedBy": null,
-  "source": ".scratch/deadlift-demo.webm",
+  "source": "Wikimedia Commons File:Deadlift - exercise demonstration video.webm（1280×720，7.4s）",
   "fps": 15,
   "aspect": 1.7778,
   "durationSec": 7.33,
@@ -37,5 +37,6 @@
   "gaitSubtype": null,
   "issues": [],
   "angleKeys": [],
-  "notes": "完整 1 次：约 3.0s 站直 → 3.8s 下放 → 5.4s 最低点 → 6.9s 站直；片头 0–2.2s 只有起身。原始视频逐帧核对（2026-11-26）：结尾 7.3s 仍为站直、杠铃在大腿高度，不存在片尾下放半程（初标多记了一次 descent-only，已删）。V1 engine 计 1 次正确；视角应归为斜侧/背向 3/4，而不是直接拒绝。"
+  "notes": "完整 1 次：约 3.0s 站直 → 3.8s 下放 → 5.4s 最低点 → 6.9s 站直；片头 0–2.2s 只有起身。原始视频逐帧核对（2026-11-26）：结尾 7.3s 仍为站直、杠铃在大腿高度，不存在片尾下放半程（初标多记了一次 descent-only，已删）。V1 engine 计 1 次正确；视角应归为斜侧/背向 3/4，而不是直接拒绝。 原始视频已在 Wikimedia Commons 找回（Deadlift - exercise demonstration video.webm），重采后动作/视角/计数与标注一致。",
+  "sourceNote": "CC BY 3.0；原始文件 2026-11-28 从 Commons 找回并重采，逐帧姿态序列入库，原视频不入库"
 }

@@ -6,25 +6,40 @@
 ## 夹具覆盖（2026-11-28）
 
 冻结夹具已入仓库（`../fixtures/*.series.json` + `manifest.json`），CI 能真跑 `--gate`。
-当前 **6/7** 有夹具，均通过：
+当前 **9 条夹具全部通过**；原 7 条里 **6 条已找回原始视频**（Wikimedia Commons），
+`test_squat` 原件未找到、用 `mmfit-squat` 替代，另有 `deadlift-gym`/`deadlift-home` 两条补充素材：
 
 | clip | 素材来源 | 状态 |
 |---|---|---|
-| brisk-walk | `apps/web/public/demo-videos/brisk-walk.mp4` | ✅ 已冻结 |
-| easy-run | `apps/web/public/demo-videos/easy-run.mp4` | ✅ 已冻结 |
-| sit-to-stand | `apps/web/public/demo-videos/sit-to-stand.mp4` | ✅ 已冻结 |
-| mmfit-squat | MM-Fit `w00_rgb.mp4` 第 1 组深蹲（CC BY 4.0） | ✅ 替代 `test_squat`，已冻结 |
-| deadlift-gym | Pexels 20549943（斜侧 3/4，6 次） | ✅ 替代 `deadlift-demo`，已冻结 |
-| deadlift-home | Mixkit 49436（侧后 3/4，2 次） | ✅ 替代 `peso-muerto`，已冻结 |
-| peso-muerto-sumo | `.scratch/peso-muerto-sumo.webm` | ⏳ 仍缺素材（无公开相扑硬拉片段） |
+| brisk-walk | `apps/web/public/demo-videos/brisk-walk.mp4` | ✅ 原始素材，已冻结 |
+| easy-run | `apps/web/public/demo-videos/easy-run.mp4` | ✅ 原始素材，已冻结 |
+| sit-to-stand | `apps/web/public/demo-videos/sit-to-stand.mp4` | ✅ 原始素材，已冻结 |
+| deadlift-demo | Commons `Deadlift - exercise demonstration video.webm`（CC BY 3.0） | ✅ 原件找回，已冻结 |
+| peso-muerto | Commons `PesoMuerto.webm`（CC BY-SA 3.0） | ✅ 原件找回，已冻结 |
+| peso-muerto-sumo | Commons `Peso Muerto sumo.webm`（CC BY-SA 3.0） | ✅ 原件找回，已冻结 |
+| mmfit-squat | MM-Fit `w00_rgb.mp4` 第 1 组深蹲（CC BY 4.0） | ✅ 替代 `test_squat` |
+| deadlift-gym | Pexels 20549943（斜侧 3/4，6 次） | ✅ 补充素材 |
+| deadlift-home | Mixkit 49436（侧后 3/4，2 次） | ✅ 补充素材 |
 
-被替代/未恢复的原真值放在 `legacy/`（含说明），不参与门禁覆盖率。
-替代片段只入库逐帧姿态序列，原视频不进仓库；真值按新画面重新标注，不复用旧名字。
+所有片段只入库**逐帧姿态序列**，原视频不进仓库。`test_squat` 原真值归档在 `legacy/`。
+
+### 原素材找回（Wikimedia Commons）
+
+2026-11-28 在 Commons 上按文件名与时长/画幅比对，找回三条原片（真值未改，仅 `peso-muerto`
+的 aspect 由误记的 1.5 校正为实际 1.7771、并补了出处字段）：
+
+| clip | Commons 文件 | 规格 | 许可 |
+|---|---|---|---|
+| `deadlift-demo` | `Deadlift - exercise demonstration video.webm` | 1280×720，7.4s | CC BY 3.0 |
+| `peso-muerto` | `PesoMuerto.webm` | 853×480，30.4s（3D 人偶+黑屏段） | CC BY-SA 3.0 |
+| `peso-muerto-sumo` | `Peso Muerto sumo.webm` | 1024×576，22.1s（正面→侧面切换） | CC BY-SA 3.0 |
+
+只把原件下载到本地重采，不入库视频文件；原真值的计数/视角/遮挡标注经重采复核不变。
 
 ### 数据集替代样本：mmfit-squat
 
-原 `test_squat` 的手机竖屏素材已不可恢复，改用 **MM-Fit**（Strömbäck et al., IMWUT 2020，
-**CC BY 4.0**，DOI `10.5281/zenodo.7672767`）`w00_rgb.mp4` 的第 1 组深蹲：
+原 `test_squat` 的手机竖屏素材未找到（Commons 上无对应文件），改用 **MM-Fit**
+（Strömbäck et al., IMWUT 2020，**CC BY 4.0**，DOI `10.5281/zenodo.7672767`）`w00_rgb.mp4` 的第 1 组深蹲：
 
 - 源帧 4040–4500（30fps），截取 134.4–150.2s → 15fps、1280×720，人物正面全身、徒手深蹲 10 次；
 - 只入库**逐帧姿态序列**（fixtures），原视频不进仓库；真值见 `mmfit-squat.json`；
@@ -43,9 +58,9 @@
 
 原视频只作本地取帧用，不进仓库；入库的是逐帧姿态序列。
 
-### 库存素材替代：deadlift-gym / deadlift-home
+### 补充素材：deadlift-gym / deadlift-home
 
-两条常规硬拉原素材（`deadlift-demo`、`peso-muerto`）同样不可恢复，改用可免费使用的库存片段：
+原件找回后这两条**不是替代品**，作为额外硬拉样本保留（覆盖更多机位与次数）：
 
 | clip | 来源 | 内容 | 许可 |
 |---|---|---|---|
@@ -58,12 +73,7 @@
 **视角估计的已知局限**：纯侧面机位做硬拉时，弯腰帧会把「肩/髋分离比」拉高，`estimateView`
 可能判成 oblique（本批在 Mixkit 49436 上实测分离比 0.406、yaw≈60°）。选数据集/库存素材时，
 先用 `eval:replay` 的 E 列确认 action/view/count 三项都与画面一致，再冻结。
-
-### 仍未覆盖：peso-muerto-sumo
-
-原片是「正面 10.4s 后切侧面」的相扑硬拉；公开库存里没找到可用的相扑硬拉片段
-（Pexels/Mixkit 的相扑相关结果要么是常规硬拉、要么是正面机位——正面 2D 髋角被压缩，
-引擎无法分割计数）。这条真值保留在顶层作为未覆盖项，`--gate` 会显式列出。
+另外正面机位做硬拉时 2D 髋角被压缩（Mixkit 47890 实测髋角只在 141–174°），引擎无法分割计数。
 
 补齐方式（需要原始素材）：
 
@@ -132,9 +142,9 @@ landmarks 会让 easy-run 被判成 deadlift（2026-11-27 实测），不要用 
 ## 各片重点
 
 - `sit-to-stand`: 只有坐下没有起身，`reps` 必须为空，另记 1 次 `descent-only`。
-- `peso-muerto`（legacy，已由 `deadlift-home` 替代）: 第二次硬拉中段黑屏约 6 秒，记 `occluded-cycle`，不计完整次数。
-- `deadlift-demo`（legacy，已由 `deadlift-gym` 替代）: 首尾各一次半程，中间才是完整 1 次；视角为背向 3/4。
-- `peso-muerto-sumo`（仍未覆盖）: 实际是侧拍；相扑站距沿镜头轴展开，本片不可评估。
+- `peso-muerto`: 第二次硬拉中段黑屏约 6 秒，记 `occluded-cycle`，不计完整次数。
+- `deadlift-demo`: 首尾各一次半程，中间才是完整 1 次；视角为背向 3/4。
+- `peso-muerto-sumo`: 实际是侧拍；相扑站距沿镜头轴展开，本片不可评估站距。
 - `easy-run`: 背向跑，步频 121 低于旧 140 门槛，但仍是跑步。
 - `brisk-walk`: 步行，不应套深蹲或跑姿结论。
 - `mmfit-squat`: 正面徒手深蹲 10 次，膝角最低约 75°；单次动作 600–733ms，

@@ -106,9 +106,9 @@
 
 - 真实素材人工标注在 `apps/web/scripts/motion-eval/truth/`，状态 `provisional`（agent 标注、未人工复核）；
 - 冻结夹具 `fixtures/` + `manifest.json`（sha256）**已入仓库**，`npm run eval:replay -- --gate` 先验签再评测；
-  当前 **6/7 有夹具且通过**（3 条原始素材 + MM-Fit 深蹲替代 `test_squat` + Pexels/Mixkit 两条硬拉替代
-  `deadlift-demo`/`peso-muerto`）；仅 `peso-muerto-sumo` 无可用替代，门禁输出会显式列为未覆盖；
-  补齐步骤、数据来源与许可说明见 `apps/web/scripts/motion-eval/truth/README.md`；
+  当前 **9 条夹具全部通过**：原 7 条里 6 条已从 Wikimedia Commons 找回原件（含 3 条硬拉），
+  `test_squat` 原件未找到、用 MM-Fit 深蹲替代（CC BY 4.0），另含两条 Pexels/Mixkit 补充硬拉样本；
+  来源与许可见 `apps/web/scripts/motion-eval/truth/README.md`；
 - 步态周期允许 **±1–2** 容差（2D 标注不确定度），**重复次数仍要求精确**；
 - 所以"全绿"只代表"引擎与标注一致"，**不等于**人体工效学准确率，对外不要这样表述。
 

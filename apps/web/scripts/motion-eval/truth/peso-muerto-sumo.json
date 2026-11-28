@@ -4,7 +4,7 @@
   "annotationStatus": "provisional",
   "annotator": "agent (keyframe review 2026-11-26)",
   "reviewedBy": null,
-  "source": ".scratch/peso-muerto-sumo.webm",
+  "source": "Wikimedia Commons File:Peso Muerto sumo.webm（1024×576，22.1s）",
   "fps": 15,
   "aspect": 1.7778,
   "durationSec": 22.07,
@@ -47,5 +47,6 @@
   "gaitSubtype": null,
   "issues": [],
   "angleKeys": [],
-  "notes": "原始视频逐帧核对（2026-11-26）：前 10.4s 是正面机位、之后切到侧面机位（杠铃片正对镜头）。完整次数是 2 次：正面段 0.3–8.3s（站直→下放抓杠→站起）、侧面段 11.2–20.2s；19s 附近约 1s 跟踪丢失，但不构成半程。初标把第一段记成 ascent-only 是错的（视频从站直开始，不是从底部开始）。V1 用整片投影比例判 front 是视角误判，计数 1 也少了一次。"
+  "notes": "原始视频逐帧核对（2026-11-26）：前 10.4s 是正面机位、之后切到侧面机位（杠铃片正对镜头）。完整次数是 2 次：正面段 0.3–8.3s（站直→下放抓杠→站起）、侧面段 11.2–20.2s；19s 附近约 1s 跟踪丢失，但不构成半程。初标把第一段记成 ascent-only 是错的（视频从站直开始，不是从底部开始）。V1 用整片投影比例判 front 是视角误判，计数 1 也少了一次。 原始视频已在 Wikimedia Commons 找回（Peso Muerto sumo.webm），重采后动作/视角/计数与标注一致。",
+  "sourceNote": "CC BY-SA 3.0；原始文件 2026-11-28 从 Commons 找回并重采，逐帧姿态序列入库，原视频不入库"
 }
