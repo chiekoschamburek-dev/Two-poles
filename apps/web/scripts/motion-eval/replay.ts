@@ -23,7 +23,7 @@ import { recognizeAction } from '@/services/motion-engine/recognition/actions'
 import { coarseGridTimes } from '@/services/motion-engine/pipeline/precheck'
 import type { AnalysisAction, AnalysisView } from '@/types/domain'
 
-// esbuild 把产物放到 UI 根，import.meta.url 会失真；npm 脚本的 cwd 就是 UI 根
+// esbuild 把产物放到 apps/web 根，import.meta.url 会失真；npm 脚本的 cwd 就是 apps/web 根
 const BASELINE = resolve(process.cwd(), 'scripts/motion-eval/baseline')
 /** replay 优先读冻结夹具；fixtures/manifest.json 记录 sha256，gate 会校验没有被篡改 */
 const FIXTURES = resolve(process.cwd(), 'scripts/motion-eval/fixtures')
@@ -193,6 +193,18 @@ if (!existsSync(fixtureSource)) {
   process.exitCode = 1
 } else {
   const files = readdirSync(fixtureSource).filter(file => file.endsWith('.series.json') && (!onlyClip || file.startsWith(onlyClip)))
+  // 真值覆盖：有真值但没夹具的片（素材只在本地、未冻结）必须显式报出来，
+  // 否则门禁只跑有夹具的几条，覆盖缺口在日志里看不出来。
+  const uncovered = [...truth.keys()].filter(clip => !files.includes(`${clip}.series.json`))
+  if (uncovered.length && !jsonOut) {
+    console.warn(`未覆盖真值 ${uncovered.length} 条（缺夹具，不计入门禁）：${uncovered.join(', ')}`)
+  }
+  // 0 条序列时 failures 恒为 0，门禁会退化成"空跑即通过"；所以必须显式失败，
+  // 否则干净签出（序列不入库）的 CI 永远是绿灯，等于没验。
+  if (!files.length) {
+    console.error(`没有可 replay 的序列（${fixtureSource}）：先跑 npm run eval:motion -- --recapture && npm run eval:fixtures`)
+    if (gate) process.exitCode = 1
+  }
   if (fixtureSource === FIXTURES) {
     const manifest = JSON.parse(readFileSync(FIXTURE_MANIFEST, 'utf8')) as { clips: { file: string; sha256: string }[] }
     const expected = new Map(manifest.clips.map(entry => [entry.file, entry.sha256]))
@@ -201,11 +213,17 @@ if (!existsSync(fixtureSource)) {
       if (!want) return true
       return createHash('sha256').update(readFileSync(resolve(FIXTURES, file))).digest('hex') !== want
     })
+    // 只核对"存在的文件是否被改"不够：少几条夹具同样会让门禁变松，必须按 manifest 对齐
+    const missing = [...expected.keys()].filter(file => !files.includes(file) && (!onlyClip || file.startsWith(onlyClip)))
+    if (missing.length) {
+      console.error(`manifest 记着但夹具缺失（${missing.join(', ')}）：需在有素材的机器上重新 freeze`)
+      if (gate) process.exitCode = 1
+    }
     if (tampered.length) {
       console.error(`夹具与 manifest 不一致（${tampered.join(', ')}）：评测数据被改过。若是有意刷新，重跑 npm run eval:fixtures`)
       if (gate) process.exitCode = 1
     }
-    if (!jsonOut) console.log(`夹具：scripts/motion-eval/fixtures（${files.length} 条，sha256 已校验）`)
+    if (!jsonOut && files.length) console.log(`夹具：scripts/motion-eval/fixtures（${files.length} 条，sha256 已校验）`)
   } else if (!jsonOut) {
     console.log('夹具：baseline/（未冻结；建议 npm run eval:fixtures 冻结成不可变夹具）')
   }
@@ -217,7 +235,9 @@ if (!existsSync(fixtureSource)) {
   console.log('-'.repeat(100))
 
   for (const file of files) {
-    const series = JSON.parse(readFileSync(resolve(BASELINE, file), 'utf8')) as {
+    // 必须读 fixtureSource：之前固定读 BASELINE，导致 sha256 校验的是 fixtures/、分析的却是 baseline/，
+    // 防篡改形同虚设；干净签出（baseline/ 无序列）时还会直接 ENOENT 崩掉。
+    const series = JSON.parse(readFileSync(resolve(fixtureSource, file), 'utf8')) as {
       clip: string
       fps: number
       aspect?: number | null
@@ -412,6 +432,11 @@ if (!existsSync(fixtureSource)) {
       '步态周期允许真值标注容差（gaitCyclesTolerance=±1–2，2D 姿态步态事件本身有标注不确定度）；重复次数仍要求精确',
       '动作/视角/计数与冻结真值逐片对比；fail 的片子必须逐条修，不能只用放宽阈值换通过'
     ],
+    coverage: {
+      fixtures: files.length,
+      truthClips: truth.size,
+      uncovered
+    },
     rows
   }
 

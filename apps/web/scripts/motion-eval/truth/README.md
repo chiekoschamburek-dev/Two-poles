@@ -3,6 +3,31 @@
 放 `<clip>.json`，文件名 = `run-eval.mjs` / `replay.ts` 里素材的 basename（如 `peso-muerto.json`、`test_squat.json`）。
 没有对应文件时，报告会如实标 `untested` / `未标注`，不会编造准确率。
 
+## 夹具覆盖（2026-11-27）
+
+冻结夹具已入仓库（`../fixtures/*.series.json` + `manifest.json`），CI 能真跑 `--gate`。
+当前 **3/7** 有夹具，均通过：
+
+| clip | 素材来源 | 状态 |
+|---|---|---|
+| brisk-walk | `apps/web/public/demo-videos/brisk-walk.mp4` | ✅ 已冻结 |
+| easy-run | `apps/web/public/demo-videos/easy-run.mp4` | ✅ 已冻结 |
+| sit-to-stand | `apps/web/public/demo-videos/sit-to-stand.mp4` | ✅ 已冻结 |
+| deadlift-demo | `.scratch/deadlift-demo.webm` | ⏳ 缺素材 |
+| peso-muerto | `.scratch/peso-muerto.webm` | ⏳ 缺素材 |
+| peso-muerto-sumo | `.scratch/peso-muerto-sumo.webm` | ⏳ 缺素材 |
+| test_squat | `data_demo/test_squat.mp4` | ⏳ 缺素材 |
+
+补齐方式（需要原始素材）：
+
+1. 把素材放到上表路径；
+2. `EVAL=1 npm run build` + `npm run preview`，然后 `npm run eval:motion -- --target preview --recapture`；
+3. `npm run eval:fixtures` 重新生成 manifest，跑 `npm run eval:replay -- --gate` 确认 7/7 后提交。
+
+**重采必须用 `--target preview`（worker/GPU）**。dev 模式强制主线程 CPU，同一视频采到的
+landmarks 会让 easy-run 被判成 deadlift（2026-11-27 实测），不要用 dev 的产物冻结夹具。
+未覆盖的真值会在 `--gate` 输出里显式列出，不会静默忽略。
+
 ## 状态约定
 
 - `annotationStatus`: `provisional`（关键帧初标，待用户抽查）| `reviewed`（用户确认后冻结）| `pending`（未标）。

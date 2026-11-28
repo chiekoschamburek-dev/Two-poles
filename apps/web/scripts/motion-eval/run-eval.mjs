@@ -4,13 +4,17 @@
 //   npm run build && npm run eval:motion -- --target preview   （worker/GPU，性能结论只能用这个）
 //   npm run eval:motion -- --target android    （先 adb forward tcp:9350 localabstract:chrome_devtools_remote）
 //   npm run eval:motion -- --clip data_demo/test_squat.mp4
+// 重采冻结夹具必须走 `--target preview --recapture`（worker/GPU）：dev 强制主线程 CPU，
+// 采到的 landmarks 会改变判定（easy-run 在 CPU 下被判 deadlift，GPU 下才是 running）。
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync } from 'node:fs'
 import { resolve, basename, extname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const UI_ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '../..')
-const REPO_ROOT = resolve(UI_ROOT, '..')
+// UI_ROOT 现在是 apps/web，仓库根还要再退一层；CANDIDATES 里的路径（data_demo/、.scratch/、
+// apps/web/public/…）都是仓库根相对，少退一层会让素材全部找到不。
+const REPO_ROOT = resolve(UI_ROOT, '../..')
 const TRUTH_DIR = resolve(UI_ROOT, 'scripts/motion-eval/truth')
 const BASELINE_DIR = resolve(UI_ROOT, 'scripts/motion-eval/baseline')
 const PORT = 9350

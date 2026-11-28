@@ -4,7 +4,10 @@
 // 采到不同 landmarks，replay 门禁会随之漂移。replay 只读 fixtures/，要刷新必须显式运行本脚本
 // （或 eval:motion --recapture 后重跑本脚本），这样"改动算法"和"改动评测数据"永远是两次可审计的动作。
 //
-// 序列本身不进仓库（体积原因，见 .gitignore）；manifest.json 进仓库，用来校验夹具没有被篡改。
+// 冻结夹具入仓库（当前 3 条约 2.6MB），干净签出的 CI 才能真跑 replay 门禁；manifest.json 记录
+// sha256 用来校验夹具没有被篡改。baseline/ 仍是本机可再生产物，不入库。
+// 注意：重采必须用 `--target preview`（worker/GPU）。dev 模式强制主线程 CPU，
+// 采到的 landmarks 会让 easy-run 这类片子被判成 deadlift（2026-11-27 实测）。
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'

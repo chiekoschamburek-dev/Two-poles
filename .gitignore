@@ -31,10 +31,10 @@ data_demo/
 redesign-shots/
 food-trainning/
 
-# 动作评测：逐帧序列是可再生产物；manifest（sha256）与人工真值入库
+# 动作评测：baseline 是可再生产物；fixtures（冻结夹具，约 2.5MB/3 条）与 manifest、人工真值入库，
+# 这样干净签出的 CI 才能真跑 replay 门禁（此前夹具不入库，门禁 0 条空跑）。
 apps/web/scripts/motion-eval/baseline/*.series.json
 apps/web/scripts/motion-eval/baseline/20*.json
-apps/web/scripts/motion-eval/fixtures/*.series.json
 
 # 交付用大二进制文档：保留在磁盘，不进仓库（需要时从交付物/网盘获取）
 docs/product/*.docx

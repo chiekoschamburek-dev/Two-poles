@@ -1,0 +1,2 @@
+# 评测夹具按字节做 sha256 校验（manifest.json），任何换行转换都会让门禁误判"被篡改"
+apps/web/scripts/motion-eval/fixtures/*.series.json -text
