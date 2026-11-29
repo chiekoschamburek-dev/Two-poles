@@ -52,6 +52,7 @@
 - `apps/web/scripts/motion-eval/fixtures/`：冻结的逐帧序列 + `manifest.json`（sha256）；`--gate` 先校验再评测，防止改真值让测试变绿。
 - 命令：`npm run eval:replay -- --gate`。当前 **9 条夹具全部通过**：原 7 条中 6 条已从 Wikimedia Commons 找回原件（brisk-walk / easy-run / sit-to-stand / deadlift-demo / peso-muerto / peso-muerto-sumo），`test_squat` 用 MM-Fit 深蹲替代，另有 deadlift-gym / deadlift-home 两条补充硬拉样本。
 - 离线计数的最短一次动作时长取 `OFFLINE_TIMING.minRepMs = 500ms`：快速徒手深蹲的真实动作段只有 600–670ms，旧硬编码 700ms 会把它们全部丢弃。
+- **采样口径**：粗扫、精扫、正式分析每趟都重建 tracker 并使用新的时间基（否则时间戳会被压成 1ms/帧）；采样网格从 `step` 起，与评测夹具的采集口径同相位；计次类分析区间在活跃窗口前后各留 2s，避免切掉第一次的起始站姿。端到端 `eval:motion --gate` 与 replay 对 9 条素材结果一致。
 - **容差**：步态周期允许 ±1–2（2D 姿态下人工标注不确定度，写在 truth 的 `gaitCyclesTolerance` 与 notes）；**重复次数仍要求精确**。
 
 ## 已知限制
