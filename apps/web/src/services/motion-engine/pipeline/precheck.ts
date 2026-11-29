@@ -165,10 +165,12 @@ export function fineGridTimes(startMs: number, endMs: number, fps: number, inclu
   const times = new Set<number>()
   const start = Math.max(0, startMs)
   const end = Math.max(start, endMs)
-  // 网格对齐到 (k + 0.5) 个帧间隔，避免 t=0 这个多半还没解码完成的时间点
-  let k = Math.max(0, Math.ceil(start / step - 0.5))
+  // 网格从第 1 个帧间隔起（step, 2*step, …），跳过 t=0 这个多半还没解码完成的时间点。
+  // 与评测夹具的采集口径（captureSeries 从 step 开始）保持一致，避免两条通道只差半帧
+  // 就数出不同结果（相扑硬拉实测 2 次 vs 0 次）。
+  let k = Math.max(0, Math.ceil(start / step - 1))
   for (; ; k++) {
-    const time = (k + 0.5) * step
+    const time = (k + 1) * step
     if (time > end + 1e-6) break
     if (time >= start - 1e-6) times.add(Math.round(time))
   }

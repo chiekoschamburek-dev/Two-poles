@@ -292,6 +292,8 @@ async function main() {
           range: pipeline?.precheck?.analyzedRange,
           sampling: pipeline?.precheck?.sampling,
           classificationDebug: pipeline?.precheck?.classificationDebug,
+          pipelineEngineState: pipeline?.engineState ?? null,
+          pipelineScanStats: pipeline?.scanStats ?? null,
           precheckFps: pipeline?.precheckFps ?? null,
           precheckFrames: pipeline?.precheckFrames ?? null,
           frames: pipeline.frames

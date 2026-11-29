@@ -33,6 +33,7 @@ const ALLOWED_EXTS = ['.mp4', '.webm', '.mov']
 const MAX_BYTES = 200 * 1024 * 1024
 const MIN_DURATION_SECONDS = 1
 const MAX_DURATION_SECONDS = 60
+
 /**
  * V2 采样策略：全片 5fps 粗扫 → 活跃区间 15fps 精扫（步态候选 30fps）。
  * 粗扫点刻意落在 15fps 网格上，精扫时直接命中缓存，总推理次数不超过 V1。
@@ -284,24 +285,33 @@ export function useVideoAnalysis() {
     })
   }
 
-  /** 送进模型前先把 1080p 缩到 960 宽：模型输入只有 256，原图白烧解码和显存 */
+  /**
+   * 送进模型前先把 1080p 缩到 960 宽：模型输入只有 256，原图白烧解码和显存。
+   * 统一走 drawImage → 离屏 canvas → 位图：不同内核对 `createImageBitmap(video, { resize })`
+   * 的取帧时机不一致（连续 seek 时可能落后一帧），两条通道会因此拿到不同画面。
+   */
+  let analysisCanvas: OffscreenCanvas | HTMLCanvasElement | null = null
   async function createAnalysisBitmap(): Promise<ImageBitmap> {
     const element = video
     if (!element) throw new VideoAnalysisError('decode', '视频尚未准备好')
     const target = poseInputSize(element.videoWidth, element.videoHeight)
-    if (target) {
-      try {
-        return await createImageBitmap(element, {
-          resizeWidth: target.width,
-          resizeHeight: target.height,
-          resizeQuality: 'medium'
-        })
-      } catch {
-        // 个别内核不支持对视频源缩放，退回原图；不能因此判成解码失败
-      }
+    const width = target?.width ?? element.videoWidth
+    const height = target?.height ?? element.videoHeight
+    if (!width || !height) throw new VideoAnalysisError('decode', '视频尺寸无效，请重试')
+    if (!analysisCanvas || analysisCanvas.width !== width || analysisCanvas.height !== height) {
+      analysisCanvas = typeof OffscreenCanvas !== 'undefined'
+        ? new OffscreenCanvas(width, height)
+        : Object.assign(document.createElement('canvas'), { width, height })
+    }
+    const context = (analysisCanvas as HTMLCanvasElement).getContext('2d') as
+      CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null
+    if (!context) throw new VideoAnalysisError('decode', '无法创建分析画布，请重试')
+    context.drawImage(element, 0, 0, width, height)
+    if (typeof (analysisCanvas as OffscreenCanvas).transferToImageBitmap === 'function') {
+      return (analysisCanvas as OffscreenCanvas).transferToImageBitmap()
     }
     try {
-      return await createImageBitmap(element)
+      return await createImageBitmap(analysisCanvas as HTMLCanvasElement)
     } catch {
       throw new VideoAnalysisError('decode', '视频解码失败，请转码为 H.264 MP4 后重试')
     }
@@ -332,7 +342,13 @@ export function useVideoAnalysis() {
     if (!video) throw new VideoAnalysisError('decode', '视频尚未准备好')
     await seekTo(timeSec)
     throwIfCancelled(seq)
-    const timeMs = Math.round(timeSec * 1000)
+    return detectCurrentFrame(Math.round(timeSec * 1000), seq)
+  }
+
+  /** 对"当前已呈现的这一帧"跑推理，不再 seek。detectAt 与排查入口共用 */
+  async function detectCurrentFrame(timeMs: number, seq?: number): Promise<MotionFrame> {
+    if (!video) throw new VideoAnalysisError('decode', '视频尚未准备好')
+    throwIfCancelled(seq)
     const aspect = video.videoWidth > 0 && video.videoHeight > 0
       ? video.videoWidth / video.videoHeight : undefined
     const pose = await ensureEngine()
@@ -440,6 +456,9 @@ export function useVideoAnalysis() {
       // 粗扫帧也一并丢弃重采，否则缓存里那批帧仍带着串人/跳帧的痕迹。
       resetPoseTracker()
       frameCache.clear()
+      // 新引擎必须配新时间基：沿用粗扫的 engineClock 会把精扫时间戳压成 1ms/帧
+      // （MediaPipe 时序平滑失真，开头几秒姿态全错、整段少计重复）。
+      beginPass()
       const fineTimes = fineGridTimes(range.startMs, range.endMs, fineFps, coarseTimes)
       const frames = await scanTimes(fineTimes, seq, (done, total) => {
         progress.value = total ? 0.35 + 0.6 * done / total : 0.95
@@ -499,6 +518,9 @@ export function useVideoAnalysis() {
     phase.value = 'analyzing'
     progress.value = 0
     beginPass()
+    // 精扫可能停在片尾，正式分析又从区间起点开始：同一引擎带着片尾状态回头会跟错，
+    // 且新时间基必须配新引擎（否则时间戳被压成 1ms/帧）。每趟分析从干净 tracker 开始。
+    resetPoseTracker()
     try {
       const template = templateFor(action)
       const fps = template.kind === 'gait' ? GAIT_FPS : ANALYSIS_FPS
@@ -511,6 +533,13 @@ export function useVideoAnalysis() {
           Math.min(durationMs, RUNNING_MAX_SECONDS * 1000)
         )
         if (span) range = span
+      }
+      if (template.kind === 'reps') {
+        // 活跃区间可能从动作中段开始（相扑硬拉第一组 0.3s 起、预检窗口却给 1.5s），
+        // 切掉起始站姿会让区间校验把第一次判成"没有稳定起始姿势"。前后各留 2s。
+        const startMs = Math.max(0, range.startMs - 2000)
+        const endMs = Math.min(durationMs, range.endMs + 2000)
+        if (startMs !== range.startMs || endMs !== range.endMs) range = { ...range, startMs, endMs }
       }
       const times = fineGridTimes(range.startMs, range.endMs, fps, lastPlan?.coarseTimes ?? [])
       statusText.value = `正在分析 ${(range.startMs / 1000).toFixed(1)}–${(range.endMs / 1000).toFixed(1)} 秒`
@@ -591,6 +620,8 @@ export function useVideoAnalysis() {
     capturedFps: () => lastFps,
     /** 本次分析的采样统计：推理帧数 / 缓存命中。用于性能验收与排查 */
     scanStats: () => ({ ...stats }),
+    /** 真实管线自己的推理后端状态（worker/GPU 还是回落 CPU）。评测/排查用 */
+    engineState: () => engine?.state ?? null,
     /** 最近一次预检的活跃区间规划，供界面展示"分析区间" */
     analyzedRange: () => lastPlan?.range ?? null
   }

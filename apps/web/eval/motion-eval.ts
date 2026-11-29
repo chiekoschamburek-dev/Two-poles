@@ -101,25 +101,32 @@ function drawFrame() {
   }
 }
 
+/** 与生产同一条取帧路径：drawImage → 离屏 canvas → 位图，避免内核对 video 直接取帧的时机差异 */
+let analysisCanvas: OffscreenCanvas | HTMLCanvasElement | null = null
+async function videoBitmap(): Promise<ImageBitmap> {
+  const target = poseInputSize(video.videoWidth, video.videoHeight)
+  const width = target?.width ?? video.videoWidth
+  const height = target?.height ?? video.videoHeight
+  if (!analysisCanvas || analysisCanvas.width !== width || analysisCanvas.height !== height) {
+    analysisCanvas = typeof OffscreenCanvas !== 'undefined'
+      ? new OffscreenCanvas(width, height)
+      : Object.assign(document.createElement('canvas'), { width, height })
+  }
+  const context = (analysisCanvas as HTMLCanvasElement).getContext('2d') as
+    CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null
+  if (!context) throw new Error('无法创建分析画布')
+  context.drawImage(video, 0, 0, width, height)
+  if (typeof (analysisCanvas as OffscreenCanvas).transferToImageBitmap === 'function') {
+    return (analysisCanvas as OffscreenCanvas).transferToImageBitmap()
+  }
+  return createImageBitmap(analysisCanvas as HTMLCanvasElement)
+}
+
 async function detectAt(sec: number): Promise<MotionFrame> {
   await seek(sec)
   // 与生产 useVideoAnalysis.detectAt 同一套预处理：先缩到 poseInputSize 再送模型。
   // 否则夹具序列是"原图输入"的结果，replay 与真实管线会对不上（同一素材两种关键点）。
-  const target = poseInputSize(video.videoWidth, video.videoHeight)
-  let bitmap: ImageBitmap
-  if (target) {
-    try {
-      bitmap = await createImageBitmap(video, {
-        resizeWidth: target.width,
-        resizeHeight: target.height,
-        resizeQuality: 'medium'
-      })
-    } catch {
-      bitmap = await createImageBitmap(video)
-    }
-  } else {
-    bitmap = await createImageBitmap(video)
-  }
+  const bitmap = await videoBitmap()
   const pose = await ensureEngine()
   const timeMs = Math.round(sec * 1000)
   engineClock = Math.max(passBase + timeMs, engineClock + 1)
@@ -310,7 +317,9 @@ function seriesPayload(fps: number, frames: MotionFrame[], rows: unknown[]) {
     // 预检自己的精扫帧：analyze() 会覆盖 capturedFrames()，不先快照就没法复盘预检判定
     const precheckFrames = pipeline.capturedFrames().map(serializableFrame)
     const precheckFps = pipeline.capturedFps()
-    if (!pre.view || !pre.action) return { precheck: pre, precheckFrames, precheckFps, rejected: true }
+    if (!pre.view || !pre.action) {
+      return { precheck: pre, precheckFrames, precheckFps, rejected: true, engineState: pipeline.engineState(), scanStats: pipeline.scanStats() }
+    }
     const result = await pipeline.analyze(pre.action as AnalysisAction, pre.view as AnalysisView)
     void fps; void maxSeconds
     return {
@@ -318,14 +327,16 @@ function seriesPayload(fps: number, frames: MotionFrame[], rows: unknown[]) {
       // 真实管线实际喂给识别/计数的帧（含分析区间裁剪），用于离线复盘 live 行为
       frames: pipeline.capturedFrames().map(serializableFrame),
       wallMs: Math.round(performance.now() - wallStart),
-      engineState: engine?.state ?? null
+      // 真实管线自己的后端状态与采样统计；engine 是评测页通道 a 的引擎，不能用它冒充
+      engineState: pipeline.engineState(),
+      scanStats: pipeline.scanStats()
     }
   },
 
   /** 用已 dump 的帧重跑规则，便于换阈值/换策略后不重推理 */
   analyzeFrames(frames: MotionFrame[], action: AnalysisAction, view: AnalysisView, fps: number) {
     return analyzeMotion({ action, view, fps, frames })
-  }
+  },
 }
 
 log('就绪：选择视频后可由 CDP 驱动，或手动点击关键帧做角度数字化。')
