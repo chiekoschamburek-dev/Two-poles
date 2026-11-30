@@ -1,0 +1,101 @@
+"""DINOv2 冻结特征 + MLP 食材头（dinov2_mlp backend）。
+
+设计：
+- 主干固定为 timm 的 `vit_base_patch14_dinov2.lvd142m`，不微调；
+- 头是一个 2 层 MLP（与 tools/train_dinov2_head.py 训练时一致）；
+- 特征标准化参数、类别名、阈值都随 checkpoint 保存，推理不依赖训练环境。
+
+这是实验线（2026-11-30）：FoodSeg103 test mAP 0.548 / micro-F1 0.650，
+gold100 人工金标准 F1 0.283 / Top-3 58%。仅覆盖 FoodSeg103 的 103 类，没有未收录头。
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+import torch
+from PIL import Image
+from torch import nn
+from torchvision import transforms
+
+DINOV2_BACKBONE = "vit_base_patch14_dinov2.lvd142m"
+DINOV2_SIZE = 336
+DINOV2_MEAN = (0.485, 0.456, 0.406)
+DINOV2_STD = (0.229, 0.224, 0.225)
+
+
+class MLPHead(nn.Module):
+    def __init__(self, d_in: int = 768, hidden: int = 512, dropout: float = 0.3, d_out: int = 103):
+        super().__init__()
+        self.net = nn.Sequential(
+            nn.Linear(d_in, hidden), nn.BatchNorm1d(hidden), nn.GELU(), nn.Dropout(dropout),
+            nn.Linear(hidden, hidden // 2), nn.BatchNorm1d(hidden // 2), nn.GELU(), nn.Dropout(dropout),
+            nn.Linear(hidden // 2, d_out),
+        )
+
+    def forward(self, x):
+        return self.net(x)
+
+
+def build_transform(size: int = DINOV2_SIZE):
+    return transforms.Compose([
+        transforms.Resize(size, interpolation=transforms.InterpolationMode.BICUBIC),
+        transforms.CenterCrop(size),
+        transforms.ToTensor(),
+        transforms.Normalize(DINOV2_MEAN, DINOV2_STD),
+    ])
+
+
+def load_checkpoint(path: Path, device: torch.device):
+    state = torch.load(Path(path), map_location="cpu", weights_only=True)
+    head = MLPHead(
+        d_in=len(state["scaler_mean"]),
+        hidden=int(state["hidden"]),
+        dropout=float(state["dropout"]),
+        d_out=len(state["class_names"]),
+    ).to(device)
+    head.load_state_dict(state["model"])
+    head.eval()
+    return state, head
+
+
+def load_backbone(device: torch.device):
+    try:
+        import timm
+    except ImportError as exc:  # noqa: BLE001
+        raise SystemExit("dinov2_mlp backend 需要 timm：.venv\\Scripts\\python.exe -m pip install timm") from exc
+    model = timm.create_model(DINOV2_BACKBONE, pretrained=True, num_classes=0, dynamic_img_size=True)
+    model.to(device)
+    model.eval()
+    return model
+
+
+def predict(image_path: Path, run_dir: Path, device: torch.device,
+            threshold: float | None = None, topk: int = 8):
+    """返回 (state, selected[(source_class, prob)], probabilities)。"""
+    image_path = Path(image_path)
+    if not image_path.is_file():
+        raise SystemExit(f"图片不存在：{image_path}")
+    state, head = load_checkpoint(Path(run_dir) / "best.pt", device)
+    backbone = load_backbone(device)
+    transform = build_transform(int(state.get("input_size", DINOV2_SIZE)))
+    with Image.open(image_path) as image:
+        tensor = transform(image.convert("RGB")).unsqueeze(0).to(device)
+    with torch.inference_mode():
+        feature = backbone(tensor).float().cpu().numpy()[0]
+    mean = np.asarray(state["scaler_mean"], dtype=np.float64)
+    scale = np.asarray(state["scaler_scale"], dtype=np.float64)
+    feature = (feature.astype(np.float64) - mean) / scale
+    with torch.inference_mode():
+        logits = head(torch.tensor(feature, dtype=torch.float32, device=device).unsqueeze(0))
+        logits = logits.float().cpu().numpy()[0]
+    probabilities = 1.0 / (1.0 + np.exp(-logits.astype(np.float64)))
+    order = np.argsort(-probabilities)
+    default_threshold = float(state.get("threshold", 0.5))
+    use_threshold = default_threshold if threshold is None else float(threshold)
+    selected = [
+        (state["source_classes"][index].strip(), float(probabilities[index]))
+        for index in order[:topk] if probabilities[index] >= use_threshold
+    ]
+    return state, selected, probabilities

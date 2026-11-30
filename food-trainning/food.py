@@ -395,7 +395,59 @@ def cmd_predict(args) -> int:
 # --------------------------------------------------------------------------- #
 # ingest：一张照片 → 食材候选 + 类别 + 开集判断
 # --------------------------------------------------------------------------- #
+def cmd_ingest_dinov2(args) -> int:
+    from foodkit import mapping
+    from foodkit.dinov2_head import predict
+    from foodkit.engine import get_device
+
+    device = get_device(args.device)
+    run_dir = Path(args.dinov2_run)
+    weight = run_dir / "best.pt"
+    if not weight.is_file():
+        raise SystemExit(f"缺少 {weight}；先运行 tools/train_dinov2_head.py")
+    image_path = Path(args.image)
+    state, selected, _ = predict(image_path, run_dir, device,
+                                 threshold=args.threshold, topk=args.topk)
+    threshold = float(state.get("threshold", 0.5)) if args.threshold is None else float(args.threshold)
+    described = mapping.describe(selected)
+    result = {
+        "image": str(image_path),
+        "model": str(run_dir),
+        "backend": "dinov2_mlp",
+        "input_size": int(state.get("input_size", 336)),
+        "confidence_threshold": threshold,
+        "ingredients": described["items"],
+        "by_category": described["by_category"],
+        "categories": described["categories"],
+        "coverage_8": described["coverage"],
+        "missing_8": described["missing_coverage"],
+        "open_set": {"available": False, "reason": "dinov2_mlp 暂无未收录头"},
+        "caveat": "dinov2_mlp 是 FoodSeg103 103 类闭集候选，没有未收录头；结果必须人工确认。",
+    }
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
+
+    print(f"图片：{image_path}")
+    print(f"模型：{run_dir}（DINOv2 冻结特征 + MLP，{result['input_size']}px，"
+          f"{len(state['class_names'])} 类）｜置信度阈值 {threshold:.2f}")
+    if described["items"]:
+        print(f"识别到 {len(described['items'])} 样：")
+        for category, items in described["by_category"].items():
+            line = "、".join(f"{item['name']} {item['confidence']:.2f}" for item in items)
+            print(f"  {category:<5} {line}")
+    else:
+        print("  没有达到阈值的食材（可能整张图都不在已知类别里）")
+    covered = described["coverage"]
+    print(f"8 类覆盖：{len(covered)}/8（{'、'.join(covered) if covered else '无'}）")
+    print("开集判断：dinov2_mlp 暂无未收录头，只输出 103 类已知食材候选。")
+    print("提醒：结果只是候选，请人工确认后再记录。")
+    return 0
+
+
 def cmd_ingest(args) -> int:
+    if getattr(args, "backend", "b0") == "dinov2_mlp":
+        return cmd_ingest_dinov2(args)
     import numpy as np
     import torch
 
@@ -646,7 +698,11 @@ def build_parser() -> argparse.ArgumentParser:
     ingest = subparsers.add_parser("ingest", help="一张照片 → 食材候选 + 类别覆盖 + 开集判断")
     ingest.add_argument("image", type=Path)
     ingest.add_argument("--ingredient-run", type=Path, default=DEFAULT_RUNS / "ing_unknown",
-                        help="默认用带「未收录」头的模型（开集检出率 79.6%）")
+                        help="b0 backend 的模型目录（默认带「未收录」头）")
+    ingest.add_argument("--backend", choices=["b0", "dinov2_mlp"], default="b0",
+                        help="b0=现有 EfficientNet-B0 多标签；dinov2_mlp=DINOv2 冻结特征 + MLP（实验线）")
+    ingest.add_argument("--dinov2-run", type=Path, default=DEFAULT_RUNS / "ing_dinov2_mlp",
+                        help="dinov2_mlp backend 的 checkpoint 目录")
     ingest.add_argument("--data", type=Path, default=DEFAULT_DATA / "foodseg103")
     ingest.add_argument("--threshold", type=float, default=None,
                         help="默认取 runs/<run>/metrics.json 里验证集选出的阈值")
