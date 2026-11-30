@@ -277,8 +277,8 @@ function exactAngle(frame: MotionFrame, joint: JointName, side: Side): number | 
   if (!triple) return null
   const points = triple.b ? [triple.a, triple.v, triple.b] : [triple.a, triple.v]
   if (points.some(point => point.visibility < KINEMATICS_CONFIG.minVisibility)) return null
-  if (joint === 'trunk') return trunkAngleAt(triple.a, triple.v)
-  return triple.b ? angleAtExact(triple.a, triple.v, triple.b) : null
+  if (joint === 'trunk') return trunkAngleAt(triple.a, triple.v, frame.aspect)
+  return triple.b ? angleAtExact(triple.a, triple.v, triple.b, frame.aspect) : null
 }
 
 function buildJoint(frames: MotionFrame[], joint: JointName, fps: number): MotionKinematicsJoint {
@@ -337,6 +337,7 @@ function buildLinear(frames: MotionFrame[], fps: number): MotionKinematicsLinear
   })
   return {
     unit: '躯干长/秒',
+    assumption: 'fixed-camera',
     scaleLength: Math.round(scaleLength * 1e4) / 1e4,
     samples,
     validRatio: frames.length ? valid / frames.length : 0

@@ -24,6 +24,7 @@ export const FAMILY_THRESHOLDS = {
   isometricMaxHipDrop: 0.22,
   isometricMinTrunk: 55,
   isometricMinDurationSec: 3,
+  isometricMinSupportRatio: 0.5,
   /** 力量动作最小行程 */
   strengthMinKneeRange: 22,
   strengthMinHipRange: 22,
@@ -63,11 +64,12 @@ export function decideFamily(features: RecognitionFeatures): FamilyDecision {
   if (features.durationSec >= FAMILY_THRESHOLDS.isometricMinDurationSec
     && (features.kneeRange ?? 99) <= FAMILY_THRESHOLDS.isometricMaxKneeRange
     && (features.hipDrop ?? 99) <= FAMILY_THRESHOLDS.isometricMaxHipDrop
-    && (features.trunkMean ?? 0) >= FAMILY_THRESHOLDS.isometricMinTrunk) {
+    && (features.trunkMean ?? 0) >= FAMILY_THRESHOLDS.isometricMinTrunk
+    && features.plankSupportRatio >= FAMILY_THRESHOLDS.isometricMinSupportRatio) {
     const durationScore = clamp01(features.durationSec / 6)
     const levelScore = clamp01(((features.trunkMean ?? 0) - 40) / 40)
     scores.isometric = round2(0.5 * durationScore + 0.5 * levelScore)
-    reasons.push('关节幅度很小且身体接近水平，像静态支撑')
+    reasons.push('身体接近水平、关节幅度小，且有可见的上肢支撑')
   }
 
   // 双侧同步力量：左右同步 + 明显行程（膝/髋/肘任一）

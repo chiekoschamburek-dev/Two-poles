@@ -1,6 +1,7 @@
 {
   "images": 100,
   "eval_images": 93,
+  "threshold_selection": "in-sample sweep over the same 93 eval images; not independent validation",
   "gold_avg_items": 4.333333333333333,
   "vlm_avg_items": 4.838709677419355,
   "best_gold": {

@@ -20,7 +20,7 @@
       <section class="an-card">
         <div class="an-card-head">
           <h2>选择视频</h2>
-          <span>{{ explanationEnabled ? '视频本机处理 · 解读上传数值' : '本地 · 不上传' }}</span>
+          <span>本机处理</span>
         </div>
 
         <div class="an-upload">
@@ -71,38 +71,9 @@
             <li>手机固定，与髋同高，从正侧方或正前方拍全身（头顶到脚底）。</li>
             <li>深蹲、硬拉拍 3–5 次完整动作；跑姿至少 5 个步态周期，优先跑步机侧拍。</li>
             <li>距离 3–5 米，光线均匀，避免逆光和大面积遮挡。</li>
-            <li>分析只在本机进行；视频不会上传，也不会保存。{{ store.privacy.saveMotionSeriesLocally ? '已开启「保存动作数据」时，关节角度等测量数据会保存在本机。' : '' }}</li>
+            <li>视频和分析结果只在当前页面会话中使用。</li>
           </ul>
         </details>
-      </section>
-
-      <section class="an-card">
-        <div class="an-card-head">
-          <h2>历史分析</h2>
-          <span>{{ store.analyses.length ? `${store.analyses.length} 条` : '暂无记录' }}</span>
-        </div>
-        <ul v-if="store.analyses.length" class="an-history">
-          <li v-for="record in store.analyses" :key="record.id">
-            <RouterLink :to="`/analysis/${record.id}`" class="an-history-link">
-              <span class="an-h-ic"><Video :size="14" /></span>
-              <span class="an-h-main">
-                <strong>{{ record.exerciseName }} · {{ viewLabel(record.view) }}视角</strong>
-                <small>{{ record.date.slice(5) }} · {{ record.findings.length }} 项关注</small>
-              </span>
-              <StatusBadge v-if="record.status === 'low-confidence'" variant="warning">低置信度</StatusBadge>
-              <ChevronRight :size="13" class="an-h-chev" />
-            </RouterLink>
-          </li>
-        </ul>
-        <p v-else class="an-empty">还没有分析记录。</p>
-      </section>
-
-      <MotionTrendCard v-for="trend in motionTrends" :key="trend.action" :trend="trend" />
-
-      <section class="an-flow" aria-label="分析流程">
-        <div><span class="num">01</span><b>可分析性检查</b><small>全身入镜 / 视角 / 自动识别动作</small></div>
-        <div><span class="num">02</span><b>端侧逐帧识别</b><small>视频不上传，分析后丢弃</small></div>
-        <div><span class="num">03</span><b>问题清单</b><small>关键帧 · 阈值 · 出处</small></div>
       </section>
     </template>
 
@@ -113,17 +84,17 @@
           <div>
             <dt>动作</dt>
             <dd>
-              <template v-if="action === 'running' || action === 'walk'">自动识别：{{ actionLabel }}<span v-if="!actionConfirmed">（存疑，可按识别结果继续）</span></template>
-              <template v-else-if="actionConfirmed">自动识别：{{ actionLabel }}</template>
+              <template v-if="actionConfirmed">已确认：{{ actionLabel }}</template>
+              <template v-else-if="actionTemplate.kind === 'gait'">检测到步态，建议{{ actionLabel }}</template>
               <template v-else>自动识别不确定：请选择实际动作</template>
-              <span v-if="canSwitchAction" class="switch-group" role="group" aria-label="切换动作">
+              <span class="switch-group" role="group" aria-label="切换动作">
                 <button
-                  v-for="item in templates"
+                  v-for="item in actionChoices"
                   :key="item.id"
                   type="button"
                   class="switch-chip"
-                  :class="{ on: action === item.id }"
-                  :aria-pressed="action === item.id"
+                  :class="{ on: actionConfirmed && action === item.id }"
+                  :aria-pressed="actionConfirmed && action === item.id"
                   @click="chooseAction(item.id)"
                 >{{ item.label }}<small v-if="!item.findingsReady" class="chip-note">只测量</small></button>
               </span>
@@ -141,6 +112,7 @@
         </ul>
         <div class="actions">
           <BaseButton :disabled="!canStartAnalysis" @click="startAnalysis"><Play :size="16" />{{ canStartAnalysis ? '开始分析' : '先选择动作' }}</BaseButton>
+          <BaseButton v-if="previousAnalysis" variant="ghost" @click="restorePreviousAnalysis">返回上次结果</BaseButton>
           <BaseButton variant="ghost" @click="resetAll">换一个视频</BaseButton>
         </div>
       </BaseCard>
@@ -148,18 +120,18 @@
 
     <BaseCard v-else-if="step === 'view-pick' && precheckResult" class="panel">
       <h2>先确认拍摄视角</h2>
-      <p class="muted">将按「{{ actionLabel }}」分析。人体和动作都识别到了，只是机位判不准；请按这条视频的实际拍摄方向选一个，规则会随视角切换。</p>
+      <p class="muted">请按视频的实际拍摄方向选择视角。动作未确认时，也请选择视频中的动作。</p>
       <p v-if="precheckResult.suggestedView" class="muted">
         看起来更接近{{ viewLabel(precheckResult.suggestedView) }}（只是建议，以实际机位为准）；选择后结果按低置信度标注。
       </p>
-      <div v-if="canSwitchAction" class="switch-group" role="group" aria-label="切换动作">
+      <div class="switch-group" role="group" aria-label="切换动作">
         <button
-          v-for="item in templates"
+          v-for="item in actionChoices"
           :key="item.id"
           type="button"
           class="switch-chip"
-          :class="{ on: action === item.id }"
-          :aria-pressed="action === item.id"
+          :class="{ on: actionConfirmed && action === item.id }"
+          :aria-pressed="actionConfirmed && action === item.id"
           @click="chooseAction(item.id)"
         >{{ item.label }}</button>
       </div>
@@ -169,6 +141,7 @@
         <BaseButton v-if="actionTemplate.views.includes('oblique')" variant="secondary" @click="chooseView('oblique')">按斜侧分析</BaseButton>
       </div>
       <div class="actions">
+        <BaseButton v-if="previousAnalysis" variant="ghost" @click="restorePreviousAnalysis">返回上次结果</BaseButton>
         <BaseButton variant="ghost" @click="resetAll">换一个视频</BaseButton>
       </div>
     </BaseCard>
@@ -177,9 +150,9 @@
       <h2>{{ rechecking ? '正在重新检查' : '正在分析' }}</h2>
       <p class="muted">{{ rechecking
         ? '正在按所选动作重新采样视频，完成后才能开始分析……'
-        : (saving ? '正在保存关键帧……' : (statusText || '正在逐帧分析……')) }}</p>
+        : (saving ? '正在生成关键帧……' : (statusText || '正在逐帧分析……')) }}</p>
       <div class="bar big"><i :style="{ width: `${Math.round(progress * 100)}%` }"></i></div>
-      <div v-if="!saving" class="actions">
+      <div class="actions">
         <BaseButton variant="ghost" @click="stopAnalysis">取消</BaseButton>
       </div>
     </BaseCard>
@@ -198,12 +171,13 @@
         </ul>
       </details>
       <div class="actions">
+        <BaseButton v-if="previousAnalysis" variant="ghost" @click="restorePreviousAnalysis">返回上次结果</BaseButton>
         <BaseButton variant="secondary" @click="resetAll">重新选择视频</BaseButton>
       </div>
-      <div v-if="canSwitchAction" class="actions">
+      <div class="actions">
         <span class="muted">或换一个动作重新检查：</span>
         <button
-          v-for="item in templates"
+          v-for="item in actionChoices"
           :key="item.id"
           type="button"
           class="switch-chip"
@@ -299,34 +273,6 @@
         :marker-times="markerTimes"
         @seek="seekToFinding"
       />
-      <p v-if="hasKinematicsCard" class="curve-note">
-        {{ seriesSaved ? '角度与运动学数据已保存在本机，可在设置关闭。' : '角度与运动学曲线仅在本次会话内存中，未落盘。' }}
-      </p>
-
-      <BaseCard v-if="report" class="panel">
-        <div class="explain-head">
-          <h2>解读</h2>
-          <button type="button" class="switch-chip" :class="{ on: explanationEnabled }" :aria-pressed="explanationEnabled" @click="toggleExplanation">
-            {{ explanationEnabled ? '已开启' : '开启模型解读' }}
-          </button>
-        </div>
-        <p class="explain-note">
-          {{ explanationEnabled
-            ? '规则结论已判定完毕，模型只把测量结果换一种说法；开启后仅上传测量数值，不上传视频或画面。'
-            : '默认关闭。开启后会把测量数值（不含视频与画面）发到所配置的模型，用于把结论改写得更易读。' }}
-        </p>
-        <p v-if="!report.lines.length" class="muted">{{ supportsFindings
-          ? '本次没有命中关注项，没有需要解读的结论。下面是客观测量值。'
-          : '该动作只提供测量值，没有关注项可解读。下面是客观测量值。' }}</p>
-        <p v-if="explaining" class="muted">正在生成解读……规则文案已可用。</p>
-        <article v-for="line in report.lines" :key="line.id" class="explain-line">
-          <strong>{{ line.title }}</strong>
-          <p>{{ line.text }}</p>
-          <span class="engine-tag">{{ line.engine === 'llm' ? '模型改写' : '规则原文' }}</span>
-        </article>
-        <p class="disclaimer">{{ report.disclaimer }}</p>
-      </BaseCard>
-
       <BaseCard v-if="nonKinematicsMetrics.length" class="panel">
         <h2>测量值</h2>
         <p v-if="!supportsFindings" class="muted small">这些数值没有阈值，不判断好坏；拍摄视角、遮挡与器械会直接影响读数。</p>
@@ -339,13 +285,14 @@
       </BaseCard>
       <p v-else class="curve-note">运动学指标见上方。</p>
 
+      <p v-if="errorMessage" class="error-line" role="alert">{{ errorMessage }}</p>
       <p class="disclaimer">{{ disclaimer }}</p>
       <div class="actions">
-        <details v-if="canSwitchAction" class="rerun-picker">
+        <details class="rerun-picker">
           <summary class="switch-chip">识别错了？换一个动作重新分析</summary>
           <div class="switch-group">
             <button
-              v-for="item in templates"
+              v-for="item in actionChoices"
               :key="item.id"
               type="button"
               class="switch-chip"
@@ -363,32 +310,20 @@
 
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from 'vue'
-import { ChevronRight, Play, Upload, Video } from 'lucide-vue-next'
+import { Play, Upload } from 'lucide-vue-next'
 import BaseButton from '@/components/common/BaseButton.vue'
 import BaseCard from '@/components/common/BaseCard.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
 import StatusBadge from '@/components/common/StatusBadge.vue'
-import { useAppStore } from '@/stores/app'
 import { useVideoAnalysis, VideoAnalysisError } from '@/composables/useVideoAnalysis'
-import { MOTION_RULES_VERSION } from '@/services/motionRules'
-import { MOTION_ENGINE_VERSION } from '@/services/motion-engine/core/versions'
-import { compactEvidence } from '@/services/motion-engine/evidence/evidence'
-import { saveAnalysisKeyframe } from '@/services/analysisKeyframes'
 import KinematicsPanel from '@/components/analysis/KinematicsPanel.vue'
-import MotionTrendCard from '@/components/reports/MotionTrendCard.vue'
-import { buildAllTrends } from '@/services/motionTrends'
-import { useMotionExplanation } from '@/composables/useMotionExplanation'
-import { buildSeriesRecord, saveMotionSeries } from '@/services/motionSeries'
-import { eventsFromFrames } from '@/services/motionEvents'
-import { repRuleForTemplate, requiresActionConfirmation, templateFor, visibleTemplates } from '@/services/motionTemplates'
+import { templateFor, visibleTemplates } from '@/services/motionTemplates'
 import { isKinematicsMetric } from '@/services/motionKinematics'
 import type { MotionAngleSample } from '@/types/domain'
 import { newId } from '@/utils/id'
-import { toISODate } from '@/utils/time'
 import type {
   AnalysisAction,
   AnalysisView,
-  MotionAnalysis,
   MotionAnalysisFinding,
   MotionAnalysisResult,
   MotionPrecheckResult
@@ -397,11 +332,11 @@ import type {
 type Step = 'pick' | 'prechecked' | 'view-pick' | 'analyzing' | 'result' | 'rejected' | 'error'
 
 const templates = visibleTemplates()
+const actionChoices = [...templates, templateFor('walk')]
 
 const disclaimer = '规则参考各关注项所列文献，阈值由本项目自行翻译，未经运动医学或体能专业人士审核；结果仅供复盘参考，不构成诊断或训练处方。'
 
-const { phase, progress, statusText, duration, prepare, precheck, analyze, captureKeyframes, cancel, dispose, capturedFrames } = useVideoAnalysis()
-const store = useAppStore()
+const { phase, progress, statusText, duration, prepare, precheck, analyze, captureKeyframes, cancel, dispose } = useVideoAnalysis()
 
 const step = ref<Step>('pick')
 const action = ref<AnalysisAction>('squat')
@@ -417,12 +352,10 @@ const fileInput = ref<HTMLInputElement | null>(null)
 const selectedFile = ref<File | null>(null)
 const saving = ref(false)
 const keyframeUrls = ref<Record<string, string>>({})
-/** 本次分析已保存的记录 id；改判重跑时先删掉它，避免同一段视频留两条结果 */
-const savedRecordId = ref<string | null>(null)
+/** 取消/换文件/改判都会递增；推理返回后据此判断这次运行是否已被作废 */
+let analysisRun = 0
 const angleSamples = ref<MotionAngleSample[]>([])
-const seriesSaved = ref(false)
-const explanation = useMotionExplanation()
-const motionTrends = computed(() => buildAllTrends(store.analyses, store.sessions))
+let previousAnalysis: { action: AnalysisAction; precheck: MotionPrecheckResult } | null = null
 
 const nonKinematicsMetrics = computed(() => (result.value?.metrics ?? []).filter(metric => !isKinematicsMetric(metric)))
 /** 正式关注项 / 参考观察分开呈现：0.45–0.7 的弱证据不冒充问题数 */
@@ -444,14 +377,6 @@ const hasKinematicsCard = computed(() => actionTemplate.value.kinematics && (Boo
 const markerTimes = computed(() => (result.value?.findings ?? [])
   .map(finding => finding.timeMs)
   .filter((time): time is number => time !== null))
-const report = explanation.report
-const explaining = explanation.explaining
-const explanationEnabled = computed(() => explanation.settings.value.enabled)
-
-function toggleExplanation() {
-  explanation.setEnabled(!explanationEnabled.value)
-  if (explanationEnabled.value) void explanation.explain()
-}
 
 function seekToFinding(timeMs: number) {
   const match = (result.value?.findings ?? []).find(finding => finding.timeMs === timeMs)
@@ -460,14 +385,11 @@ function seekToFinding(timeMs: number) {
   }
 }
 
-const busy = computed(() => phase.value === 'precheck')
+const busy = computed(() => phase.value === 'precheck' || (!errorMessage.value && statusText.value === '正在读取视频……'))
 const actionTemplate = computed(() => templateFor(action.value))
 const actionLabel = computed(() => actionTemplate.value.label)
 const supportsFindings = computed(() => actionTemplate.value.findingsReady)
-/** 跑姿由步态特征判定，特征强，不提供改判；其余模板可在预检/结果页换 */
-const canSwitchAction = computed(() => !!precheckResult.value && action.value !== 'running')
-/** 自动识别不可信时，必须由用户选一个动作；跑姿没有动作选择器，允许按跑姿分析 */
-const needsActionConfirmation = computed(() => requiresActionConfirmation(action.value, actionConfirmed.value))
+const needsActionConfirmation = computed(() => !actionConfirmed.value)
 const canStartAnalysis = computed(() => !needsActionConfirmation.value && !rechecking.value)
 const countLabel = computed(() =>
   actionTemplate.value.kind === 'gait' ? '步态周期' : actionTemplate.value.kind === 'hold' ? '保持区间' : '完整重复'
@@ -532,20 +454,30 @@ function chooseView(view: AnalysisView) {
 
 /**
  * 选动作：预检阶段重新预检，保证次数/步态/保持区间与所选模板一致；
- * 结果页换动作则直接按当前视角重跑，旧记录与关键帧先删掉，避免一段视频留两条结果。
+ * 结果页换动作则保留当前结果，直到重跑成功。
  */
 async function chooseAction(next: AnalysisAction, rerun = false) {
   if (next === action.value && actionConfirmed.value) return
-  if (savedRecordId.value) {
-    store.removeAnalysis(savedRecordId.value)
-    savedRecordId.value = null
+  const current = precheckResult.value
+  const nextTemplate = templateFor(next)
+  // 跑走共用同一份步态预检，确认时可以直接保留已有帧和计数。
+  if (!rerun && current && current.verdict !== 'rejected'
+    && actionTemplate.value.kind === 'gait' && nextTemplate.kind === 'gait') {
+    action.value = next
+    actionConfirmed.value = true
+    const reasons = current.reasons.filter(reason => !reason.includes('请确认视频中是跑步还是步行'))
+    precheckResult.value = {
+      ...current, action: next, actionConfident: true, reasons,
+      verdict: current.view ? (reasons.length ? 'degraded' : 'ok') : 'view-unclear'
+    }
+    return
   }
-  revokeKeyframeUrls()
-  result.value = null
+  const run = ++analysisRun
+  if (rerun && current && result.value) previousAnalysis = { action: action.value, precheck: current }
+  errorMessage.value = ''
   action.value = next
   actionConfirmed.value = true
   if (!selectedFile.value || !precheckResult.value) return
-  const nextTemplate = templateFor(next)
   if (rerun && precheckResult.value.view && nextTemplate.views.includes(precheckResult.value.view)) {
     const carried = carryOverReasons(precheckResult.value.reasons)
     precheckResult.value = {
@@ -575,7 +507,9 @@ async function chooseAction(next: AnalysisAction, rerun = false) {
   rechecking.value = true
   step.value = 'analyzing'
   try {
-    precheckResult.value = await precheck(next)
+    const updated = await precheck(next)
+    if (run !== analysisRun) return
+    precheckResult.value = updated
     actionConfirmed.value = true
     const verdict = precheckResult.value.verdict
     step.value = verdict === 'rejected'
@@ -605,6 +539,7 @@ function isCancelled(error: unknown): boolean {
 }
 
 function resetState() {
+  analysisRun++
   step.value = 'pick'
   precheckResult.value = null
   result.value = null
@@ -614,7 +549,8 @@ function resetState() {
   actionConfirmed.value = false
   rechecking.value = false
   saving.value = false
-  savedRecordId.value = null
+  previousAnalysis = null
+  angleSamples.value = []
 }
 
 function revokeKeyframeUrls() {
@@ -667,92 +603,21 @@ async function onFileChange(event: Event) {
   await runFile(file)
 }
 
-async function persistResult(analysisResult: MotionAnalysisResult, view: AnalysisView): Promise<MotionAnalysisResult> {
-  const id = newId()
-  const targetIndexes = analysisResult.findings
-    .map((finding, index) => ({ finding, index }))
-    .filter(({ finding }) => finding.timeMs !== null)
-    .slice(0, 8)
-    .map(({ index }) => index)
-  const blobs = await captureKeyframes(targetIndexes.map(index => analysisResult.findings[index].timeMs as number))
-  const saved = await Promise.all(targetIndexes.map(async (findingIndex, order) => {
-    const blob = blobs[order]
-    if (!blob) return false
-    const ref = `${id}-f${findingIndex}`
-    try {
-      await saveAnalysisKeyframe(ref, blob)
-      keyframeUrls.value[ref] = URL.createObjectURL(blob)
-      return true
-    } catch {
-      return false
-    }
-  }))
-  const findings = analysisResult.findings.map((finding, index) => {
-    const order = targetIndexes.indexOf(index)
-    const keyframeRef = order >= 0 && saved[order] ? `${id}-f${index}` : undefined
-    return { ...finding, id: `${id}-f${index}`, ...(keyframeRef ? { keyframeRef } : {}) }
+async function captureResult(analysisResult: MotionAnalysisResult, run: number) {
+  const targets = analysisResult.findings.filter(finding => finding.timeMs !== null).slice(0, 8)
+  const blobs = await captureKeyframes(targets.map(finding => finding.timeMs as number))
+  if (run !== analysisRun) return
+  revokeKeyframeUrls()
+  const urls: Record<string, string> = {}
+  const findings = analysisResult.findings.map(finding => {
+    const blob = blobs[targets.indexOf(finding)]
+    if (!blob) return finding
+    const keyframeRef = newId()
+    urls[keyframeRef] = URL.createObjectURL(blob)
+    return { ...finding, keyframeRef }
   })
-  const record: MotionAnalysis = {
-    id,
-    userId: store.userProfile?.id || 'demo-user',
-    date: toISODate(new Date()),
-    action: action.value,
-    exerciseName: actionLabel.value,
-    view,
-    status: precheckResult.value?.verdict === 'degraded' ? 'low-confidence' : 'completed',
-    lowConfidenceReasons: precheckResult.value?.reasons ?? [],
-    findings,
-    metrics: analysisResult.metrics,
-    repCount: analysisResult.repCount,
-    gaitCycles: analysisResult.gaitCycles,
-    usableRatio: Math.round(analysisResult.usableRatio * 100) / 100,
-    ruleVersion: MOTION_RULES_VERSION,
-    engineVersion: MOTION_ENGINE_VERSION,
-    ...(analysisResult.skippedRules?.length ? { skippedRules: analysisResult.skippedRules } : {}),
-    ...(analysisResult.analyzedRange ? { analyzedRange: analysisResult.analyzedRange } : {}),
-    ...(analysisResult.evidence
-      ? { evidence: compactEvidence(analysisResult.evidence as never) }
-      : {}),
-    createdAt: new Date().toISOString(),
-    _sync: 'pending'
-  }
-  store.addAnalysis(record)
-  savedRecordId.value = id
-  return { ...analysisResult, findings }
-}
-
-/** 只有用户显式开启「保存动作数据」才落盘；画面与视频始终不保存 */
-async function persistSeries(analysisResult: MotionAnalysisResult, view: AnalysisView) {
-  seriesSaved.value = false
-  if (!store.privacy.saveMotionSeriesLocally) return
-  const id = savedRecordId.value
-  if (!id) return
-  const frames = capturedFrames()
-  const fps = analysisResult.fps
-  if (!frames.length || !fps) return
-  const template = templateFor(action.value)
-  const rule = repRuleForTemplate(template)
-  const events = rule && template.segmentation
-    ? eventsFromFrames(frames, rule, template.segmentation.joint).events
-    : []
-  try {
-    seriesSaved.value = await saveMotionSeries(buildSeriesRecord({
-      key: id,
-      savedAt: new Date().toISOString(),
-      fps,
-      action: action.value,
-      view,
-      ruleVersion: MOTION_RULES_VERSION,
-      usableRatio: analysisResult.usableRatio,
-      frames,
-      angles: analysisResult.angles ?? [],
-      reps: analysisResult.reps ?? [],
-      events,
-      ...(analysisResult.kinematics ? { kinematics: analysisResult.kinematics } : {})
-    }))
-  } catch {
-    // 配额不足或隐私模式：曲线仍可用内存数据渲染，不影响分析结果
-  }
+  keyframeUrls.value = urls
+  result.value = { ...analysisResult, findings }
 }
 
 function reconcilePrecheck(analysisResult: MotionAnalysisResult) {
@@ -790,42 +655,50 @@ function reconcilePrecheck(analysisResult: MotionAnalysisResult) {
 async function startAnalysis() {
   const view = precheckResult.value?.view
   if (!view || needsActionConfirmation.value) return
+  const run = ++analysisRun
   rechecking.value = false
   step.value = 'analyzing'
   errorMessage.value = ''
   try {
     const analysisResult = await analyze(action.value, view)
+    if (run !== analysisRun) return
+    saving.value = true
+    await captureResult(analysisResult, run)
+    if (run !== analysisRun) return
     reconcilePrecheck(analysisResult)
     angleSamples.value = analysisResult.angles ?? []
-    saving.value = true
-    result.value = await persistResult(analysisResult, view)
-    await persistSeries(analysisResult, view)
-    saving.value = false
+    previousAnalysis = null
     step.value = 'result'
-    explanation.prepare({
-      action: action.value,
-      findings: result.value.findings,
-      metrics: result.value.metrics,
-      repCount: result.value.repCount,
-      gaitCycles: result.value.gaitCycles,
-      holdSeconds: result.value.holdSeconds ?? null
-    })
-    if (explanationEnabled.value) void explanation.explain()
   } catch (error) {
-    saving.value = false
-    if (isCancelled(error)) {
-      step.value = 'prechecked'
-      return
-    }
-    errorMessage.value = messageOf(error)
-    step.value = 'error'
+    if (run !== analysisRun) return
+    handleAnalysisError(error)
+  } finally {
+    if (run === analysisRun) saving.value = false
   }
 }
 
+function restorePreviousAnalysis(): boolean {
+  if (!previousAnalysis) return false
+  action.value = previousAnalysis.action
+  precheckResult.value = previousAnalysis.precheck
+  actionConfirmed.value = true
+  previousAnalysis = null
+  step.value = 'result'
+  return true
+}
+
+function handleAnalysisError(error: unknown) {
+  if (!isCancelled(error)) errorMessage.value = messageOf(error)
+  if (restorePreviousAnalysis()) return
+  step.value = isCancelled(error) ? 'prechecked' : 'error'
+}
+
 function stopAnalysis() {
+  analysisRun++
   rechecking.value = false
+  saving.value = false
   cancel()
-  step.value = precheckResult.value ? 'prechecked' : 'pick'
+  if (!restorePreviousAnalysis()) step.value = precheckResult.value ? 'prechecked' : 'pick'
 }
 
 function formatTime(ms: number | null): string {
@@ -841,7 +714,10 @@ function formatMeasured(finding: MotionAnalysisFinding): string {
   return `${finding.measured}${finding.unit ? ` ${finding.unit}` : ''}`
 }
 
-onUnmounted(revokeKeyframeUrls)
+onUnmounted(() => {
+  analysisRun++
+  revokeKeyframeUrls()
+})
 </script>
 
 <style scoped>
@@ -928,22 +804,6 @@ onUnmounted(revokeKeyframeUrls)
 .an-guide summary span { font-weight: 600; color: var(--color-text-secondary); }
 .an-guide summary small { font-size: 8.5px; line-height: 1.5; color: var(--color-text-muted); }
 .an-guide ul { margin: 8px 0 0; padding-left: 16px; line-height: 1.8; color: var(--color-text-muted); }
-.an-history { list-style: none; margin: 0; padding: 0; }
-.an-history li { border-top: 1px solid var(--color-divider); }
-.an-history li:first-child { border-top: 0; }
-.an-history-link { display: flex; align-items: center; gap: 9px; padding: 8px 0; color: inherit; text-decoration: none; }
-.an-history-link:hover .an-h-main strong { color: var(--pole-movement-strong); }
-.an-h-ic { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border: 1px solid var(--pole-movement-line); border-radius: var(--radius-base); background: var(--pole-movement-soft); color: var(--pole-movement-strong); }
-.an-h-main { flex: 1; min-width: 0; }
-.an-h-main strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; font-weight: 600; }
-.an-h-main small { display: block; margin-top: 1px; font-size: 8.5px; color: var(--color-text-muted); }
-.an-h-chev { flex: none; color: var(--color-text-muted); }
-.an-empty { margin: 2px 0 0; font-size: 10px; color: var(--color-text-muted); }
-.an-flow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 10px 2px 2px; border-top: 1px dashed var(--color-border); }
-.an-flow > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.an-flow .num { font-family: var(--font-num); font-size: 8px; letter-spacing: .08em; color: var(--pole-movement-strong); }
-.an-flow b { font-size: 9.5px; font-weight: 600; color: var(--color-text-secondary); }
-.an-flow small { font-size: 8px; line-height: 1.5; color: var(--color-text-muted); }
 
 /* 处理中 / 结果 / 失败沿用同一张卡片语言 */
 .panel { padding: 15px 16px; border-radius: var(--radius-xl); }
@@ -982,13 +842,6 @@ onUnmounted(revokeKeyframeUrls)
 .conf { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-weight: 600; color: var(--pole-movement-strong); }
 .conf.low { color: var(--color-text-muted); font-weight: 500; }
 .curve-note { font-size: 9.5px; color: var(--color-text-muted); margin-left: auto; }
-.explain-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
-.explain-head h2 { margin: 0; font-size: 16px; }
-.explain-note { margin: 0 0 10px; font-size: 11px; line-height: 1.7; color: var(--color-text-muted); }
-.explain-line { padding: 10px 0; border-top: 1px solid var(--color-divider); }
-.explain-line strong { font-size: 13px; }
-.explain-line p { margin: 4px 0 6px; font-size: 13px; line-height: 1.75; color: var(--color-text-secondary); }
-.engine-tag { display: inline-block; padding: 1px 7px; border: 1px solid var(--color-border); border-radius: 999px; font-family: var(--font-num); font-size: 8.5px; font-weight: 600; color: var(--color-text-muted); }
 
 @media (max-width: 767px) {
   .page { gap: 10px; }
@@ -999,6 +852,5 @@ onUnmounted(revokeKeyframeUrls)
   .an-upload { align-items: flex-start; }
   .an-pick { align-self: center; }
   .panel { padding: 14px; }
-  .an-flow { gap: 7px; }
 }
 </style>

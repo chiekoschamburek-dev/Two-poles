@@ -246,3 +246,7 @@ def test_abstain_auroc_and_calibration():
     assert entry["auroc"] > 0.9
     assert 0.0 < entry["unknown_detection_rate"] <= 1.0
     assert auroc(np.array([1.0, 1.0]), np.array([0.0, 0.0])) == pytest.approx(1.0)
+    # 并列分数：AUROC 应取平均秩，完全分不开时是 0.5
+    assert auroc(np.array([1.0]), np.array([1.0])) == pytest.approx(0.5)
+    assert auroc(np.array([1.0, 1.0]), np.array([1.0, 1.0])) == pytest.approx(0.5)
+    assert auroc(np.array([1.0, 1.0, 1.0]), np.array([1.0, 1.0, 1.0])) == pytest.approx(0.5)

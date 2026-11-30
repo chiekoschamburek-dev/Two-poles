@@ -32,6 +32,8 @@
 
 同一批 93 张用 VLM 标签算 F1 是 0.213，人工金标准 0.199——VLM 噪声只抬高约 0.014，低分是模型本身在真实中餐上弱。
 
+> **评测口径**：0.199 / 0.10 是在**同一批 93 张图**上扫描阈值得到的最佳值（in-sample），不能当成独立验收成绩。独立验收要留出图片选阈值，或直接固定阈值（例如 FoodSeg103 的 0.78）在留出集上报指标。`score_on_annotations.py` 已支持 `--holdout-fraction` / `--split-seed` / `--fixed-threshold`；`gold100_metrics.json` 里的 `best` 也应这样解读。
+
 ## 怎么用
 
 把 `gold100_reviewed.csv` 作为标注文件，图片目录指到 `data/cafeteria_web/images/`（按 `original_file` 匹配），运行：

@@ -20,11 +20,6 @@ const models = [
     name: 'pose_landmarker_lite.task',
     url: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
     bytes: 5777746
-  },
-  {
-    name: 'efficientdet_lite0.tflite',
-    url: 'https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite',
-    bytes: 7254339
   }
 ]
 

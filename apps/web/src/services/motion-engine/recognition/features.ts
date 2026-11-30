@@ -11,6 +11,7 @@ import { angleAtExact, trunkAngleAt } from '@/composables/poseMath'
 import { pearson } from '@/services/motion-engine/temporal/correlation'
 import { findPeaks } from '@/services/motion-engine/temporal/peaks'
 import { estimateGaitEvents } from '@/services/motion-engine/temporal/gait'
+import { hasPlankSupport } from '@/services/motion-engine/pose/support'
 
 export interface GaitEvidence {
   footStrikes: number
@@ -64,6 +65,7 @@ export interface RecognitionFeatures {
   oneWayTrip: boolean
   /** 踝部相对髋的抬升幅度（左右平均，躯干长），步态/高抬腿会偏高 */
   ankleLiftAmp: number | null
+  plankSupportRatio: number
   gait: GaitEvidence
   /** 兼容旧摘要字段：全程最小膝角 / 最大躯干前倾 */
   minKneeAngle: number | null
@@ -80,16 +82,29 @@ function finite(value: number | null | undefined): value is number {
 function sideAngle(frame: MotionFrame, joint: 'knee' | 'hip' | 'elbow', side: Side): number | null {
   const { shoulder, elbow, wrist, hip, knee, ankle } = frame.points
   if (joint === 'knee') return hip[side] && knee[side] && ankle[side]
-    ? angleAtExact(hip[side] as MotionPoint, knee[side] as MotionPoint, ankle[side] as MotionPoint) : null
+    ? angleAtExact(hip[side] as MotionPoint, knee[side] as MotionPoint, ankle[side] as MotionPoint, frame.aspect) : null
   if (joint === 'hip') return shoulder[side] && hip[side] && knee[side]
-    ? angleAtExact(shoulder[side] as MotionPoint, hip[side] as MotionPoint, knee[side] as MotionPoint) : null
+    ? angleAtExact(shoulder[side] as MotionPoint, hip[side] as MotionPoint, knee[side] as MotionPoint, frame.aspect) : null
   return shoulder[side] && elbow?.[side] && wrist?.[side]
-    ? angleAtExact(shoulder[side] as MotionPoint, elbow[side] as MotionPoint, wrist[side] as MotionPoint) : null
+    ? angleAtExact(shoulder[side] as MotionPoint, elbow[side] as MotionPoint, wrist[side] as MotionPoint, frame.aspect) : null
 }
 
 function midpointY(a: MotionPoint | null, b: MotionPoint | null): number | null {
   if (!a || !b || !finite(a.y) || !finite(b.y)) return null
   return (a.y + b.y) / 2
+}
+
+/** 手腕点可见度低于该值时坐标不可信；坐标存在不等于观察到了手腕。 */
+const WRIST_MIN_VISIBILITY = 0.5
+function visibleWrist(point: MotionPoint | null | undefined): MotionPoint | null {
+  return point && finite(point.visibility) && point.visibility >= WRIST_MIN_VISIBILITY ? point : null
+}
+/** 单侧手腕可见时也用它；两侧都不可见才返回 null。 */
+function midpointYAvailable(a: MotionPoint | null, b: MotionPoint | null): number | null {
+  if (a && b && finite(a.y) && finite(b.y)) return (a.y + b.y) / 2
+  if (a && finite(a.y)) return a.y
+  if (b && finite(b.y)) return b.y
+  return null
 }
 
 function percentile(values: number[], p: number): number | null {
@@ -152,11 +167,14 @@ export function extractRecognitionFeatures(frames: MotionFrame[], fps: number): 
     const hipMidY = midpointY(frame.points.hip.left, frame.points.hip.right)
     const ankleMidY = midpointY(frame.points.ankle.left, frame.points.ankle.right)
     const kneeMidY = midpointY(frame.points.knee.left, frame.points.knee.right)
-    const wristMidY = midpointY(frame.points.wrist?.left ?? null, frame.points.wrist?.right ?? null)
+    const wristMidY = midpointYAvailable(
+      visibleWrist(frame.points.wrist?.left),
+      visibleWrist(frame.points.wrist?.right)
+    )
     const torso = shoulderMidY !== null && hipMidY !== null ? Math.abs(hipMidY - shoulderMidY) : null
     const shoulder = frame.points.shoulder.left
     const hipPoint = frame.points.hip.left
-    const trunkAngle = trunkAngleAt(shoulder, hipPoint)
+    const trunkAngle = trunkAngleAt(shoulder, hipPoint, frame.aspect)
 
     if (knee !== null) {
       kneePrimary.push(knee)
@@ -188,7 +206,10 @@ export function extractRecognitionFeatures(frames: MotionFrame[], fps: number): 
     const knee = kneeL !== null && kneeR !== null ? (kneeL + kneeR) / 2 : kneeL ?? kneeR
     if (knee === null || knee > bottomBand) return []
     const kneeMid = midpointY(frame.points.knee.left, frame.points.knee.right)
-    const wristMid = midpointY(frame.points.wrist?.left ?? null, frame.points.wrist?.right ?? null)
+    const wristMid = midpointYAvailable(
+      visibleWrist(frame.points.wrist?.left),
+      visibleWrist(frame.points.wrist?.right)
+    )
     const shoulderMid = midpointY(frame.points.shoulder.left, frame.points.shoulder.right)
     const hipMid = midpointY(frame.points.hip.left, frame.points.hip.right)
     if (kneeMid === null || wristMid === null || shoulderMid === null || hipMid === null) return []
@@ -200,7 +221,7 @@ export function extractRecognitionFeatures(frames: MotionFrame[], fps: number): 
     const kneeR = sideAngle(frame, 'knee', 'right')
     const knee = kneeL !== null && kneeR !== null ? (kneeL + kneeR) / 2 : kneeL ?? kneeR
     if (knee === null || knee > bottomBand) return []
-    const value = trunkAngleAt(frame.points.shoulder.left, frame.points.hip.left)
+    const value = trunkAngleAt(frame.points.shoulder.left, frame.points.hip.left, frame.aspect)
     return value === null ? [] : [value]
   })
 
@@ -261,29 +282,7 @@ export function extractRecognitionFeatures(frames: MotionFrame[], fps: number): 
       ? endHipHeight <= startHipHeight - 0.25
       : endHipHeight >= startHipHeight + 0.25)
 
-  // 步态证据：左右踝各自相对髋的抬升周期；交替性好才可能判步态
-  const ankleLiftLeft: (number | null)[] = []
-  const ankleLiftRight: (number | null)[] = []
-  for (const frame of usable) {
-    const shoulderMid = midpointY(frame.points.shoulder.left, frame.points.shoulder.right)
-    const hipMid = midpointY(frame.points.hip.left, frame.points.hip.right)
-    const torso = shoulderMid !== null && hipMid !== null ? Math.abs(hipMid - shoulderMid) : null
-    const read = (point: MotionPoint | null) => torso !== null && torso > 0.02 && finite(point?.y)
-      ? (hipMid! - point!.y) / torso : null
-    ankleLiftLeft.push(read(frame.points.ankle.left))
-    ankleLiftRight.push(read(frame.points.ankle.right))
-  }
-  const liftAmpOf = (values: (number | null)[]) => {
-    const valid = values.filter((value): value is number => value !== null)
-    const lo = percentile(valid, 0.1)
-    const hi = percentile(valid, 0.9)
-    return lo === null || hi === null ? null : hi - lo
-  }
-  const liftAmps = [liftAmpOf(ankleLiftLeft), liftAmpOf(ankleLiftRight)].filter((value): value is number => value !== null)
-  const ankleLiftAmp = liftAmps.length ? liftAmps.reduce((sum, value) => sum + value, 0) / liftAmps.length : null
-
-  // 步态证据与 analyzeGait 共用同一套事件估计（归一化踝抬升 + 步幅自相关），
-// 不再各写一份原始踝 y 极小值检测——两份口径会在真实素材上给出不同步频。
+  // 识别和正式分析使用同样的可见踝点、步态事件和周期。
   const gaitEstimate = estimateGaitEvents(frames, fps)
   const gaitCycles = gaitEstimate.cycles
   const cadence = gaitEstimate.cadence
@@ -325,7 +324,8 @@ export function extractRecognitionFeatures(frames: MotionFrame[], fps: number): 
     cycleCount,
     seatedEnd,
     oneWayTrip,
-    ankleLiftAmp: ankleLiftAmp === null ? null : Math.round(ankleLiftAmp * 100) / 100,
+    ankleLiftAmp: gaitEstimate.liftAmplitude === null ? null : Math.round(gaitEstimate.liftAmplitude * 100) / 100,
+    plankSupportRatio: usable.length ? usable.filter(hasPlankSupport).length / usable.length : 0,
     gait: {
       footStrikes: strikeCount,
       cycles: gaitCycles,

@@ -15,6 +15,12 @@ export const POSE_DETECT_TIMEOUT_MS = 8_000
 export const POSE_FIRST_DETECT_TIMEOUT_MS = 12_000
 
 /**
+ * Worker 初始化（拉 wasm、建模型、首帧前准备）的上限。没有这个超时，
+ * worker 线程卡死时 createWorkerEngine 会永远等不到 ready，主线程回落也永远不会发生。
+ */
+export const POSE_INIT_TIMEOUT_MS = 20_000
+
+/**
  * 模型输入只有 256×256，1080p 原图送进去纯属浪费带宽与显存；
  * 逐帧分析前先缩到这个宽度（只缩宽，高按比例，landmark 是归一化坐标，不受影响）。
  */

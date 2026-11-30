@@ -6,7 +6,7 @@ import type { PoseMetrics } from './poseMath'
 import { createPoseLandmarker } from './poseLandmarkerFactory'
 import type { PoseDelegate, PoseModelPaths } from './poseLandmarkerFactory'
 import type { WorkerResponse } from './poseInference.worker'
-import { POSE_DETECT_TIMEOUT_MS, POSE_FIRST_DETECT_TIMEOUT_MS, PoseTimeoutError } from '@/services/analysisRuntime'
+import { POSE_DETECT_TIMEOUT_MS, POSE_FIRST_DETECT_TIMEOUT_MS, POSE_INIT_TIMEOUT_MS, PoseTimeoutError } from '@/services/analysisRuntime'
 // 必须是经典 worker：MediaPipe 的 wasm 加载器在 worker 里走 importScripts，
 // 而 module worker 下 Vite 不会把 public/ 里的 glue 当模块解析（dev 直接 500）。
 import PoseInferenceWorker from './poseInference.worker?worker'
@@ -54,7 +54,24 @@ async function createWorkerEngine(paths: PoseModelPaths): Promise<PoseEngine> {
   })
 
   worker.postMessage({ type: 'init', wasmPath: paths.wasmPath, modelPath: paths.modelPath })
-  await ready
+  // worker 的 ready 可能永远不来（wasm 卡死/线程无响应）；超时后终止 worker，
+  // 让 createPoseEngine 走主线程回落，而不是整段分析一直停在“模型加载中”。
+  let initTimer: ReturnType<typeof setTimeout> | undefined
+  const initTimeout = new Promise<never>((_, reject) => {
+    initTimer = setTimeout(() => {
+      try { worker.terminate() } catch { /* worker 可能已关闭 */ }
+      reject(new Error(`姿态模型初始化超时（${Math.round(POSE_INIT_TIMEOUT_MS / 1000)} 秒）`))
+    }, POSE_INIT_TIMEOUT_MS)
+  })
+  try {
+    await Promise.race([ready, initTimeout])
+  } catch (error) {
+    // 初始化失败（worker 上报 failed / onerror / 超时）时统一收尸，别把线程留在后台。
+    try { worker.terminate() } catch { /* worker 可能已关闭 */ }
+    throw error
+  } finally {
+    if (initTimer !== undefined) clearTimeout(initTimer)
+  }
 
   return {
     state,
@@ -93,7 +110,8 @@ async function createMainThreadEngine(paths: PoseModelPaths): Promise<PoseEngine
       try {
         const result = created.landmarker.detectForVideo(bitmap, timestamp)
         const landmarks = result.landmarks[0] ?? []
-        return { landmarks, metrics: computeMetrics(landmarks) }
+        const aspect = bitmap.width > 0 && bitmap.height > 0 ? bitmap.width / bitmap.height : undefined
+        return { landmarks, metrics: computeMetrics(landmarks, aspect) }
       } finally {
         bitmap.close()
       }

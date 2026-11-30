@@ -1,131 +1,46 @@
-# 两仪 · TwoPoles
+# 两仪 · 演示版
 
-运动与饮食双极协同 App。产品以本机优先和离线可用为基础，可选账号登录、跨设备同步和 Node 后端导出；前端支持 PWA 和 Capacitor Android。
+左侧的运动区有「跟练」和「动作分析」，右侧的饮食区有「拍照识别」。打开网页即可使用。
 
-## 技术栈
+| 页面 | 操作 |
+| --- | --- |
+| 跟练 `/` | 选择深蹲、坐站或站姿弯举，打开摄像头后查看骨架和完成次数。 |
+| 动作分析 `/analysis` | 选择本地动作视频，确认动作和视角，查看次数或步态、规则提示、关键帧及运动学曲线。 |
+| 拍照识别 `/food` | 在手机上拍照，或选择本地图片。模型列出可能的食材，低置信度时提示重拍。 |
 
-- 前端：Vue 3、TypeScript、Pinia、Vue Router、Vite
-- 端侧能力：MediaPipe Pose Landmarker、EfficientDet、IndexedDB、Service Worker
-- 安卓：Capacitor 8 与 Android 原生本地通知
-- 后端：Node.js 24、原生 HTTP、内置 `node:sqlite`
-- 部署：阿里云 ESA Pages、边缘函数和独立 Node API 主机
+## 本机启动
 
-## 仓库结构
+需要 Node.js 24 和有 PyTorch 的 Python 环境。
 
-```text
-Two-poles/
-├── apps/
-│   ├── web/                    # 前端、PWA、动作评测、Capacitor Android
-│   │   ├── public/             # 静态资源、演示视频、PWA 与 APK
-│   │   ├── scripts/            # 构建、图标、资产与评测脚本
-│   │   ├── src/
-│   │   │   ├── components/     # 布局、通用组件、双极、饮食、档案、报告
-│   │   │   ├── composables/    # 姿态、计数、语音、分析、提醒和唤醒锁
-│   │   │   ├── services/       # 规则、存储、同步、API、识别和运动学
-│   │   │   ├── stores/app.ts   # Pinia 主状态
-│   │   │   ├── views/          # 路由页面
-│   │   │   └── router/index.ts # 前端路由
-│   │   └── android/            # Capacitor 原生工程
-│   └── api/                    # 可选账号、同步、报告、导出与 SQLite
-│       ├── http/routes/        # auth、profile、sessions、meals、plans 等路由
-│       ├── db/                 # schema、迁移、事务和数据库入口
-│       ├── llm.js              # /api/llm/* 模型代理边缘入口
-│       └── api.test.mjs        # Node API 集成测试
-├── assets/                     # 品牌、ER 图、架构图和界面素材
-├── docs/
-│   ├── web.md                  # 前端工程说明
-│   ├── api.md                  # 后端接口说明
-│   ├── deploy.md               # 部署说明
-│   ├── pipelines.md            # 动作分析与食物识别流程
-│   ├── motion-analysis-v2.md   # 动作分析引擎 v2
-│   └── project-overview.md     # 全项目详细解析
-├── tools/review/               # 文档审查与修复脚本
-├── .github/workflows/ci.yml    # 持续集成
-├── CONTEXT.md                  # 领域术语和当前口径
-├── esa.jsonc                   # ESA 静态站点与边缘函数配置
-└── package.json                # 根目录统一脚本入口
-```
-
-完整解析见 [docs/project-overview.md](docs/project-overview.md)。领域术语以 [CONTEXT.md](CONTEXT.md) 为准。
-
-## 快速开始
-
-根目录提供统一脚本：
-
-```bash
-npm --prefix apps/web install
+```sh
+npm ci --prefix apps/web
 npm run dev
 ```
 
-打开 `http://localhost:5173`。
+打开终端显示的本机网址。浏览器在本机处理摄像头和视频，照片通过本机的 Python 服务推理。手机局域网访问可用 `npm run dev -- --host 0.0.0.0`。手机浏览器实时跟练需要 HTTPS，并应让同源的 `/api/food` 代理到 Python 服务。
 
-前端默认纯本机运行，不需要启动后端。首次使用实时姿态分析时：
+食物服务默认从 `food-trainning/runs/ing_dinov2_hybrid/best.pt` 读项目自训权重。新签出时需要复制这份本地训练产物，或用 `DEMO_FOOD_CHECKPOINT` 指定路径。DINOv2 主干首次使用时需要已缓存的 timm 权重或联网下载。
 
-```bash
-cd apps/web
-npm run camera:assets
+已有训练环境可直接复用。新建仅用于演示的环境时，装 PyTorch、torchvision、timm、NumPy 和 Pillow 即可。以下是 Windows PowerShell 的 CPU 环境示例。
+
+```powershell
+py -m venv food-trainning/.venv
+food-trainning/.venv/Scripts/python.exe -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+food-trainning/.venv/Scripts/python.exe -m pip install timm numpy pillow
 ```
 
-摄像头只能在 localhost 或 HTTPS 上使用。
+脚本会自动发现 `food-trainning/.venv`。可选环境变量如下。
 
-## 可选后端
+| 变量 | 用途 |
+| --- | --- |
+| `DEMO_PYTHON` | 指定其他虚拟环境中的 Python 可执行文件路径。 |
+| `DEMO_FOOD_CHECKPOINT` | 指定自训权重文件。 |
+| `DEMO_FOOD_DEVICE` | 默认使用 `cpu`，亦可指定已配置的设备，例如 `cuda:0`。 |
+| `DEMO_FOOD_PORT` | Python 服务端口，默认 `8789`，开发和预览共用。 |
 
-启动 Node API：
+## 验证
 
-```bash
-cd apps/api
-npm start
-```
-
-默认监听 `http://127.0.0.1:8787/api/v1`。
-
-另一终端启动前端并连接后端：
-
-```bash
-# PowerShell
-$env:VITE_API_BASE_URL="same-origin"
-npm run dev
-```
-
-完整接口和环境变量见 [docs/api.md](docs/api.md)。生产环境必须设置独立随机的 `AUTH_SECRET`，并配置 HTTPS、刷新 Cookie 和精确 CORS 白名单。
-
-## 常用检查
-
-```bash
-npm run check         # 类型检查 + 自检 + API 测试 + 动作评测门禁 + 构建
-npm run typecheck
-npm run selfcheck
-npm run test:api
-npm run eval:replay -- --gate
-npm run build
-```
-
-部分端到端脚本位于前端包中：
-
-```bash
-cd apps/web
-npm run test:sync
-npm run verify:web
-npm run verify:execution
-npm run eval:fixtures
-```
-
-## 部署
-
-- 静态站点、PWA 和 `/api/llm/*`：阿里云 ESA Pages/边缘函数。
-- `/api/v1/*`：独立部署到 Node 24 主机，不由 ESA 静态入口直接承载。
-- Android：通过 Capacitor 同步原生工程并构建 APK；页面更新可通过线上 WebView 即时生效，原生插件或权限变更才需要换包。
-
-详细步骤见 [docs/deploy.md](docs/deploy.md)。
-
-## 文档导航
-
-| 主题 | 文档 |
-|---|---|
-| 全项目架构、数据流和模块职责 | [docs/project-overview.md](docs/project-overview.md) |
-| 前端页面、组件、状态与端侧能力 | [docs/web.md](docs/web.md) |
-| 后端接口、认证、同步和 SQLite | [docs/api.md](docs/api.md) |
-| 部署、LLM 密钥和 APK 发布 | [docs/deploy.md](docs/deploy.md) |
-| 动作分析与食物识别管线 | [docs/pipelines.md](docs/pipelines.md) |
-| 动作分析引擎 v2 | [docs/motion-analysis-v2.md](docs/motion-analysis-v2.md) |
-| 领域术语 | [CONTEXT.md](CONTEXT.md) |
+- `npm run check` 检查前端类型、动作自检、合成序列、冻结夹具回放以及正式构建。
+- `npm run build` 后运行 `npm run preview`，同时启动构建版网页和食物服务。
+- `npm run food:serve` 单独启动模型服务。健康检查为 `GET /api/food/health`。
+- 食物模型的训练、评测和类别映射见 [food-trainning](food-trainning/README.md)。

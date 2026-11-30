@@ -7,6 +7,14 @@ export interface RepRule {
   minStageMs: number
   /** 起始/返回位只需短暂稳定，避免自然动作因端点停留短而漏计。 */
   minStartMs?: number
+  /**
+   * 完整重复的“回到顶部”余量：必须回到 neutral 附近才算完成；
+   * 只越过起始区下沿、没回到接近站立位的行程记为半程。
+   * 缺省 0 表示沿用起始区判定（实时校准用）。
+   */
+  returnBand?: number
+  /** 视频/离线自适应：第一帧已在起始侧时直接武装，避免开头完整重复漏计。实时默认关闭。 */
+  armOnFirstSample?: boolean
   minRepMs: number
   maxStageMs: number
   minVisibility: number
@@ -138,9 +146,21 @@ export function createRepMachine(rule: RepRule): RepMachine {
     const smooth = samples.reduce((sum, value) => sum + value, 0) / samples.length
     const low = midpoint() + (increasing() ? rule.hysteresis : -rule.hysteresis)
     const high = midpoint() + (increasing() ? -rule.hysteresis : rule.hysteresis)
-    const next = increasing()
+    let next: 'start' | 'end' | 'between' = increasing()
       ? smooth >= low ? 'end' : smooth <= high ? 'start' : 'between'
       : smooth <= low ? 'end' : smooth >= high ? 'start' : 'between'
+    // 视频可能从站立/半蹲开始，还没进入严格起始区；只要第一帧在上下半区的起始侧，
+    // 就先当作起始位，否则开头的一次完整重复会被当成“未武装”而漏计。
+    if (!armed && zone === null && rule.armOnFirstSample) {
+      const upperHalf = increasing() ? smooth > midpoint() : smooth < midpoint()
+      if (upperHalf) {
+        next = 'start'
+        // 视频开头的第一帧已经在起始侧：直接武装。若还等 minStartMs，下一帧就会被判成
+        // between，开头的一次完整重复会永久漏掉。实时/换组重置不启用这条。
+        armed = true
+        gate = null
+      }
+    }
     if (next !== zone) {
       if (armed && next !== 'start' && repStartedAt === null) repStartedAt = ts
       zone = next
@@ -166,20 +186,30 @@ export function createRepMachine(rule: RepRule): RepMachine {
       phase = increasing() ? 'up' : 'down'
     } else if (zone === 'start' && stable) {
       if (reachedEnd && repStartedAt !== null) {
-        const duration = ts - repStartedAt
-        const interval = { startMs: repStartedAt, endMs: ts }
-        reachedEnd = false
-        repStartedAt = null
-        if (duration < rule.minRepMs) {
+        const band = rule.returnBand ?? 0
+        const atReturn = increasing() ? smooth >= neutral() - band : smooth <= neutral() + band
+        if (atReturn) {
+          const duration = ts - repStartedAt
+          const interval = { startMs: repStartedAt, endMs: ts }
+          reachedEnd = false
+          repStartedAt = null
+          if (duration < rule.minRepMs) {
+            phase = 'ready'
+            gate = '这一段太快，未计入次数'
+          } else {
+            count++
+            lastRepMs = duration
+            lastRep = interval
+            phase = 'complete'
+            gate = null
+            return snapshot(true)
+          }
+        } else if (ts - repStartedAt > rule.maxStageMs) {
+          // 一直没回到接近起始位：不算完整重复，留给 partial 处理
+          reachedEnd = false
+          repStartedAt = null
           phase = 'ready'
-          gate = '这一段太快，未计入次数'
-        } else {
-          count++
-          lastRepMs = duration
-          lastRep = interval
-          phase = 'complete'
-          gate = null
-          return snapshot(true)
+          gate = '动作没有回到起始位，未计入次数'
         }
       } else {
         repStartedAt = null
