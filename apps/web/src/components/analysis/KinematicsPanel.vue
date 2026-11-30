@@ -296,7 +296,7 @@ const note = computed(() => {
   } else if (activeQuantity.value === 'angle') {
     parts.push('角度是逐帧测量值。')
   } else if (activeQuantity.value === 'linearVelocity' || activeQuantity.value === 'linearAcceleration') {
-    parts.push('线速度按躯干长度归一化，向上为正；单位「躯干长/秒」，不是 m/s，也不能当作对地速度。')
+    parts.push('线速度按躯干长度归一化，向上为正；单位「躯干长/秒」，不是 m/s，也不能当作对地速度。该曲线假定拍摄机位固定，镜头移动会被算成髋部位移。')
   } else {
     parts.push('角速度/角加速度由平滑后的关节角求导；正值=关节角增大（伸展），负值=减小（屈曲），躯干为前倾角。')
   }

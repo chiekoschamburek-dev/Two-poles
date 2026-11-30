@@ -80,11 +80,11 @@ function finite(value: number | null | undefined): value is number {
 function sideAngle(frame: MotionFrame, joint: 'knee' | 'hip' | 'elbow', side: Side): number | null {
   const { shoulder, elbow, wrist, hip, knee, ankle } = frame.points
   if (joint === 'knee') return hip[side] && knee[side] && ankle[side]
-    ? angleAtExact(hip[side] as MotionPoint, knee[side] as MotionPoint, ankle[side] as MotionPoint) : null
+    ? angleAtExact(hip[side] as MotionPoint, knee[side] as MotionPoint, ankle[side] as MotionPoint, frame.aspect) : null
   if (joint === 'hip') return shoulder[side] && hip[side] && knee[side]
-    ? angleAtExact(shoulder[side] as MotionPoint, hip[side] as MotionPoint, knee[side] as MotionPoint) : null
+    ? angleAtExact(shoulder[side] as MotionPoint, hip[side] as MotionPoint, knee[side] as MotionPoint, frame.aspect) : null
   return shoulder[side] && elbow?.[side] && wrist?.[side]
-    ? angleAtExact(shoulder[side] as MotionPoint, elbow[side] as MotionPoint, wrist[side] as MotionPoint) : null
+    ? angleAtExact(shoulder[side] as MotionPoint, elbow[side] as MotionPoint, wrist[side] as MotionPoint, frame.aspect) : null
 }
 
 function midpointY(a: MotionPoint | null, b: MotionPoint | null): number | null {
@@ -156,7 +156,7 @@ export function extractRecognitionFeatures(frames: MotionFrame[], fps: number): 
     const torso = shoulderMidY !== null && hipMidY !== null ? Math.abs(hipMidY - shoulderMidY) : null
     const shoulder = frame.points.shoulder.left
     const hipPoint = frame.points.hip.left
-    const trunkAngle = trunkAngleAt(shoulder, hipPoint)
+    const trunkAngle = trunkAngleAt(shoulder, hipPoint, frame.aspect)
 
     if (knee !== null) {
       kneePrimary.push(knee)
@@ -200,7 +200,7 @@ export function extractRecognitionFeatures(frames: MotionFrame[], fps: number): 
     const kneeR = sideAngle(frame, 'knee', 'right')
     const knee = kneeL !== null && kneeR !== null ? (kneeL + kneeR) / 2 : kneeL ?? kneeR
     if (knee === null || knee > bottomBand) return []
-    const value = trunkAngleAt(frame.points.shoulder.left, frame.points.hip.left)
+    const value = trunkAngleAt(frame.points.shoulder.left, frame.points.hip.left, frame.aspect)
     return value === null ? [] : [value]
   })
 

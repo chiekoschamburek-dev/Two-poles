@@ -78,7 +78,8 @@ function scoreStrength(features: RecognitionFeatures): ActionCandidate[] {
   let squat = 0
   squat += (features.kneeRange ?? 0) >= 45 ? 0.35 : (features.kneeRange ?? 0) >= 30 ? 0.25 : 0
   squat += (features.kneeBottom ?? 999) <= 140 ? 0.25 : 0
-  squat += (features.wristBelowKneeMax === null || features.wristBelowKneeMax < 0.05) ? 0.2 : 0
+  // 手腕点缺失是“没有证据”，不是“手腕在膝上方”；不能给深蹲加分。
+  squat += (features.wristBelowKneeMax !== null && features.wristBelowKneeMax < 0.05) ? 0.2 : 0
   squat += (features.hipKneeRomRatio === null || features.hipKneeRomRatio <= 1.2) ? 0.1 : 0
   squat += (features.hipDrop ?? 0) >= 0.3 ? 0.1 : 0
   squat += (features.kneeSync ?? 0) >= 0.5 ? 0.1 : 0
@@ -188,6 +189,9 @@ export function recognizeAction(frames: Parameters<typeof extractRecognitionFeat
       && top.score >= ACTION_CONFIDENCE.minScore
       && (top.margin ?? 0) >= ACTION_CONFIDENCE.minMargin
     if (!hasEvent) reasons.push('没有识别到可验证的完整动作/周期')
+    if (features.wristBelowKneeMax === null) {
+      reasons.push('手腕关键点缺失，深蹲/硬拉的相对位置证据不足')
+    }
     if (top.score < ACTION_CONFIDENCE.minScore) reasons.push(`动作特征不够强（最高分 ${top.score.toFixed(2)}）`)
     else if ((top.margin ?? 0) < ACTION_CONFIDENCE.minMargin) {
       reasons.push(`候选动作分差太小（${top.action} ${top.score.toFixed(2)} vs ${second?.action ?? '—'} ${second?.score.toFixed(2)}），需要确认`)

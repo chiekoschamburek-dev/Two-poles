@@ -138,7 +138,9 @@ export function estimateGaitEvents(frames: MotionFrame[], fps: number): GaitEven
   return {
     strikes,
     cycles,
-    cadence: durationSec > 0 && strikes.length ? Math.round((strikes.length * 2) / (durationSec / 60)) : null,
+    // 触地事件本身已经是“步”的计数（左右脚各算一步），不能再乘 2；
+// cycles 才是左右各触地一次算一个周期，所以周期法的 cycles*2 是对的。
+  cadence: durationSec > 0 && strikes.length ? Math.round(strikes.length / (durationSec / 60)) : null,
     periodSec: null,
     method: strikes.length ? 'strikes' : 'none',
     periodicityR: period ? Math.round(period.r * 1000) / 1000 : null

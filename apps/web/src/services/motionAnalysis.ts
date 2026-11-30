@@ -9,7 +9,7 @@ import type {
   MotionPrecheckResult
 } from '@/types/domain'
 import { createRepMachine } from '@/composables/repMachine'
-import type { RepInterval } from '@/composables/repMachine'
+import type { RepInterval, RepRule } from '@/composables/repMachine'
 import { angleAt, clampVisibility, frameVisibility, jointScore, jointVisibility, trunkAngleAt, LANDMARK_INDEX } from '@/composables/poseMath'
 import { templateFor, repRuleForTemplate, type MotionActionTemplate } from '@/services/motionTemplates'
 import { OFFLINE_TIMING } from '@/services/motionConfig'
@@ -140,12 +140,12 @@ export function measureJointAngle(frame: MotionFrame, joint: 'knee' | 'hip' | 'e
   return jointAngle(frame, joint)
 }
 
-export function measureTrunkAngle(shoulder: MotionPoint | null, hip: MotionPoint | null): number | null {
-  return trunkAngle(shoulder, hip)
+export function measureTrunkAngle(shoulder: MotionPoint | null, hip: MotionPoint | null, aspect?: number): number | null {
+  return trunkAngle(shoulder, hip, aspect)
 }
 
-function trunkAngle(shoulder: MotionPoint | null, hip: MotionPoint | null): number | null {
-  const exact = trunkAngleAt(shoulder, hip)
+function trunkAngle(shoulder: MotionPoint | null, hip: MotionPoint | null, aspect?: number): number | null {
+  const exact = trunkAngleAt(shoulder, hip, aspect)
   return exact === null ? null : Math.round(exact)
 }
 
@@ -167,7 +167,7 @@ function sideTriple(frame: MotionFrame, joint: 'knee' | 'hip' | 'elbow'): { side
         ? (shoulder && hip && knee ? [shoulder, hip, knee] : null)
         : (shoulder && elbow && wrist ? [shoulder, elbow, wrist] : null)
     if (!points) return null
-    const angle = angleAt(points[0], points[1], points[2])
+    const angle = angleAt(points[0], points[1], points[2], frame.aspect)
     return {
       side,
       score: angle === null ? 0 : jointScore(points[1]),
@@ -202,14 +202,14 @@ function jointAngle(frame: MotionFrame, joint: 'knee' | 'hip' | 'elbow'): { angl
   const ankle = frame.points.ankle[side]
   if (joint === 'knee') {
     if (!hip || !knee || !ankle) return { angle: null, visibility: 0 }
-    return { angle: angleAt(hip, knee, ankle), visibility: chosen.visibility }
+    return { angle: angleAt(hip, knee, ankle, frame.aspect), visibility: chosen.visibility }
   }
   if (joint === 'hip') {
     if (!shoulder || !hip || !knee) return { angle: null, visibility: 0 }
-    return { angle: angleAt(shoulder, hip, knee), visibility: chosen.visibility }
+    return { angle: angleAt(shoulder, hip, knee, frame.aspect), visibility: chosen.visibility }
   }
   if (!shoulder || !elbow || !wrist) return { angle: null, visibility: 0 }
-  return { angle: angleAt(shoulder, elbow, wrist), visibility: chosen.visibility }
+  return { angle: angleAt(shoulder, elbow, wrist, frame.aspect), visibility: chosen.visibility }
 }
 
 /** 指定侧的主关节角；用于左右对称测量，不参与选侧 */
@@ -220,9 +220,9 @@ function sideAngleAt(frame: MotionFrame, joint: 'knee' | 'hip' | 'elbow', side: 
   const hip = frame.points.hip[side]
   const knee = frame.points.knee[side]
   const ankle = frame.points.ankle[side]
-  if (joint === 'knee') return hip && knee && ankle ? angleAt(hip, knee, ankle) : null
-  if (joint === 'hip') return shoulder && hip && knee ? angleAt(shoulder, hip, knee) : null
-  return shoulder && elbow && wrist ? angleAt(shoulder, elbow, wrist) : null
+  if (joint === 'knee') return hip && knee && ankle ? angleAt(hip, knee, ankle, frame.aspect) : null
+  if (joint === 'hip') return shoulder && hip && knee ? angleAt(shoulder, hip, knee, frame.aspect) : null
+  return shoulder && elbow && wrist ? angleAt(shoulder, elbow, wrist, frame.aspect) : null
 }
 
 export function extractMotionFrame(landmarks: NormalizedLandmark[], timeMs: number, aspect?: number): MotionFrame {
@@ -292,7 +292,8 @@ function validateRepIntervals(
   template: MotionActionTemplate,
   intervals: RepInterval[],
   identityRisk: boolean,
-  jointOverride?: 'knee' | 'hip' | 'elbow'
+  jointOverride?: 'knee' | 'hip' | 'elbow',
+  ruleOverride?: RepRule
 ): { intervals: RepInterval[]; debug: RepValidationDebug } {
   const debug: RepValidationDebug = {
     fixed: intervals.length,
@@ -309,7 +310,9 @@ function validateRepIntervals(
     debug.dropped.push({ startMs: interval.startMs, endMs: interval.endMs, reason })
   }
   if (!intervals.length) return keep([])
-  const rule = repRuleForTemplate(template)
+  // 自适应分段产出的区间必须用生成它的自适应阈值校验；否则会拿固定配置的
+// neutral/bottom 去要求另一套信号，浅蹲/相扑硬拉这类真实素材会被误杀。
+const rule = ruleOverride ?? repRuleForTemplate(template)
   const segmentation = template.segmentation
   if (!rule || !segmentation) return keep(intervals)
   const joint = jointOverride ?? segmentation.joint
@@ -413,8 +416,11 @@ function segmentReps(frames: MotionFrame[], template: MotionActionTemplate, fps:
     ? { signal: adaptive.signal, neutral: adaptive.neutral, bottom: adaptive.bottom, amplitude: adaptive.amplitude, noise: adaptive.noise }
     : null
   // 固定阈值状态机是保守基线：它计数正确时优先采信（真实素材上更稳）。
+  // 离线视频可能从起始侧直接开始（尤其硬拉），允许首帧在起始侧时直接武装；
+  // 实时跟练仍使用不带该开关的原规则。
+  const fixedRule: RepRule = { ...rule, armOnFirstSample: true }
   const runFixedFor = (joint: 'knee' | 'hip' | 'elbow') => {
-    const machine = createRepMachine(rule)
+    const machine = createRepMachine(fixedRule)
     const intervals: RepInterval[] = []
     for (const frame of frames) {
       const sample = jointAngle(frame, joint)
@@ -429,8 +435,15 @@ function segmentReps(frames: MotionFrame[], template: MotionActionTemplate, fps:
   const secondary = template.pattern === 'hinge' && template.segmentation.joint === 'hip'
     ? runFixedFor('knee')
     : { intervals: [] as RepInterval[], count: 0 }
-  const finalize = (intervals: RepInterval[], partials: PartialRepetition[], extraIntervals: RepInterval[] = [], secondary?: { count: number; intervals: RepInterval[] }) => {
-    const primary = validateRepIntervals(frames, template, intervals, identityRisk)
+  const finalize = (
+    intervals: RepInterval[],
+    partials: PartialRepetition[],
+    extraIntervals: RepInterval[] = [],
+    secondary?: { count: number; intervals: RepInterval[] },
+    primaryRule?: RepRule,
+    mergeSecondaryAlways = false
+  ) => {
+    const primary = validateRepIntervals(frames, template, intervals, identityRisk, undefined, primaryRule)
     const kept = [...primary.intervals]
     let mergedExtra = 0
     const merge = (candidates: RepInterval[]) => {
@@ -445,18 +458,22 @@ function segmentReps(frames: MotionFrame[], template: MotionActionTemplate, fps:
       }
     }
     // 固定阈值状态机与自适应状态机可能各自漏掉不同的重复（机位切换/幅度差异）。
-    // 但只有在固定机"命中的区间全部通过校验"时才合并：如果固定机自己都产出了
-    // 被丢弃的假区间（半程/抖动），说明这份素材噪声大，再并只会放大假阳性。
+    // 固定机全部通过时才合并两套主信号；固定机自己丢过区间时只允许用副信号补漏
+    // （例如相扑硬拉正面段髋角被遮挡，膝角仍能保住第二段）。
     if (primary.intervals.length === intervals.length) {
       if (extraIntervals.length) {
         merge(validateRepIntervals(frames, template, extraIntervals, identityRisk).intervals)
       }
       if (secondary?.intervals.length) {
-        // 副信号按其自身关节的幅度/时长校验（硬拉补漏用膝角）
         const jointOverride = template.segmentation && template.segmentation.joint === 'hip' ? 'knee' as const : undefined
         if (jointOverride) {
           merge(validateRepIntervals(frames, template, secondary.intervals, identityRisk, jointOverride).intervals)
         }
+      }
+    } else if (mergeSecondaryAlways && secondary?.intervals.length) {
+      const jointOverride = template.segmentation && template.segmentation.joint === 'hip' ? 'knee' as const : undefined
+      if (jointOverride) {
+        merge(validateRepIntervals(frames, template, secondary.intervals, identityRisk, jointOverride).intervals)
       }
     }
     kept.sort((a, b) => a.startMs - b.startMs)
@@ -473,15 +490,21 @@ function segmentReps(frames: MotionFrame[], template: MotionActionTemplate, fps:
     return { intervals: kept, count: kept.length, partials, segmentation, validation: debug }
   }
   if (!adaptive.usable) return finalize(fixed.intervals, [], secondary.intervals, secondary)
-  if (fixed.count > 0) return finalize(fixed.intervals, adaptive.partials, [...adaptive.intervals, ...secondary.intervals], secondary)
-  // 固定阈值一次都没数到：仅在"幅度足够大 + 视角稳定（没有换人风险）"时才改用自适应，
+  const fixedValid = validateRepIntervals(frames, template, fixed.intervals, identityRisk)
+  // 固定机的区间只要还有通过校验的，就保留它作为主信号；副信号（硬拉膝角）
+  // 即使固定机自己丢过区间也允许补漏，避免正面段髋角被遮挡时整段第二次硬拉丢失。
+  if (fixed.count > 0 && fixedValid.intervals.length > 0) {
+    return finalize(fixed.intervals, adaptive.partials, adaptive.intervals, secondary, undefined, true)
+  }
+  // 固定阈值全被校验丢弃（或一次都没数到）：仅在"幅度足够大 + 视角稳定"时改用自适应，
   // 否则宁可保守报 0，也不把多人画面里的跟踪抖动算成动作。
   const expectedRange = Math.abs(rule.neutral - rule.bottom)
   const strongAmplitude = adaptive.amplitude >= Math.max(expectedRange * 0.35, adaptive.noise * 2)
-  if (!identityRisk && strongAmplitude && adaptive.count > 0) {
-    return finalize(adaptive.intervals, adaptive.partials)
+  const adaptiveValid = validateRepIntervals(frames, template, adaptive.intervals, identityRisk, undefined, adaptive.rule)
+  if (!identityRisk && strongAmplitude && adaptiveValid.intervals.length > fixedValid.intervals.length) {
+    return finalize(adaptive.intervals, adaptive.partials, [], undefined, adaptive.rule)
   }
-  return finalize(fixed.intervals, adaptive.partials)
+  return finalize(fixed.intervals, adaptive.partials, adaptive.intervals, secondary)
 }
 
 /** 供实时模式复用：rep 结束时该次所有帧都是过去/当前，摘要与离线逐位相同 */
@@ -518,18 +541,18 @@ export function analyzeRep(frames: MotionFrame[], interval: RepInterval, index: 
   const endKnee = jointAngle(endFrame, 'knee')
   const endHip = jointAngle(endFrame, 'hip')
   const endSide = sideJointPoint(endFrame, joint)?.side ?? 'left'
-  const endTrunk = trunkAngle(endFrame.points.shoulder[endSide], endFrame.points.hip[endSide])
+  const endTrunk = trunkAngle(endFrame.points.shoulder[endSide], endFrame.points.hip[endSide], endFrame.aspect)
   const leftKnee = bottomFrame.points.hip.left && bottomFrame.points.knee.left && bottomFrame.points.ankle.left
-    ? angleAt(bottomFrame.points.hip.left, bottomFrame.points.knee.left, bottomFrame.points.ankle.left) : null
+    ? angleAt(bottomFrame.points.hip.left, bottomFrame.points.knee.left, bottomFrame.points.ankle.left, bottomFrame.aspect) : null
   const rightKnee = bottomFrame.points.hip.right && bottomFrame.points.knee.right && bottomFrame.points.ankle.right
-    ? angleAt(bottomFrame.points.hip.right, bottomFrame.points.knee.right, bottomFrame.points.ankle.right) : null
+    ? angleAt(bottomFrame.points.hip.right, bottomFrame.points.knee.right, bottomFrame.points.ankle.right, bottomFrame.aspect) : null
   const knee = jointAngle(bottomFrame, 'knee')
   const hipJoint = jointAngle(bottomFrame, 'hip')
   const side = sideJointPoint(bottomFrame, joint)?.side ?? 'left'
   const shoulder = bottomFrame.points.shoulder[side]
   const hipPoint = bottomFrame.points.hip[side]
   const anklePoint = bottomFrame.points.ankle[side]
-  const trunk = trunkAngle(shoulder, hipPoint)
+  const trunk = trunkAngle(shoulder, hipPoint, bottomFrame.aspect)
   const leftPrimaryAngle = sideAngleAt(bottomFrame, joint, 'left')
   const rightPrimaryAngle = sideAngleAt(bottomFrame, joint, 'right')
   const hipMid = midpoint(bottomFrame.points.hip.left, bottomFrame.points.hip.right)
@@ -556,7 +579,7 @@ export function analyzeRep(frames: MotionFrame[], interval: RepInterval, index: 
   const rangeOfMotion = bottomAngle !== null && endPrimary.angle !== null
     ? Math.abs(endPrimary.angle - bottomAngle) : null
   const bodyAlignment = shoulder && hipPoint && anklePoint
-    ? angleAt(shoulder, hipPoint, anklePoint) : null
+    ? angleAt(shoulder, hipPoint, anklePoint, bottomFrame.aspect) : null
   return {
     index,
     startMs: interval.startMs,
@@ -617,54 +640,50 @@ function capMetrics(metrics: MotionAnalysisMetric[]): MotionAnalysisMetric[] {
 export function analyzeGait(frames: MotionFrame[], fps: number): GaitAnalysis {
   const frameStep = 1000 / Math.max(1, fps)
   const durationSec = frames.length > 1 ? Math.max(0, (frames[frames.length - 1].timeMs - frames[0].timeMs) / 1000) : 0
-  const strikeRecords: { timeMs: number; side: 'left' | 'right' }[] = []
+  // 触地、周期、步频共用 estimateGaitEvents 的一套事件；不再另外用原始踝 y 极小值
+  // 定义第二套触地，否则同一段轨迹会出现步频和触地膝角/接触时间相位不一致。
+  const gaitEstimate = estimateGaitEvents(frames, fps)
+  const sideSeries = {
+    left: frames
+      .map(frame => ({ frame, ankle: frame.points.ankle.left }))
+      .filter((row): row is { frame: MotionFrame; ankle: MotionPoint } => !!row.ankle && row.ankle.visibility >= MIN_FRAME_VISIBILITY)
+      .map(row => ({ timeMs: row.frame.timeMs, y: row.ankle.y, frame: row.frame })),
+    right: frames
+      .map(frame => ({ frame, ankle: frame.points.ankle.right }))
+      .filter((row): row is { frame: MotionFrame; ankle: MotionPoint } => !!row.ankle && row.ankle.visibility >= MIN_FRAME_VISIBILITY)
+      .map(row => ({ timeMs: row.frame.timeMs, y: row.ankle.y, frame: row.frame }))
+  }
+  const strikeRecords = [...gaitEstimate.strikes].sort((a, b) => a.timeMs - b.timeMs)
   const contactDurations: number[] = []
   const contactBySide: { left: number[]; right: number[] } = { left: [], right: [] }
   const contactKnees: number[] = []
   const contactRatios: number[] = []
   const shoulderDiffs: number[] = []
   const hipDiffs: number[] = []
-  for (const side of ['left', 'right'] as const) {
-    const series = frames
-      .map(frame => ({ frame, ankle: frame.points.ankle[side] }))
-      .filter((row): row is { frame: MotionFrame; ankle: MotionPoint } => !!row.ankle && row.ankle.visibility >= MIN_FRAME_VISIBILITY)
-      .map(row => ({ timeMs: row.frame.timeMs, y: row.ankle.y, frame: row.frame }))
-    const sideStrikes: number[] = []
-    for (let index = 1; index < series.length - 1; index++) {
-      const current = series[index]
-      if (!(current.y <= series[index - 1].y && current.y <= series[index + 1].y)) continue
-      const window = series.slice(Math.max(0, index - 3), Math.min(series.length, index + 4))
-      const prominence = Math.max(...window.map(point => point.y)) - current.y
-      if (prominence < 0.01) continue
-      if (sideStrikes.length && current.timeMs - sideStrikes[sideStrikes.length - 1] < 150) continue
-      sideStrikes.push(current.timeMs)
-    }
-    for (const timeMs of sideStrikes) {
-      strikeRecords.push({ timeMs, side })
-      const window = series.filter(point => Math.abs(point.timeMs - timeMs) <= 120)
-      const lowest = Math.min(...window.map(point => point.y))
-      const contact = window.filter(point => point.y <= lowest + 0.012)
-      const contactMs = Math.max(frameStep, contact.length * frameStep)
-      contactDurations.push(contactMs)
-      contactBySide[side].push(contactMs)
-      const strike = window.find(point => point.timeMs === timeMs)
-      if (strike) {
-        const knee = jointAngle(strike.frame, 'knee')
-        if (knee.angle !== null) contactKnees.push(knee.angle)
-        const { knee: knees, ankle: ankles, shoulder: shoulders, hip: hips } = strike.frame.points
-        if (knees.left && knees.right && ankles.left && ankles.right) {
-          const kneeSep = Math.abs(knees.left.x - knees.right.x)
-          const ankleSep = Math.abs(ankles.left.x - ankles.right.x)
-          if (ankleSep > 0.01) contactRatios.push(kneeSep / ankleSep)
-        }
-        if (shoulders.left && shoulders.right) shoulderDiffs.push(Math.abs(shoulders.left.y - shoulders.right.y))
-        if (hips.left && hips.right) hipDiffs.push(Math.abs(hips.left.y - hips.right.y))
+  for (const strike of strikeRecords) {
+    const series = sideSeries[strike.side]
+    const window = series.filter(point => Math.abs(point.timeMs - strike.timeMs) <= 120)
+    if (!window.length) continue
+    const lowest = Math.min(...window.map(point => point.y))
+    const contact = window.filter(point => point.y <= lowest + 0.012)
+    const contactMs = Math.max(frameStep, contact.length * frameStep)
+    contactDurations.push(contactMs)
+    contactBySide[strike.side].push(contactMs)
+    const strikePoint = window.find(point => point.timeMs === strike.timeMs)
+    if (strikePoint) {
+      const knee = jointAngle(strikePoint.frame, 'knee')
+      if (knee.angle !== null) contactKnees.push(knee.angle)
+      const { knee: knees, ankle: ankles, shoulder: shoulders, hip: hips } = strikePoint.frame.points
+      if (knees.left && knees.right && ankles.left && ankles.right) {
+        const kneeSep = Math.abs(knees.left.x - knees.right.x)
+        const ankleSep = Math.abs(ankles.left.x - ankles.right.x)
+        if (ankleSep > 0.01) contactRatios.push(kneeSep / ankleSep)
       }
+      if (shoulders.left && shoulders.right) shoulderDiffs.push(Math.abs(shoulders.left.y - shoulders.right.y))
+      if (hips.left && hips.right) hipDiffs.push(Math.abs(hips.left.y - hips.right.y))
     }
   }
-  const strikeTimes = strikeRecords.map(record => record.timeMs).sort((a, b) => a - b)
-  strikeRecords.sort((a, b) => a.timeMs - b.timeMs)
-  const footStrikes = strikeTimes.length
+  const footStrikes = strikeRecords.length
   const average = (values: number[]) => values.length
     ? values.reduce((sum, value) => sum + value, 0) / values.length : null
   const leftContact = average(contactBySide.left)
@@ -681,7 +700,7 @@ export function analyzeGait(frames: MotionFrame[], fps: number): GaitAnalysis {
   }
   const trunkValues = frames.map(frame => {
     const side = sideJointPoint(frame, 'knee')?.side ?? 'left'
-    return trunkAngle(frame.points.shoulder[side], frame.points.hip[side])
+    return trunkAngle(frame.points.shoulder[side], frame.points.hip[side], frame.aspect)
   }).filter((value): value is number => value !== null)
   const hipYs = frames.map(frame => midpoint(frame.points.hip.left, frame.points.hip.right)?.y)
     .filter((value): value is number => typeof value === 'number')
@@ -692,9 +711,7 @@ export function analyzeGait(frames: MotionFrame[], fps: number): GaitAnalysis {
   }).filter((value): value is number => value !== null && value > 0.05)
   const averageTorso = average(torsoLengths)
   const hipRange = hipYs.length ? Math.max(...hipYs) - Math.min(...hipYs) : null
-  // 周期数/步频用 V2 事件估计（归一化踝抬升 + 步幅自相关），不再用原始踝 y 极值折半；
-  // 触地事件仍保留给接触时间、触地膝角等指标。
-  const gaitEstimate = estimateGaitEvents(frames, fps)
+  // 周期数/步频/触地事件全部来自同一份 V2 估计（归一化踝抬升 + 步幅自相关）。
   return {
     footStrikes,
     cycles: gaitEstimate.cycles,
@@ -756,8 +773,8 @@ export function analyzeHold(frames: MotionFrame[], fps: number): HoldAnalysis {
     const ankle = frame.points.ankle[side]
     if (!shoulder || !hip || !ankle) return false
     const knee = jointAngle(frame, 'knee').angle
-    const trunk = trunkAngle(shoulder, hip)
-    const alignment = angleAt(shoulder, hip, ankle)
+    const trunk = trunkAngle(shoulder, hip, frame.aspect)
+    const alignment = angleAt(shoulder, hip, ankle, frame.aspect)
     return knee !== null && knee >= HOLD_SEGMENT_THRESHOLDS.minKneeAngle
       && trunk !== null && trunk >= HOLD_SEGMENT_THRESHOLDS.minTrunkAngle
       && alignment !== null && alignment >= HOLD_SEGMENT_THRESHOLDS.minAlignment
@@ -792,7 +809,7 @@ export function analyzeHold(frames: MotionFrame[], fps: number): HoldAnalysis {
     const hip = frame.points.hip[side]
     const ankle = frame.points.ankle[side]
     if (!shoulder || !hip || !ankle) continue
-    const alignment = angleAt(shoulder, hip, ankle)
+    const alignment = angleAt(shoulder, hip, ankle, frame.aspect)
     if (alignment !== null) alignments.push(alignment)
     const dx = ankle.x - shoulder.x
     const dy = ankle.y - shoulder.y
@@ -992,7 +1009,7 @@ export function analyzeMotion(series: MotionFrameSeries): MotionAnalysisResult {
       visibility: frame.visibility,
       kneeAngle: knee.angle,
       hipAngle: hip.angle,
-      trunkAngle: trunkAngle(frame.points.shoulder[side], frame.points.hip[side]),
+      trunkAngle: trunkAngle(frame.points.shoulder[side], frame.points.hip[side], frame.aspect),
       elbowAngle: elbow.angle
     }
   })
@@ -1109,7 +1126,7 @@ export function classifyAction(frames: MotionFrame[], fps: number): ActionClassi
       signals.minKneeAngle = knee.angle
     }
     const side = sideJointPoint(frame, 'knee')?.side ?? 'left'
-    const lean = trunkAngle(frame.points.shoulder[side], frame.points.hip[side])
+    const lean = trunkAngle(frame.points.shoulder[side], frame.points.hip[side], frame.aspect)
     if (lean !== null && (signals.maxTrunkLean === null || lean > signals.maxTrunkLean)) {
       signals.maxTrunkLean = lean
     }
@@ -1164,14 +1181,14 @@ export function summarizeMotionFeatures(frames: MotionFrame[], fps: number): Mot
     const elbow = jointAngle(frame, 'elbow')
     if (elbow.angle !== null) elbowAngles.push(elbow.angle)
     const side = sideJointPoint(frame, 'knee')?.side ?? 'left'
-    const lean = trunkAngle(frame.points.shoulder[side], frame.points.hip[side])
+    const lean = trunkAngle(frame.points.shoulder[side], frame.points.hip[side], frame.aspect)
     if (lean !== null) trunkAngles.push(lean)
     const bodyS = bodySide(frame)
     const shoulder = frame.points.shoulder[bodyS]
     const hip = frame.points.hip[bodyS]
     const ankle = frame.points.ankle[bodyS]
     if (shoulder && hip && ankle) {
-      const alignment = angleAt(shoulder, hip, ankle)
+      const alignment = angleAt(shoulder, hip, ankle, frame.aspect)
       if (alignment !== null) alignments.push(alignment)
     }
     const hipMid = midpoint(frame.points.hip.left, frame.points.hip.right)

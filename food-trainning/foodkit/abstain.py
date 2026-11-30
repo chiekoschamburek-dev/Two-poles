@@ -36,8 +36,17 @@ def auroc(known: np.ndarray, unknown: np.ndarray) -> float:
         return float("nan")
     all_scores = np.concatenate([known, unknown])
     order = np.argsort(all_scores, kind="stable")
+    sorted_scores = all_scores[order]
+    # 并列分数必须取平均秩；直接按位置给 1..N 会把完全相同的两组算成 0（或 0.33），
+    # 而正确值应是 0.5。
     ranks = np.empty(len(all_scores), dtype=np.float64)
-    ranks[order] = np.arange(1, len(all_scores) + 1)
+    start = 0
+    while start < len(sorted_scores):
+        end = start + 1
+        while end < len(sorted_scores) and sorted_scores[end] == sorted_scores[start]:
+            end += 1
+        ranks[order[start:end]] = (start + 1 + end) / 2.0
+        start = end
     n_known, n_unknown = len(known), len(unknown)
     statistic = ranks[:n_known].sum() - n_known * (n_known + 1) / 2.0
     return float(statistic / (n_known * n_unknown))

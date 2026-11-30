@@ -61,14 +61,24 @@ export const EMPTY_POSE_METRICS: PoseMetrics = {
 }
 
 /**
+ * 关键点 x 按画面宽、y 按画面高归一化；直接用 x/y 算角会把画幅当成正方形。
+ * aspect = width / height，把 x 还原到与 y 同尺度的像素比例后再算角。
+ * 不传 aspect 时保持旧行为（合成测试与没有画幅信息的旧序列）。
+ */
+function safeAspect(aspect?: number): number {
+  return typeof aspect === 'number' && Number.isFinite(aspect) && aspect > 0 ? aspect : 1
+}
+
+/**
  * 未取整的关节角。运动学求导不能吃取整后的角度：15fps 下 1° 的量化误差
  * 一阶差分就是 15°/s，二阶会放大到 225°/s²，足以让曲线完全失真。
  */
-export function angleAtExact(a: GeometryPoint, vertex: GeometryPoint, b: GeometryPoint): number | null {
+export function angleAtExact(a: GeometryPoint, vertex: GeometryPoint, b: GeometryPoint, aspect?: number): number | null {
   if (![a.x, a.y, vertex.x, vertex.y, b.x, b.y].every(Number.isFinite)) return null
-  const v1x = a.x - vertex.x
+  const scale = safeAspect(aspect)
+  const v1x = (a.x - vertex.x) * scale
   const v1y = a.y - vertex.y
-  const v2x = b.x - vertex.x
+  const v2x = (b.x - vertex.x) * scale
   const v2y = b.y - vertex.y
   const magnitude = Math.hypot(v1x, v1y) * Math.hypot(v2x, v2y)
   if (!magnitude) return null
@@ -76,16 +86,16 @@ export function angleAtExact(a: GeometryPoint, vertex: GeometryPoint, b: Geometr
   return (Math.acos(cos) * 180) / Math.PI
 }
 
-export function angleAt(a: GeometryPoint, vertex: GeometryPoint, b: GeometryPoint): number | null {
-  const exact = angleAtExact(a, vertex, b)
+export function angleAt(a: GeometryPoint, vertex: GeometryPoint, b: GeometryPoint, aspect?: number): number | null {
+  const exact = angleAtExact(a, vertex, b, aspect)
   return exact === null ? null : Math.round(exact)
 }
 
 /** 躯干与竖直方向的夹角，未取整；肩在髋下时按 90° 处理，与既有口径一致。 */
-export function trunkAngleAt(shoulder: GeometryPoint | null, hip: GeometryPoint | null): number | null {
+export function trunkAngleAt(shoulder: GeometryPoint | null, hip: GeometryPoint | null, aspect?: number): number | null {
   if (!shoulder || !hip) return null
   if (![shoulder.x, shoulder.y, hip.x, hip.y].every(Number.isFinite)) return null
-  const dx = shoulder.x - hip.x
+  const dx = (shoulder.x - hip.x) * safeAspect(aspect)
   const dy = hip.y - shoulder.y
   if (dx === 0 && dy === 0) return null
   return (Math.atan2(Math.abs(dx), Math.max(0, dy)) * 180) / Math.PI
@@ -108,7 +118,7 @@ export function jointScore(vertex: GeometryPoint & { visibility?: number }): num
   return clampVisibility(vertex.visibility)
 }
 
-export function computeMetrics(landmarks: NormalizedLandmark[]): PoseMetrics {
+export function computeMetrics(landmarks: NormalizedLandmark[], aspect?: number): PoseMetrics {
   if (landmarks.length < 28) {
     return { ...EMPTY_POSE_METRICS }
   }
@@ -116,7 +126,7 @@ export function computeMetrics(landmarks: NormalizedLandmark[]): PoseMetrics {
   const joint = (left: number[], right: number[]) => {
     const read = (indices: number[], side: 'left' | 'right') => {
       const points = indices.map(i => landmarks[i])
-      const angle = points.every(Boolean) ? angleAt(points[0], points[1], points[2]) : null
+      const angle = points.every(Boolean) ? angleAt(points[0], points[1], points[2], aspect) : null
       // 选侧看顶点（indices[1]），对外可见度仍取三点最小值
       const score = angle === null ? 0 : jointScore(points[1])
       const visibility = angle === null ? 0 : jointVisibility(points)

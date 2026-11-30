@@ -81,7 +81,7 @@ function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value))
 }
 
-function kneeAngleOf(frame: MotionFrame): number | null {
+function kneeAngleOf(frame: MotionFrame, aspect: number): number | null {
   const side = (frame.points.knee.left && frame.points.knee.right)
     ? (frame.points.knee.left.visibility >= frame.points.knee.right.visibility ? 'left' : 'right') as 'left' | 'right'
     : 'left'
@@ -89,7 +89,7 @@ function kneeAngleOf(frame: MotionFrame): number | null {
   const knee = frame.points.knee[side]
   const ankle = frame.points.ankle[side]
   if (!hip || !knee || !ankle) return null
-  return angleAtExact(hip, knee, ankle)
+  return angleAtExact(hip, knee, ankle, aspect)
 }
 
 function measureFrame(frame: MotionFrame, aspect: number): FrameMetrics {
@@ -119,7 +119,7 @@ function measureFrame(frame: MotionFrame, aspect: number): FrameMetrics {
     ratio,
     farGap,
     shoulderSign,
-    kneeAngle: kneeAngleOf(frame)
+    kneeAngle: kneeAngleOf(frame, aspect)
   }
 }
 

@@ -93,7 +93,8 @@ async function createMainThreadEngine(paths: PoseModelPaths): Promise<PoseEngine
       try {
         const result = created.landmarker.detectForVideo(bitmap, timestamp)
         const landmarks = result.landmarks[0] ?? []
-        return { landmarks, metrics: computeMetrics(landmarks) }
+        const aspect = bitmap.width > 0 && bitmap.height > 0 ? bitmap.width / bitmap.height : undefined
+        return { landmarks, metrics: computeMetrics(landmarks, aspect) }
       } finally {
         bitmap.close()
       }

@@ -63,6 +63,7 @@ const LOCAL_CLASSES: Record<string, { zh: string; category: FoodCategory }> = {
 
 export const LOCAL_MODEL_LABEL = '本机 EfficientDet-Lite0'
 export const LOCAL_CLASS_COUNT = Object.keys(LOCAL_CLASSES).length
+export const LOCAL_CLASS_NAMES = Object.values(LOCAL_CLASSES).map(item => item.zh)
 
 /** 为食物识别准备图片，保留原有的错误分类。 */
 export async function prepareFoodPhoto(file: File): Promise<string> {
@@ -272,7 +273,7 @@ async function recognizeLocallyNow(dataUrl: string, signal?: AbortSignal): Promi
       items,
       provider: 'local',
       model: LOCAL_MODEL_LABEL,
-      warnings: ['本机模型只覆盖 9 类常见食物，份量与营养无法从照片得出，留给后续补充。']
+      warnings: [`本机模型只覆盖 ${LOCAL_CLASS_COUNT} 类常见食物（${LOCAL_CLASS_NAMES.join('、')}）；米饭、鸡蛋、豆腐等常见中餐不在词表里，降低检测阈值不会增加这些类别。份量与营养无法从照片得出，留给后续补充。`]
     }
   } catch (err) {
     if (err instanceof FoodRecognitionError) throw err
@@ -339,8 +340,16 @@ export function validateRecognitionObject(raw: unknown): RecognitionValidation {
     let category: FoodCategory | null = FOOD_CATEGORIES.includes(categoryRaw as FoodCategory)
       ? categoryRaw as FoodCategory
       : null
-    if (!category) {
-      category = suggestCategory(name)
+    const catalogCategory = suggestCategory(name)
+    let categoryCorrected = false
+    if (category && catalogCategory && catalogCategory !== category) {
+      // 模型可能给出一个合法但错误的类别（例如把苹果写成“肉类”）。
+      // 本机目录能匹配到名称时以目录为准，高置信度也不能跳过这一步。
+      warnings.push(`「${name}」的模型类别「${category}」与食物目录「${catalogCategory}」冲突，已按目录修正。`)
+      category = catalogCategory
+      categoryCorrected = true
+    } else if (!category) {
+      category = catalogCategory
       if (category) warnings.push(`「${name}」的类别按本机目录推断为${category}。`)
     }
     if (!category) {
@@ -383,7 +392,7 @@ export function validateRecognitionObject(raw: unknown): RecognitionValidation {
       }
     }
 
-    const uncertain = row.uncertain === true || confidence < LOW_CONFIDENCE || category === '其他' || isMixed(name)
+    const uncertain = row.uncertain === true || confidence < LOW_CONFIDENCE || category === '其他' || isMixed(name) || categoryCorrected
     const item: RecognizedFood = { foodName: name, category, confidence, uncertain }
     if (portionSize !== undefined) {
       item.portionSize = portionSize

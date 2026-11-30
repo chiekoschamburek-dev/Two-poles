@@ -149,11 +149,12 @@ function detectPartials(
     if (startIndex > 1) {
       partials.push({ startMs: rows[0].timeMs, endMs: rows[startIndex].timeMs, kind: 'ascent-only', signal })
     }
-  } else if (!partials.length) {
+  } else if (!partials.length && !zones.includes('end')) {
     // 角度信号还没进"到底区"、但起始姿态明显是俯身/下蹲：视频从半程开始、后续站直，
     // 同样应记录为只有起身（例如从底部抓杠开始的硬拉示范）。
+    // 后面还出现过"到底区"说明这是一次完整的下放-起身，不能把开头误记成半程。
     const trunkOf = (frame: MotionFrame): number | null =>
-      trunkAngleAt(frame.points.shoulder.left, frame.points.hip.left)
+      trunkAngleAt(frame.points.shoulder.left, frame.points.hip.left, frame.aspect)
     const head = frames.slice(0, 8).map(frame => trunkOf(frame)).filter((value): value is number => value !== null)
     const all = frames.map(frame => trunkOf(frame)).filter((value): value is number => value !== null)
     const headMean = head.length ? head.reduce((sum, value) => sum + value, 0) / head.length : null
@@ -289,7 +290,7 @@ export function segmentRepsAdaptive(
     minRepMs: 500,
     // 离线自适应可以给慢速示范更宽的单段预算：固定 8 秒会把慢速下放/底部调整判成"动作中断"；
     // 是否真的完成一次动作仍由"接近底部 + 回到接近顶部"把关，不靠超时。
-    maxStageMs: options.maxStageMs ?? 12000,
+    maxStageMs: options.maxStageMs ?? 20000,
     minVisibility: 0.4,
     maxGapMs: 1000,
     maxOcclusionMs: 1200
@@ -328,6 +329,10 @@ export function segmentRepsAdaptive(
         // 上肢动作幅度大、跟踪相对干净，窄带回差就够；25% 会把快速弯举的最后一次吃掉
         ? Math.max(5, amplitude * 0.12)
         : Math.max(8, amplitude * 0.25),
+    // 必须回到接近 neutral 的顶部才算完整重复；只越过起始区下沿的半程另算 partial。
+    returnBand: signal === 'hipHeight' ? Math.max(0.01, amplitude * 0.1) : Math.max(2, amplitude * 0.1),
+    // 离线自适应允许视频从起始侧直接开始，避免开头完整重复漏计；实时跟练不走这条。
+    armOnFirstSample: true,
     // 自适应信号已经平滑过，起始位确认可以比实时更短，避免视频结尾的完整动作被丢掉
     minStartMs: 50
   }

@@ -52,7 +52,7 @@ function jointAngleExact(frame: MotionFrame, joint: Joint): AngleSample {
         ? (shoulder && hip && knee ? [shoulder, hip, knee] : null)
         : (shoulder && elbow && wrist ? [shoulder, elbow, wrist] : null)
     if (!points) return { angle: null, score: 0, visibility: 0, side }
-    const angle = angleAtExact(points[0], points[1], points[2])
+    const angle = angleAtExact(points[0], points[1], points[2], frame.aspect)
     return {
       angle,
       score: angle === null ? 0 : jointScore(points[1]),
@@ -112,7 +112,7 @@ export function buildMotionFeatureSeries(frames: MotionFrame[], fps: number): Mo
     const elbowSample = jointAngleExact(frame, 'elbow')
     // 躯干侧沿用 V1：以膝角选出的那一侧为准，保证既有规则数值可对照
     const trunkSide: Side = kneeSample.side ?? 'left'
-    const trunkSample = trunkAngleAt(frame.points.shoulder[trunkSide], frame.points.hip[trunkSide])
+    const trunkSample = trunkAngleAt(frame.points.shoulder[trunkSide], frame.points.hip[trunkSide], frame.aspect)
     knee.push(kneeSample.angle)
     hip.push(hipSample.angle)
     elbow.push(elbowSample.angle)

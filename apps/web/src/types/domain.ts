@@ -235,6 +235,8 @@ export interface MotionKinematicsLinearSample {
 
 export interface MotionKinematicsLinear {
   unit: '躯干长/秒'
+  /** 线速度来自 2D 图像坐标，未做镜头运动补偿：要求固定机位 */
+  assumption?: 'fixed-camera'
   /** 归一化用的躯干长度（2D 归一化单位），仅供诊断 */
   scaleLength: number
   samples: MotionKinematicsLinearSample[]

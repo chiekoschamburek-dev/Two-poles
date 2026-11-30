@@ -33,7 +33,7 @@ import { rulesFor } from '@/services/motionRules'
 import { MOTION_TEMPLATES, findingsTemplates, motionTemplateProblems, repRuleForTemplate, requiresActionConfirmation, templateFor, visibleTemplates } from '@/services/motionTemplates'
 import { angleAt, angleAtExact, trunkAngleAt, computeMetrics, nextTimestamp } from '@/composables/poseMath'
 import { computeKinematics, savitzkyGolay, kinematicsMetrics, isKinematicsMetric, MOTION_KINEMATICS_VERSION, KINEMATICS_CONFIG } from '@/services/motionKinematics'
-import { buildMotionFeatureSeries, assessPoseQuality, findPeaks, pearson, laggedAlternation, detectActiveWindows, sliceFeatureSeries, planAnalysisWindow, coarseGridTimes, fineGridTimes, estimateView, recognizeAction, extractRecognitionFeatures, decideFamily } from '@/services/motion-engine'
+import { buildMotionFeatureSeries, assessPoseQuality, findPeaks, pearson, laggedAlternation, detectActiveWindows, sliceFeatureSeries, planAnalysisWindow, coarseGridTimes, fineGridTimes, estimateView, estimateGaitEvents, recognizeAction, extractRecognitionFeatures, decideFamily } from '@/services/motion-engine'
 import { useAppStore } from '@/stores/app'
 import { pickDailyWellnessCard, wellnessCards, WELLNESS_DISCLAIMER } from '@/services/wellnessCards'
 import { ageError, bodyErrors, customTimeError, cycleRangeError, disciplinesOf, eventBests, formatCnDate, goalSummary, gymRecordLabel, isCurrentBest, isValidAge, normalizeProfile, parseResult, parseTimeMinutes, sortTimeLabels, timeLabel } from '@/services/profileRules'
@@ -192,6 +192,14 @@ const recNoConfidence = validateRecognitionObject({ items: [{ foodName: '苹果'
 ok('缺置信度不生成条目', recNoConfidence.items.length === 0 && !!recNoConfidence.error)
 const recUnknown = validateRecognitionObject({ items: [{ foodName: '神秘汤', category: '不存在的类', confidence: 0.4 }] })
 ok('未知类别落"其他"并标不确定', recUnknown.items[0]?.category === '其他' && recUnknown.items[0]?.uncertain === true)
+const recConflict = validateRecognitionObject({ items: [{ foodName: '苹果', category: '肉类', confidence: 0.95 }] })
+ok('模型类别与目录冲突时按目录修正并标待确认',
+  recConflict.items[0]?.category === '水果类' && recConflict.items[0]?.uncertain === true,
+  JSON.stringify(recConflict))
+const conflictCoverage = analyzeMeal([mi('苹果', recConflict.items[0].category)])
+ok('类别冲突修正后不会增加错误类别覆盖',
+  conflictCoverage.categoryCoverage.includes('水果类') && !conflictCoverage.categoryCoverage.includes('肉类'),
+  JSON.stringify(conflictCoverage.categoryCoverage))
 ok('低置信度自动标不确定', validateRecognitionObject({ items: [{ foodName: '米饭', category: '谷薯类', confidence: 0.4 }] }).items[0].uncertain === true)
 ok('混合菜标不确定', validateRecognitionObject({ items: [{ foodName: '饺子', category: '谷薯类', confidence: 0.9 }] }).items[0].uncertain === true)
 const recBadPortion = validateRecognitionObject({ items: [{ foodName: '米饭', category: '谷薯类', confidence: 0.8, portionSize: -1, portionUnit: '碗' }] })
@@ -370,6 +378,21 @@ const elbowRight = body({ 11: { x: 0.3, y: 0.2 }, 13: { x: 0.3, y: 0.5 }, 15: { 
 ok('腿伸直时膝角 180°', computeMetrics(straight).kneeAngle === 180, String(computeMetrics(straight).kneeAngle))
 ok('屈膝成直角时膝角 90°', computeMetrics(bent).kneeAngle === 90, String(computeMetrics(bent).kneeAngle))
 ok('前臂水平时肘角 90°', computeMetrics(elbowRight).elbowAngle === 90)
+// 关键点 x/y 分别按宽/高归一化，算角前必须按画幅还原尺度；否则同一像素几何换画幅会差 ~30°。
+const pixelA = { x: 0.8, y: 0.5 }
+const pixelV = { x: 0.5, y: 0.5 }
+const pixelB = { x: 0.26, y: 0.82 }
+const portraitA = { x: 1.0333333, y: 0.5 }
+const portraitB = { x: 0.0733333, y: 0.68 }
+const expectedAngle = 143.13010235415598
+ok('横屏按画幅还原后关节角正确',
+  Math.abs((angleAtExact(pixelA, pixelV, pixelB, 16 / 9) ?? 0) - expectedAngle) < 0.01,
+  String(angleAtExact(pixelA, pixelV, pixelB, 16 / 9)))
+ok('竖屏按画幅还原后关节角正确',
+  Math.abs((angleAtExact(portraitA, pixelV, portraitB, 9 / 16) ?? 0) - expectedAngle) < 0.01,
+  String(angleAtExact(portraitA, pixelV, portraitB, 9 / 16)))
+ok('忽略画幅会让横竖屏角度相差 20° 以上',
+  Math.abs((angleAtExact(pixelA, pixelV, pixelB) ?? 0) - (angleAtExact(portraitA, pixelV, portraitB) ?? 0)) > 20)
 ok('关键点不足 28 个时不出角度', computeMetrics(body({}).slice(0, 27)).kneeAngle === null)
 // 帧级可见度口径已统一到离线侧：8 个双侧核心点均值、缺失按 0。
 // 旧实现取 6 个左侧点且缺失默认 1（乐观），同一个 0.5 门槛在两条路径上含义不同。
@@ -1744,7 +1767,7 @@ function runningFrame(timeMs: number, options: { spread?: number; kneeForward?: 
     const shoulderY = hipY - 0.26 * Math.cos(lean)
     return {
       hip: pointAt(hipX, hipY),
-      knee: pointAt(kneeX, 0.56),
+      knee: pointAt(kneeX, 0.50),
       ankle: pointAt(ankleX, ankleY),
       shoulder: pointAt(shoulderX, shoulderY)
     }
@@ -1753,6 +1776,7 @@ function runningFrame(timeMs: number, options: { spread?: number; kneeForward?: 
   const right = side(1, Math.PI)
   return {
     timeMs,
+    aspect: 16 / 9,
     visibility: 0.95,
     points: {
       shoulder: { left: left.shoulder, right: right.shoulder },
@@ -1814,6 +1838,32 @@ ok('正面跑姿膝内扣命中', frontRunResult.findings.some(finding => findin
 ok('正面跑姿不出侧面步频关注项', !frontRunResult.findings.some(finding => finding.ruleId.startsWith('RUN-SE')))
 ok('正面跑姿左右对称进测量值', frontRunResult.metrics.some(metric => metric.id === 'metric-shoulder-diff')
   && frontRunResult.metrics.some(metric => metric.id === 'metric-hip-diff'))
+
+// 步频回退：1.8s 内左脚 3 次触地、自相关证据不足时，步频应为 100 步/分。
+function gaitProbeFrame(timeMs: number, leftAnkleY: number): MotionFrame {
+  return {
+    timeMs, aspect: 16 / 9, visibility: 0.95,
+    points: {
+      shoulder: { left: pointAt(0.45, 0.12), right: pointAt(0.55, 0.12) },
+      elbow: { left: pointAt(0.4, 0.25), right: pointAt(0.6, 0.25) },
+      wrist: { left: pointAt(0.4, 0.35), right: pointAt(0.6, 0.35) },
+      hip: { left: pointAt(0.45, 0.38), right: pointAt(0.55, 0.38) },
+      knee: { left: pointAt(0.45, 0.52), right: pointAt(0.55, 0.52) },
+      ankle: { left: pointAt(0.45, leftAnkleY), right: pointAt(0.55, 0.64) },
+      heel: { left: null, right: null }, toe: { left: null, right: null }
+    }
+  }
+}
+const probeDips = new Set([3, 11, 22])
+const gaitProbeFrames = Array.from({ length: 28 }, (_, index) =>
+  gaitProbeFrame(index * (1800 / 27), 0.64 + (probeDips.has(index) ? 0.15 : 0)))
+const probeGait = analyzeGait(gaitProbeFrames, 15)
+const probeEvents = estimateGaitEvents(gaitProbeFrames, 15)
+ok('步频回退按触地步数计算（3 步 / 1.8s = 100，不再乘 2）',
+  probeGait.cadence === 100 && probeGait.footStrikes === 3,
+  JSON.stringify({ cadence: probeGait.cadence, strikes: probeGait.footStrikes }))
+ok('步频/周期与触地指标共用同一套事件', probeGait.footStrikes === probeEvents.strikes.length,
+  JSON.stringify({ footStrikes: probeGait.footStrikes, estimated: probeEvents.strikes.length }))
 
 console.log('\n33A. 动作模板：弯举与平板只测量')
 
@@ -3170,6 +3220,18 @@ ok('深蹲：大类 strength + 动作 squat 置信', squatRecognition.family ===
 const deadliftRecognition = recognizeAction(deadliftSeries.frames, 15)
 ok('硬拉：髋铰链特征胜出，不再因膝角/前倾同时命中而默认深蹲', deadliftRecognition.action === 'deadlift'
   && deadliftRecognition.confident, JSON.stringify(deadliftRecognition.candidates))
+const noWristFrames = deadliftSeries.frames.map(frame => ({
+  ...frame,
+  points: { ...frame.points, wrist: { left: null, right: null } }
+}))
+const noWristRecognition = recognizeAction(noWristFrames, 15)
+const squatScoreOf = (result: typeof deadliftRecognition) =>
+  result.candidates.find(candidate => candidate.action === 'squat')?.score ?? 0
+ok('手腕点缺失不会把深蹲分数抬高', squatScoreOf(noWristRecognition) <= squatScoreOf(deadliftRecognition),
+  `${squatScoreOf(deadliftRecognition)} -> ${squatScoreOf(noWristRecognition)}`)
+ok('手腕点缺失时力量动作不能仅凭缺失证据保持高置信',
+  !(noWristRecognition.action === 'squat' && noWristRecognition.confident),
+  JSON.stringify({ action: noWristRecognition.action, confident: noWristRecognition.confident, candidates: noWristRecognition.candidates }))
 const runRecognition = recognizeAction(runningFrames, 30)
 ok('跑步：交替步态进 locomotion，不被力量候选截胡', runRecognition.family === 'locomotion'
   && runRecognition.action === 'running' && runRecognition.confident, JSON.stringify(runRecognition.candidates))
