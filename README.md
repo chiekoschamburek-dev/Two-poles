@@ -60,3 +60,5 @@ npm run eval:trace -- 'C:/path/to/twopoles-motion-trace.json' --compare
 食物模型的裁剪对照、标注来源和复现命令见 [食堂照片实验](food-trainning/benchmarks/gold100/demo-framing.md)。
 
 公开实拍的拒识阈值验收、固定清单与复现方法见 [公开食材拒识实验](food-trainning/benchmarks/public-food-acceptance/README.md)。
+
+重训未知输出与两个独立判断的比较见 [难负样本拒识实验](food-trainning/benchmarks/food-rejection-refit/README.md)。

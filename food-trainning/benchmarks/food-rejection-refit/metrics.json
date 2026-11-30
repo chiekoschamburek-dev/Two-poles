@@ -1,0 +1,979 @@
+{
+  "checkpoint_sha256": "e4d41e543a9d61dfceb4ba2cd9d80cddeeef246d3e89b83a2f8204953fd9eaa9",
+  "candidate_sha256": "68ca8c4d0976404e8541f3448f469b66765e953264fddf7fb61fe8d29fad3606",
+  "manifest_sha256": "a76091b9375d14c0c131d6ce12fa5f470556b47e517ab3cb4e621d541bee868a",
+  "device": "cuda:0",
+  "input_mode": "browser JPEG",
+  "input_hashes": {
+    "dish_1558113304.png": "707fe16440b16b77aa777c51f1658b887f7eaa5bf0b3aed7d385bc26f233eddd",
+    "dish_1558113154.png": "da78e229a7da5e5cca9c0a5335f7eb3e9ef6be879985c9194393bdd17c65c6fd",
+    "dish_1558114569.png": "8b06a0e50c42645301225594b136e901a676f6a9c5013319306edbc6f9c668ea",
+    "dish_1558381860.png": "27bbd26256abe8ed0f1f69f2aab1534d5e2258bd1c66f8de75d3da664ea67b58",
+    "dish_1558378553.png": "30b2f260e08f4f08a1178f83f97d8ef8b675bd0e8b707f214a52e21d56f1d691",
+    "dish_1558381032.png": "020ae7a5c74c72491969a262d5da569d91c8a7deb169578bead1beb228ed3268",
+    "dish_1558459395.png": "238d6128c593d5ef8179f9e66ffc01c5e49c363865f510a98d140ecfce323258",
+    "dish_1558639306.png": "efd5772355c895692d0534cad509322e86a4e832af58e5302ec8e493751cd832",
+    "dish_1558637393.png": "ceb7fdf1d3fff427531b8c2b75e4e31a6e6c414c4fc28f40edb6398068b4c51f",
+    "dish_1558638163.png": "a26457218720b9020c92f53ebde3464467fac7510e667c2a7d16d9861ebcd872",
+    "dish_1558632080.png": "87664f23737f8e07b638cd95a65d6e4a515440a147546b9274688c3520501271",
+    "dish_1558635865.png": "1703855b18c9de15200b82d2e0234e91a235bf6e960dd31ccede667901ba7bb5",
+    "dish_1558636483.png": "3a8e1bc28bc6783595381a36df00f8cce14668b87c13fd1567a54ab2b1b17f60",
+    "dish_1558719514.png": "f905d620cc5d63a5bb098cd53262a299f92561f05ffae5bcd531c3f105542677",
+    "dish_1558721827.png": "d4f33bac9467839aed930beb706749d9d6f4a94f251bd63cba5daf6a5b0d088b",
+    "dish_1558721980.png": "a4fd14285e212b788785c23ce7477a7c41c25263d478aed64562a35b93cab62c",
+    "dish_1558723537.png": "0de593cdec49cdd5c2af418a99d1427e85238b00c19ffcd9e4f6efdcb1e12e79",
+    "dish_1558723096.png": "9b8c0f78e5f00b2169d90b91c640daf2f7ef25c4810ab94895afb8b6ea905650",
+    "dish_1558722906.png": "15ef157c31890bf21020bfff568e39e42722e2d7db37ba0a5e05a88954cf1348",
+    "dish_1559850314.png": "bd7a38cbb0f7a0adfd17a4dd19b95215a2f2270de31aaee36d5fa2a0a57f97ac",
+    "dish_1559845290.png": "bbb824abe11f656b32b0e5ba2e3686a0f27232d16665f7b2d4b31a5bc82d5a0b",
+    "dish_1560360030.png": "cae6fcff2a37fd9655584bc3d607d314cd65c249e38150bc66c8f62e4a58f4f5",
+    "dish_1560368110.png": "a327dbf8a770c4f89e44448bbbb154e969f8b1ab49108c1b202987a3da5ecb91",
+    "dish_1561666619.png": "f69764862570855b10a1000086b0461039d2c1778de0f1f84bf5b4c9f79ce05f",
+    "dish_1562700885.png": "eebc908d9760b57d6ddb9bd5f7a50efbdf8c9d94aa10a2a25257136baa16be9c",
+    "dish_1562947376.png": "d2b5a5ea2179c1f4acc295ab4bb3f29a6e1bf664c162804544fa1a069618ac6d",
+    "dish_1563208129.png": "6ae48e9d5257ac74f7fcff7af990ea9682b63c530064f3f5d2fd64d01dbe3589",
+    "dish_1563566626.png": "f3ea1c8f1a0d1b439adfc647b42d8ff4e3698f011cf4b1f9682e3eafd9e6d06e",
+    "dish_1566414642.png": "7cada169637a2ad24e33cc518a30ed439a88072665bfe3a7f39adf13cf066dd8",
+    "dish_1566413419.png": "2432b6e8ca00ba079a29e49d9ed9147b6bc0482c8c4a8d4a739b2d470ed800a0",
+    "dish_1566849955.png": "463a175f4b8ea1b1d655ff47f26409c1d360f27cc4b0321f5d5f1e37db7f1de8",
+    "dish_1567023110.png": "08114ad8e4db9efd182acc427de9df2c11dd0bf0f7c21d4b68222ee34d286df7",
+    "dish_1574359130.png": "062fb3b4b9efe76168d68ca6b157695d0800b4a6dabab24e6063f0ded9f46d2a",
+    "oid_09a06df60e4bdd62.jpg": "15015daaaa6d4b57099e75d6f359352d1b8794d4c0587ea371a09136b1926679",
+    "oid_23c2eb633b77c38c.jpg": "c1c65c5be3f2264d8cd82c3929bd98b7962c15bbe81f4288e09560ce58cabe82",
+    "oid_302f4e12ac89a45d.jpg": "2486acd822d6be4c55dcd1c81dc55e96aa5d2c3343053e5ba115b808f3acdbcf",
+    "oid_34b89b7c253bc909.jpg": "17f04899099a83d001b64f977267e5ddbb16e7cea5342c253a6b6c48bc491d51",
+    "oid_6280218c3acff468.jpg": "bad2046a67cfba16c701ab4907ba5d3818f79acf888cc78577ca46ac7dca30e7",
+    "oid_62fa13af3497a54f.jpg": "37b69150b15db4626c5034ae84d9b717cfbc4eb322d5a0a39046a5f76654ca87",
+    "oid_6766283533f42666.jpg": "88fe1c77a6be6a42e5fb4d750516d0ee893326d99f6e11a484560dcf8ec021a6",
+    "oid_819cd5c367e55d96.jpg": "786ad1c8a4ed00336bdb93d2f96c1888d210404da80e360d2f0f4fea6681f401",
+    "oid_8c3a108e102e3414.jpg": "edb2acddf6c26e71eb99fcb8ebb583e171e6ae51f9fab99f38197a2906aa4831",
+    "oid_a2e19beea151cc26.jpg": "44bbed01dbfd05cf7421787bdff1cef678d3927a66d1352292a64689ceb51c6e",
+    "oid_ac4836e92d94b93f.jpg": "41a6c00738e55d917581e5e3e94d1b51676ecb8b5bd854bca6386805fb408db6",
+    "oid_ba67cd4669a926f5.jpg": "7738f9c8575da9d2bcd90de473d9e4cf4a47b7d58550dceb36e77a9cd94cd811",
+    "oid_c62de2640f49c261.jpg": "e877b5476cfdac54717d364ed3b8d1d9f3cc55186b09b540d5a281370e67d2f3",
+    "oid_e0eaab50bce6ec6a.jpg": "5e786cab8620a8b89a1700a4f833386d8ce66c2addda278429ba77e7e62f57c4",
+    "oid_ed00e1ad397a569e.jpg": "f477ce71e24c014e0f290448853fd6829191db39cf61f33770d75667f867b485",
+    "oid_ff3e3f98de225575.jpg": "d77cf0ce4b52ada3eef9ed8972ab8d4de27096466fccf183df3169918432b7ff",
+    "oid_060091417ccafbcf.jpg": "da94ac350da4136b9fb2e31648dcde67a8ee97db8085afc9531adac976b3d775",
+    "oid_12435d88b4504d3f.jpg": "cd4937914325d5addf88c72384e45ddc12c3bdc7ce858d363de17c3605f4ca4b",
+    "oid_140d247f79fc0516.jpg": "137f2eaca31f9da9953bda5ea94a0bf23bb257559fee20032af7b838f6c56ddb",
+    "oid_2ce0d48f1957670e.jpg": "dc1bf2f99951dfb44c26fbec23141cbb5432e72a9ac36aa8d03aec337030072a",
+    "oid_326c062e0b66f5af.jpg": "f070b2789768d149a62ef4b2da1eb48208b875157ff52be3c6cb51ee7559596d",
+    "oid_4aa5d7328d424408.jpg": "716f9a9a5ed169f94795799299c1cd25148a072e9e46a0302af8f6bdf6acc4b8",
+    "oid_4ca33f46815c56ee.jpg": "9f0cfdb37ff692386e6d3c86e1e2490ff8b91a15455b2dbf434dc72424be02f0",
+    "oid_772a4b81e33c1d5b.jpg": "425e1f4f2b53836274e4836ce090362c08ec6679f231ec158b4c74ab57fc90f7",
+    "oid_826d845c3482090f.jpg": "1ecbe88398a34dc3bdcac9ad84cb17626189737bcb6b975d2c75f7d82611b421",
+    "oid_873634d51c16f7e4.jpg": "46edefaf3b40fc1e416dc2327120e82ffcdee40cb3e23bc40df4394d78e35e1c",
+    "oid_959ffe9b64b833f5.jpg": "39055b6b191b8093349f3d308e625105aa7ff6c666f34e5baf8d34c3132899d8",
+    "oid_c8645386cb5aa75d.jpg": "1e33b4a16b36a92366fe39a22a730fb14bc02c9f80ba85ab925dd242f4be951b",
+    "oid_c9c0f756ab63a12c.jpg": "0add2cf6dc392d5467f239b611c675343d93e589d5aa63620d12cf90df4e9934",
+    "dish_1558030832.png": "f98e54ccd799f1c4bb84b2d102780e6edf8dc8aacd4d8c811802291bc27afe75",
+    "dish_1558029518.png": "064d42b8b5745449a9e600715627584d08d6605c8f36b7894a07bc4087689722",
+    "dish_1558381943.png": "29d32bb9861452bdceccfd4697e5c882c120a01e6cfb475603d564e8aa377dfb",
+    "dish_1558460205.png": "92432cff97a1ed65dedab03a08d42de1710df64ddb236ea2260b0980700378d1",
+    "dish_1558548958.png": "5bda8a74af266f90aedba8ce573b894d3c52d3d866afe120ac0592031bc7f040",
+    "dish_1558546434.png": "96f73d6fa6ea6588fed88c1f2ca46506e408a25d8ff1930ad21a299fcce525ce",
+    "dish_1558549773.png": "99927e234f243dd7373bae3325b1d6e5cbb0d40a25b4eeb7d9a90a2203c0ac10",
+    "dish_1558547068.png": "3d65242a75df0b66e10f5e2819352bd81d4c7c5d305ef972dc2ba0ddb7474887",
+    "dish_1558628711.png": "c73592ad7878c2625c19761bc14ede0481754fbda9a0ca980c664c4ec66c5916",
+    "dish_1562950895.png": "a0f1f8f2fb0a9e314c1ac5112e512c02eefef8dc5c0d739c836bb013cd14219a",
+    "dish_1563208094.png": "18f41468b0f88deea0990e76bf1fee643c7c469ca995fd5d1808dda05b9d3a5d",
+    "dish_1563206562.png": "817977e131aef2d775c6adac16fbc3e08f1e6dbcf841ab607bbabe8bf1656c51",
+    "dish_1564073641.png": "40240b0cd31c85dc3a9b01289d0453065f20c63f57d4d18beee0f5c6dcb33a9f",
+    "dish_1565109606.png": "72b84af44a8a6966b822e76f69b0ddecfdb50dd71b07df726a756b3e5a9cb549",
+    "dish_1565987015.png": "1a05b24a9a7afa98f918389883d85fee722296ee7b241b5b95af5c06066effda",
+    "dish_1566413321.png": "f59241935c4cb2d680bfb0ca115fbe5ae5c0943c50ccdd2ba16d6b4b8cec6421",
+    "oid_16c77f4920a52129.jpg": "c40a0ee4ecc0b0ea7a5c59ac5c8125af3296716cf0babb534d88f21c1552d8be",
+    "oid_652c63e84757ada4.jpg": "ac01deff615afbc44a72e9fa3e212c3a7e12083f40ffc6151c136b36c6e1f241",
+    "oid_68a5a2f6ede52d80.jpg": "ccb7c948509aebf3d33971348762180ccdfe3151017d75c7649b0b8084b70bcd",
+    "oid_834ace2aa6584800.jpg": "e0732459cfab3003c2b608f4e0f9cb9f96ea6fdba5864e7df6b8d0d4d4886a6f",
+    "oid_a541e633096c6cc4.jpg": "46d5a17ea73420f8b638b7522d43f7d6bbe0f12de616655cbea558c86a839dab",
+    "oid_d3e321e1eea48fcc.jpg": "233fd4c806bc47acf62446d46aee65db2ed640c9014b3d16d3608982a27e2a0b",
+    "oid_d7366fc275b4c4f3.jpg": "9c19760772d04ff38426fb282f8e48cd8080ca5fc6463dc947a01d5972e6294e",
+    "dish_1557863012.png": "af247c9c670087e20448275452f055d52bcb44aceca9128d2df707eab07f5f53",
+    "dish_1557862696.png": "cef7839e49016122c3dff7b16eab2dc20293256b39920a156dd71e3d392a24c1",
+    "dish_1561576257.png": "a75ed2041b7232963948f9bdd1eb40f60f553302232cabfe568f04ace7bd7f70",
+    "dish_1561579505.png": "3cbf77b21073413bb317b458f4284f389c874f5a9d93e882f2f4c9f7ce9dd926",
+    "dish_1561580608.png": "41ca9898abeba0f03c8eaf54b6a09c34b5bc48548127e764e3a7debeef17e616",
+    "dish_1561567053.png": "3736ae7dd310c5d18b9247cad1143ea9b238ea01a653d94e7de02c8e4843446d",
+    "dish_1562605315.png": "c837601cc96e11c8783bbf321b1358d202b869d426ff90d2d791c8e1ed6dc588",
+    "dish_1562614895.png": "a61ff64edccd7e1d21de2a78894d36b1d026c4ac4d0dec1aab7cf60f678c716e",
+    "dish_1562614088.png": "d1da18664bab0dc7fb2258cec03ce64b5c7ea72b9118d8c3dedbaa2d76a689c7",
+    "dish_1562788506.png": "574bee051012eadd71a0ac8f4dccac9793e24723625c2a870ce591bbb25a4531",
+    "dish_1563389742.png": "9081efcbe264a961f1ed90fa3147c1b16f795ed5fc424397247784cf0ec734d3",
+    "dish_1563465847.png": "cd5e9c7cd4ff25c5722483723011654e60e5158973d92da3255fe762b59fbd02",
+    "dish_1563475826.png": "eff6bfc878f99bbc8f17f42a649a6b22d47f2540a209f1ff1e0cbd9128fffb3d",
+    "dish_1563468240.png": "1431979b2ad3eada692c82b4713254b8fa87b6ae7385130d7538b1141ff04f22",
+    "dish_1563898722.png": "1728a0b66847b0292b9def2623368e4798fcd19ac1a28a69686633d6e62f00ce",
+    "dish_1564589308.png": "e46f2aeaf50e345c4f2808b230b83a340ed5ce45409bace271f8e25caa3bbaf4",
+    "dish_1566329203.png": "e54a2e4108d39be01bb70d2466203a518fdf944dd1a75c00627caa9029c2aeab",
+    "dish_1566923004.png": "23c2a4b4e17a2a2864d8e6afc4d52d32201db1398b027f565f2747ba8d17fce9",
+    "dish_1568055986.png": "4b6bbca26da2122dcab1eba46899711d10836ad850fdcee3ab07e154f474c174",
+    "dish_1568044496.png": "f95c597261864b36ecc793ce998ce012a7c7f8334fd9ab0794095009eff3692a",
+    "oid_080e65075c6ff5d8.jpg": "d96b660a31782ebf29381e664b7e600096c54c7469756bea54fe521ea17ecb2a",
+    "oid_0e0924847072dd90.jpg": "0facc1c3871029b75cd81fefba144e375b27d8d332439c9cf563833dc9bafb7f",
+    "oid_164800c3e0049465.jpg": "43d2457c7b04403ebf422a487a1965ab9fa2b31e140cb8fb652b4c7fbe2d786d",
+    "oid_40bf94904489c923.jpg": "c595657856667a1427cf0f014848ef9115ed5a8ce3e2f8732f5e3595374951f6",
+    "oid_486d21c5a6df0224.jpg": "6f9ae31b19e43cf17c25093ac513223139c5c36d0b726397610edcf3ad74ad02",
+    "oid_570304f8e56c90cd.jpg": "27ddacc83bc97853285455ef67719b7fc1e7a98415bfe3e516ae3fa943fbeb39",
+    "oid_5bedf6beab1a83e1.jpg": "2a0df02c6accffcb624b5dbab30be14271b9923dc9ec070a3bab8fb04a3c02db",
+    "oid_7d0547e6a6460c40.jpg": "83d64a7ac25007b41dfd1c1f2bff038f81690b199aa41cf8f424b90773c01e45",
+    "oid_7e7f4d365c0603e0.jpg": "f2b4381a05b416d13e7a6e6a7061717d84a1682eb9d642cf57b3e89b9a51f88b",
+    "oid_a90fc4d78ad4028f.jpg": "3534b6c2143e63efe8bd72e1c50e49775c01444b556c131bc6a89b95b4eb4344",
+    "oid_afb1863bd83788e8.jpg": "c98f81429e22ff5f35a1a2c9688277f5a41d8782a3758e7f7bc6fc38ee846dcd",
+    "oid_b12fbfc70ffe8f56.jpg": "772fbff187b65032588b0fb8a20230cc598f057c134ad328c12d5f359e54ddc4",
+    "oid_c552e01cc9f3f0be.jpg": "b85e1eede6eb739be3640b3cd8ca0609f4fad292681c6783f70b8699eea794ed",
+    "oid_cf634947ddcfcda3.jpg": "faba1bfd118b7353ff15dc077b4446d04a00d130d586f9f5abaff0aaf24a36c6",
+    "oid_cff86e20cd9e7ac9.jpg": "69dcdc7672b418d6ba0d3ec0c3e3f95294aedb77a2c3abf5dabe54bdc440765c",
+    "oid_0867ed7b739f753a.jpg": "e0745235ad8759cfdc0a3dd86cb8e79c234a72f7659f43b87ffbd9325cd232d5",
+    "oid_1c388afb231a0a86.jpg": "6c8062505be9ad335884756b7a941b464e6189df13a4c02a7429c2659817163c",
+    "oid_2250c417f8fdede6.jpg": "73b1a4bfcfb92723d0010cb04222ceedee6cafac77b84054e36a9b5252b2282e",
+    "oid_6e9dcdbee43b0346.jpg": "f752d705b1d59e0d23b6a7c879c32e1c66cf7872823c9a723af3dda5bb92bb8f",
+    "oid_8a83cf849323e2ac.jpg": "32c3b76e8528e3ea227bfcd82e541d2d9138dede489757959497b3199b8ef404",
+    "oid_ab4766355a79761c.jpg": "5d1cfa7de712208888c34055c2e519b173702e52ba995b8f9a6fd6ae856626e4",
+    "oid_b9245919e07f3910.jpg": "cf4bbc7bcb5c550a6c8f1e4b8f14b44d81e2f3646f95cb93810aeb8e6c0bfa2c",
+    "oid_d95943eba4648117.jpg": "f6f15e1d5fd7dc8bccccf74ec916d28a067d5701837a7b4a85027147155e0710",
+    "oid_f6c96385814bff1b.jpg": "52ffc24a21e30876d635c149d58ff0af0974520d58b37efdcc776b617cd0f376",
+    "dish_1562615070.png": "53915263011215c0718a36f28a54e9f0e1632d7bbf779f2dcac56fa42a3fcefa",
+    "dish_1562775212.png": "df58c45b8dbf36dddedfa1731ab28de689746e6f0c2af84d0913a01b6598b20d",
+    "dish_1563897870.png": "15030dfab823396a3173e3f22107741eebf6c685cea9c2f0eb6c2b8d22b8d3f1",
+    "dish_1564601470.png": "fed2a4768b174b699eab70246da59e897a6d9e2ff87091dbc35a0215d6159e98",
+    "dish_1566317711.png": "7c5e1cf6c12ed9e61e80957d8f8457d841875fdda3880e2fe33cf7c370ead31f",
+    "oid_195157a8957c2b89.jpg": "943dd3fb67aab42459bd14e40ccb9c5b4a4120d978b761dfe2686a2c5f226ab1",
+    "oid_30874714080e6e34.jpg": "902651380f359c0366d085b76e4f0bec68f99c8c7b7b3bdefb08cd874f325e4b",
+    "oid_359c3444abd4da0d.jpg": "1db1eab217011d2fc4e29378add3d0ae583f0019c2a9f6a84f047231f798f8fb",
+    "oid_4163d30eba358af1.jpg": "ef509b224c13b50efa84690a910e80adf2a611e690c9e9a1947914ebd6330806",
+    "oid_80448eba6de10241.jpg": "f914fd5d902575a30dc1400a226535f702e2fc6ddea9e8fbccf13433e9579bca",
+    "dish_1559233102.png": "705a0c82bb542fe233c493bcb620cd980a4316da11d9923bded577f5fcc0acfe",
+    "dish_1559239912.png": "c3c93fa09c8036e9f8e22d2a29998f2cff364e9c26b99edaefcbe4e39d013149",
+    "dish_1559233570.png": "39d97e748bdb67a38f5ff4456c4e7e52b708e4280da15ecfbaf1b088a9926808",
+    "dish_1559238435.png": "1359ba70473d9430b42044c1ade571288a4b17d9b455d85247931b53b3c3b34c",
+    "dish_1559240441.png": "a5e0370f0d21b37fb4f101c2b5081a0924ccc4d914e0b5d9263817c046e4c753",
+    "dish_1559245654.png": "ec745a0d21f05a0ebc4a47e1298bf84badb9012902dd4728a40ee36cbb2c548f",
+    "dish_1560543704.png": "e5caa5ce2b6dfe548a410dc79fe9cad8324aea5fa8b733a27b4e26d119da61c9",
+    "dish_1560527070.png": "ddc1b760bb2b94a2fb767fed59d99fa5ef46fca0dd2bba6058c58d8372f3fd33",
+    "dish_1560788384.png": "da1a06e754740686619c3f3afeaea94061437ef0bb8016717432733bccc0a4d3",
+    "dish_1560888817.png": "c24a07941e59e4fa6fe9368bdd6d1ae82cf86d56aec5fb8357e246a1a7c081ab",
+    "dish_1560961261.png": "cb5d011ca9e66f72be00dbc7fd08bad75997fa0594a24c8b176e52061f608d20",
+    "dish_1562170163.png": "3f446a30816987f85d6f8fa718d4c3278be9be3af9a02c712d587026cfc4120a",
+    "dish_1562168365.png": "259cf2760009829fe0cf39b8f53081a82a7c573038dd158aa87ee33f0e017757",
+    "dish_1564427430.png": "20b039b6680b7c5fc5a31bd2776adc02eae9188bce7ed8c2002b9392ea264826",
+    "dish_1564429702.png": "3cd07246413f9f62c851bf08d984b4abe27355b3e04cd48e0be9a9a1b6f0d3e5",
+    "dish_1564675060.png": "73ce6ef623923c28c08974b25bd19a256506ab8c6db73bb3bc72cd77a39aef60",
+    "dish_1566501293.png": "bbf9c27dc14c3aefb77d4d8226c07940d861670ebf941af844b66b73d6e30813",
+    "dish_1572376754.png": "f4b9d5bdc8a3f0e785a27f5336fc5de16509ff076744988097b347ca7d977734",
+    "dish_1572540173.png": "440955ca45692b5d0b1ee434ab12bb2328a828f1ee50fdf4aa60a79f0f2b4e5e",
+    "dish_1572540910.png": "48589fbc6fba84fd27fb72a415f2fd826822900e9af000805b92bde04f3fc03b",
+    "dish_1573665025.png": "bdd2f100d68c9941231327687a49a6dddbd0e45fdeeb920d53a92eb06c6b0d2c",
+    "oid_09799439aacbb806.jpg": "06a88c2a55a32301a0c5d11ea087d510d39cc7e21e178a206865c3173c2099cd",
+    "oid_1245658d620652f5.jpg": "8709fddd2890d03c94b81f4eaa61ac5796c9bb72492d8ee89f9c33f822e6ffe7",
+    "oid_1dad771aeed1ded2.jpg": "570e566031bd14f5f617a496d5399ebe649a780602bb2a3faa14c0c51ea13b26",
+    "oid_1fb3ba5860c47a97.jpg": "a13b9d0803e5e3e6c2a64cdfcc6ce6b591ad6e3e6496b54e55c18cfd1120caa3",
+    "oid_235df0c6b46af380.jpg": "896bee1bab67084cd7f5d922797edb598abf926f9038be4d4106698cfc8929d2",
+    "oid_3eabeff9361b226f.jpg": "25939733923ca6fa1346acc9ef5bb75d801bff3edbbb941d89d0d24822c76693",
+    "oid_599bec9b304e68f9.jpg": "cc6bfd4f86b11f272f0cabf6a0ebb617d01b15274fff31d9635f84cdc4b3adfc",
+    "oid_720251e6760ad003.jpg": "a567f7ffbc9d3e7f0d65d82785e6e531b7a357af9151a8a1b3005421cdbdcc4e",
+    "oid_72f0f7f4706d7136.jpg": "9c64710bb284893fa29aca69d7c94d5b57a8fd2f0d0da523ba89e960b0640035",
+    "oid_80900820a16a044c.jpg": "ae8c1b32bcc155e05281fc8439d077bb431a9f8606769370f48aa527873568bb",
+    "oid_820ed6d581197bff.jpg": "4ebe98164b2a7a8070402763d6d4ed5dafe410fafb8f5f3ffad170bc5cff7af4",
+    "oid_8ef5eeba1df75cc2.jpg": "820ad8018d835b0bf067858db114a93fbbc876aa72dacff13a70cc9c894171df",
+    "oid_ac0ba0471abf9ed0.jpg": "8aaad3840fb82f921590ffa3cd7119a260c0a5356310155eda537e1941a69ab0",
+    "oid_cf0818cf815c3c55.jpg": "b0c3c0c9be352a7a991b9d4b63dc2c18cc8627934d0671f1cfa441512e4aeac2",
+    "oid_09a8ff0ee7f926f6.jpg": "83031e3088e0dd05c3666ffb8e5471876b32f5947dfa8f1b5acc0524e265e3e6",
+    "oid_22a89f191130cb97.jpg": "174775f6c1a2b97d69d800a9c261468d408b3269198cd604a404bb9ac3ea652f",
+    "oid_3ca595fea1126305.jpg": "ba5fd69f4ac7cd2ed27eec8799f35f0a37ca5719104426bd903205be13a5c1b3",
+    "oid_4436d0c764a799d6.jpg": "bdb749048e2d17b4314077ada330a582db6c46fa5f33be8e5633b7e2df8b75d5",
+    "oid_86adee1a28d1440c.jpg": "13cd769fc2bdca741d3b03ecfd9b2d8879e2cd014ffc79c9fac4b30671859929",
+    "oid_a3c6d3c6b187b99b.jpg": "f53215b0351fab7b7a3e896f53573d16592e206625a7bb6656932a2fa25770ba",
+    "oid_b85f067d64dda3ee.jpg": "c4bb8ac98bc33f132199f2e0ada803d26bd7e9dc16d48dcb0037c248f7b6aa08",
+    "oid_ba8ba47d0c3b5764.jpg": "5a9c5f6b6e54db9a61dcc10d2800422ab44b46acd299b4b781e939653b1b303e",
+    "oid_d6017b24eee8a0f8.jpg": "933b04a1a6b9bde4bf0f10c2f4408fcfff6966ecc1b988772fb51295a9e809cf",
+    "oid_e706417521aa6549.jpg": "8b859dff6cf5d41cd31f597cc98a39589ed91589772450ff6c74cc01445e48c3",
+    "oid_f45c98f9fab047e0.jpg": "41b4206edd0632844456550eb7038cdc04f21a7452426754ad32864259cc88e5",
+    "oid_fe894bc3ba2f6488.jpg": "5c2d38e8354fffa63db19f68c4566cd337c1c2592f63370a80925046e1805077",
+    "dish_1560527745.png": "df4c9de8243f225608f8d0b9a372f0285a753271e50a5248628fdc7d94347086",
+    "dish_1562097624.png": "92b5baa21a99238621a49dbeb9f77bd4487726934fcab9d057be50a15002c336",
+    "dish_1565378680.png": "c58e6b46dc737fd0ffc63ecb6e4a5675a3d167d44795fc2c95aa1f5a62ad9218",
+    "oid_099bf27e8fc86ec3.jpg": "9c1558420e3faa1081dc44c7e8368f64fa73c9b90a56989d78fffffa36aa86ae",
+    "oid_0d6bec13c9124170.jpg": "190bf2f83bd2e1058017ee6b014876cad4f5566333d4761df3e4b6569e31be67",
+    "oid_53e87587bbc62a7a.jpg": "bf760b4e23ee6d7ed884189bc4727de830d10f5549d7b3c6e7e843270d34868d",
+    "oid_5cd4ba69c5e7e902.jpg": "5f4fe6075ef416e94983b9bfcbdeda4f4feedf90e5a30f1a674e95abb7fe1742",
+    "oid_66b07887e5bb83fc.jpg": "5e6401ead0eedcb4560729a7da64c107c8533dc6a7fe157f9a3f16382c43a96b",
+    "oid_8827ed44a6f8e5cb.jpg": "14cb6ef805cc0abe71f231a6fd417a75309b2a0e260ebcfd1ea0bc8456287ea6",
+    "oid_9f844386435dcaa3.jpg": "c16f3f0527e9e20e5ea1e9a3fc4ef3e00986cac48298e15b6eef636ffbcf77e6",
+    "oid_b2fef7eca1352b4a.jpg": "9eaa10e7b6cdf1dc057c5038d1cfe11ed132858e52d06e6260a44b02ba373e3e",
+    "oid_bf0bd3cd3378b661.jpg": "5486390a800065c95940da8501dcb3a98b7388036ade5ccf02cf0dd3de9fa4b3",
+    "oid_fffc2f36b181a4fb.jpg": "fed766f31602a6c3e0eb990bfdd257d0e92d0d824a77e3718df2d3678a6fbb57"
+  },
+  "targets": {
+    "max_known_reject": 0.2,
+    "min_unknown_detect_each": 0.7
+  },
+  "populations": {
+    "train": {
+      "counts": {
+        "known": 49,
+        "unknown-food": 23,
+        "non-food": 13,
+        "unusable": 18
+      },
+      "mixed_known": 2,
+      "unknown_items": [
+        "华夫饼",
+        "松饼",
+        "红薯",
+        "菠菜"
+      ],
+      "sessions": [
+        "nutrition5k-2019-05-16",
+        "nutrition5k-2019-05-17",
+        "nutrition5k-2019-05-20",
+        "nutrition5k-2019-05-21",
+        "nutrition5k-2019-05-22",
+        "nutrition5k-2019-05-23",
+        "nutrition5k-2019-05-24",
+        "nutrition5k-2019-06-06",
+        "nutrition5k-2019-06-12",
+        "nutrition5k-2019-06-27",
+        "nutrition5k-2019-07-09",
+        "nutrition5k-2019-07-12",
+        "nutrition5k-2019-07-15",
+        "nutrition5k-2019-07-19",
+        "nutrition5k-2019-07-25",
+        "nutrition5k-2019-08-06",
+        "nutrition5k-2019-08-16",
+        "nutrition5k-2019-08-21",
+        "nutrition5k-2019-08-26",
+        "nutrition5k-2019-08-28",
+        "nutrition5k-2019-11-21",
+        "openimages-0543ad6f9b0f0927",
+        "openimages-060091417ccafbcf",
+        "openimages-080329408b96faa0",
+        "openimages-09a06df60e4bdd62",
+        "openimages-12435d88b4504d3f",
+        "openimages-140d247f79fc0516",
+        "openimages-16c77f4920a52129",
+        "openimages-23c2eb633b77c38c",
+        "openimages-2b95f3eb7499517f",
+        "openimages-2ce0d48f1957670e",
+        "openimages-2e3c1cc237a2b9d3",
+        "openimages-302f4e12ac89a45d",
+        "openimages-326c062e0b66f5af",
+        "openimages-34b89b7c253bc909",
+        "openimages-3802c7501243b4a9",
+        "openimages-3873e5141344bdea",
+        "openimages-3b3526c6650f0713",
+        "openimages-4a8a66861e06950b",
+        "openimages-4aa5d7328d424408",
+        "openimages-4ca33f46815c56ee",
+        "openimages-5c07c6eafa313603",
+        "openimages-6280218c3acff468",
+        "openimages-62fa13af3497a54f",
+        "openimages-652c63e84757ada4",
+        "openimages-65b6a463b30260da",
+        "openimages-6766283533f42666",
+        "openimages-68a5a2f6ede52d80",
+        "openimages-6c72a2d685f8bca7",
+        "openimages-772a4b81e33c1d5b",
+        "openimages-786a272b7477a812",
+        "openimages-819cd5c367e55d96",
+        "openimages-826d845c3482090f",
+        "openimages-834ace2aa6584800",
+        "openimages-873634d51c16f7e4",
+        "openimages-8c3a108e102e3414",
+        "openimages-8f26c7f802ec38cc",
+        "openimages-959ffe9b64b833f5",
+        "openimages-9b1992a88515cde8",
+        "openimages-a2e19beea151cc26",
+        "openimages-a541e633096c6cc4",
+        "openimages-ac4836e92d94b93f",
+        "openimages-b6ed129de8906f87",
+        "openimages-ba67cd4669a926f5",
+        "openimages-c62de2640f49c261",
+        "openimages-c705061238b1fe30",
+        "openimages-c8645386cb5aa75d",
+        "openimages-c9c0f756ab63a12c",
+        "openimages-d3e321e1eea48fcc",
+        "openimages-d7366fc275b4c4f3",
+        "openimages-e0eaab50bce6ec6a",
+        "openimages-e804773bc28294c5",
+        "openimages-ed00e1ad397a569e",
+        "openimages-f5b18b7bada9bc81",
+        "openimages-ff3e3f98de225575"
+      ]
+    },
+    "calibration": {
+      "counts": {
+        "known": 35,
+        "unknown-food": 10,
+        "non-food": 9,
+        "unusable": 18
+      },
+      "mixed_known": 0,
+      "unknown_items": [
+        "燕麦粥",
+        "芜菁",
+        "葡萄柚",
+        "西葫芦"
+      ],
+      "sessions": [
+        "nutrition5k-2019-05-14",
+        "nutrition5k-2019-06-26",
+        "nutrition5k-2019-07-08",
+        "nutrition5k-2019-07-10",
+        "nutrition5k-2019-07-17",
+        "nutrition5k-2019-07-18",
+        "nutrition5k-2019-07-23",
+        "nutrition5k-2019-07-31",
+        "nutrition5k-2019-08-20",
+        "nutrition5k-2019-08-27",
+        "nutrition5k-2019-09-09",
+        "openimages-080e65075c6ff5d8",
+        "openimages-0867ed7b739f753a",
+        "openimages-08cd15d3912ca157",
+        "openimages-0e0924847072dd90",
+        "openimages-164800c3e0049465",
+        "openimages-183d9d5fd2379cf9",
+        "openimages-195157a8957c2b89",
+        "openimages-1c388afb231a0a86",
+        "openimages-202be41f473c6aec",
+        "openimages-2250c417f8fdede6",
+        "openimages-282c7390572c422a",
+        "openimages-30874714080e6e34",
+        "openimages-359c3444abd4da0d",
+        "openimages-40bf94904489c923",
+        "openimages-4163d30eba358af1",
+        "openimages-43197f53dc624b26",
+        "openimages-486d21c5a6df0224",
+        "openimages-570304f8e56c90cd",
+        "openimages-5bedf6beab1a83e1",
+        "openimages-6e9dcdbee43b0346",
+        "openimages-7b5b1b5ff667a07e",
+        "openimages-7d0547e6a6460c40",
+        "openimages-7e7f4d365c0603e0",
+        "openimages-80448eba6de10241",
+        "openimages-8a83cf849323e2ac",
+        "openimages-918243606f0960b7",
+        "openimages-93a65ad209801d34",
+        "openimages-a90fc4d78ad4028f",
+        "openimages-ab4766355a79761c",
+        "openimages-ac2a19be6aa6e088",
+        "openimages-afb1863bd83788e8",
+        "openimages-b12fbfc70ffe8f56",
+        "openimages-b1c485d8b49064b8",
+        "openimages-b88d7ed92b910aca",
+        "openimages-b9245919e07f3910",
+        "openimages-c552e01cc9f3f0be",
+        "openimages-c85655163df7921d",
+        "openimages-c9b24d97c7649819",
+        "openimages-c9ebd63bc789073a",
+        "openimages-cf634947ddcfcda3",
+        "openimages-cff86e20cd9e7ac9",
+        "openimages-d0bbfdd40af35fcc",
+        "openimages-d95943eba4648117",
+        "openimages-f6c96385814bff1b"
+      ]
+    },
+    "test": {
+      "counts": {
+        "known": 35,
+        "unknown-food": 13,
+        "non-food": 12,
+        "unusable": 29
+      },
+      "mixed_known": 1,
+      "unknown_items": [
+        "整粒小麦",
+        "石榴",
+        "酸奶"
+      ],
+      "sessions": [
+        "nutrition5k-2019-05-30",
+        "nutrition5k-2019-06-14",
+        "nutrition5k-2019-06-17",
+        "nutrition5k-2019-06-18",
+        "nutrition5k-2019-06-19",
+        "nutrition5k-2019-07-02",
+        "nutrition5k-2019-07-03",
+        "nutrition5k-2019-07-29",
+        "nutrition5k-2019-08-01",
+        "nutrition5k-2019-08-09",
+        "nutrition5k-2019-08-22",
+        "nutrition5k-2019-10-29",
+        "nutrition5k-2019-10-31",
+        "nutrition5k-2019-11-04",
+        "nutrition5k-2019-11-13",
+        "openimages-09799439aacbb806",
+        "openimages-099bf27e8fc86ec3",
+        "openimages-09a8ff0ee7f926f6",
+        "openimages-0d6bec13c9124170",
+        "openimages-1245658d620652f5",
+        "openimages-19ac28ec1f64321b",
+        "openimages-1dad771aeed1ded2",
+        "openimages-1e7a0a01ceb0d058",
+        "openimages-1fb3ba5860c47a97",
+        "openimages-22a89f191130cb97",
+        "openimages-235df0c6b46af380",
+        "openimages-25d107f1590c1772",
+        "openimages-30684018da0c5afd",
+        "openimages-3ca595fea1126305",
+        "openimages-3ddfd2f84f55bccf",
+        "openimages-3eabeff9361b226f",
+        "openimages-4436d0c764a799d6",
+        "openimages-44a1c33f790c5687",
+        "openimages-4766c7129a313363",
+        "openimages-4dfdacc5cc6dcb56",
+        "openimages-53e87587bbc62a7a",
+        "openimages-599bec9b304e68f9",
+        "openimages-5cd4ba69c5e7e902",
+        "openimages-6100e4d81194c50d",
+        "openimages-66b07887e5bb83fc",
+        "openimages-720251e6760ad003",
+        "openimages-72f0f7f4706d7136",
+        "openimages-780a4baa7c50d6e8",
+        "openimages-80900820a16a044c",
+        "openimages-81cbf69229343b82",
+        "openimages-820ed6d581197bff",
+        "openimages-86adee1a28d1440c",
+        "openimages-8827ed44a6f8e5cb",
+        "openimages-8ef5eeba1df75cc2",
+        "openimages-9bc8f7f27d3fe52a",
+        "openimages-9c24df5eddbac91d",
+        "openimages-9f844386435dcaa3",
+        "openimages-a34275c238d98efa",
+        "openimages-a3c6d3c6b187b99b",
+        "openimages-ac0ba0471abf9ed0",
+        "openimages-b2fef7eca1352b4a",
+        "openimages-b85f067d64dda3ee",
+        "openimages-ba8ba47d0c3b5764",
+        "openimages-bf0bd3cd3378b661",
+        "openimages-bf5d0abcdd92d7ac",
+        "openimages-cf0818cf815c3c55",
+        "openimages-d458b66ae00e6d3d",
+        "openimages-d4c9a417b5e7ba37",
+        "openimages-d6017b24eee8a0f8",
+        "openimages-e63b31374ed1fa8a",
+        "openimages-e706417521aa6549",
+        "openimages-ef87214d8f124297",
+        "openimages-f45c98f9fab047e0",
+        "openimages-f4fbce82edd64d26",
+        "openimages-fe894bc3ba2f6488",
+        "openimages-fffc2f36b181a4fb"
+      ]
+    }
+  },
+  "variants": {
+    "A_default": {
+      "calibration": {
+        "ingredient_threshold": 0.7000000000000001,
+        "known_threshold": 0.5851344466209412,
+        "precision": 0.402597,
+        "recall": 0.596154,
+        "f1": 0.48062,
+        "ingredient_head_f1_on_known": 0.609375,
+        "top3_any_hit_on_known": 0.885714,
+        "known_false_reject_rate": 0.228571,
+        "unknown_detection_rate": 0.105263,
+        "counts": {
+          "tp": 31,
+          "fp": 46,
+          "fn": 21,
+          "raw_tp": 39,
+          "raw_fp": 37,
+          "raw_fn": 13,
+          "top3": 31,
+          "known": 35,
+          "known_rejected": 8,
+          "unknown": 19,
+          "unknown_rejected": 2
+        },
+        "by_status": {
+          "known": {
+            "images": 35,
+            "rejected": 8
+          },
+          "unknown-food": {
+            "images": 10,
+            "rejected": 2
+          },
+          "non-food": {
+            "images": 9,
+            "rejected": 0
+          }
+        },
+        "unknown_food_by_class": {
+          "西葫芦": {
+            "images": 1,
+            "rejected": 1
+          },
+          "燕麦粥": {
+            "images": 3,
+            "rejected": 0
+          },
+          "芜菁": {
+            "images": 1,
+            "rejected": 0
+          },
+          "葡萄柚": {
+            "images": 5,
+            "rejected": 1
+          }
+        },
+        "mixed_known": {
+          "images": 0,
+          "rejected": 0
+        },
+        "auc_known_vs": {
+          "unknown-food": 0.5057142857142857,
+          "non-food": 0.23809523809523814
+        },
+        "meets_targets": false
+      },
+      "test": {
+        "ingredient_threshold": 0.7000000000000001,
+        "known_threshold": 0.5851344466209412,
+        "precision": 0.393443,
+        "recall": 0.521739,
+        "f1": 0.448598,
+        "ingredient_head_f1_on_known": 0.509091,
+        "top3_any_hit_on_known": 0.8,
+        "known_false_reject_rate": 0.142857,
+        "unknown_detection_rate": 0.56,
+        "counts": {
+          "tp": 24,
+          "fp": 37,
+          "fn": 22,
+          "raw_tp": 28,
+          "raw_fp": 36,
+          "raw_fn": 18,
+          "top3": 28,
+          "known": 35,
+          "known_rejected": 5,
+          "unknown": 25,
+          "unknown_rejected": 14
+        },
+        "by_status": {
+          "known": {
+            "images": 35,
+            "rejected": 5
+          },
+          "unknown-food": {
+            "images": 13,
+            "rejected": 9
+          },
+          "non-food": {
+            "images": 12,
+            "rejected": 5
+          }
+        },
+        "unknown_food_by_class": {
+          "酸奶": {
+            "images": 1,
+            "rejected": 1
+          },
+          "整粒小麦": {
+            "images": 2,
+            "rejected": 2
+          },
+          "石榴": {
+            "images": 10,
+            "rejected": 6
+          }
+        },
+        "mixed_known": {
+          "images": 1,
+          "rejected": 1
+        },
+        "auc_known_vs": {
+          "unknown-food": 0.7318681318681318,
+          "non-food": 0.5999999999999999
+        },
+        "meets_targets": false
+      }
+    },
+    "A_calibrated": {
+      "calibration": {
+        "ingredient_threshold": 0.7000000000000001,
+        "known_threshold": 0.0,
+        "precision": 0.393939,
+        "recall": 0.75,
+        "f1": 0.516556,
+        "ingredient_head_f1_on_known": 0.609375,
+        "top3_any_hit_on_known": 0.885714,
+        "known_false_reject_rate": 0.0,
+        "unknown_detection_rate": 0.0,
+        "counts": {
+          "tp": 39,
+          "fp": 60,
+          "fn": 13,
+          "raw_tp": 39,
+          "raw_fp": 37,
+          "raw_fn": 13,
+          "top3": 31,
+          "known": 35,
+          "known_rejected": 0,
+          "unknown": 19,
+          "unknown_rejected": 0
+        },
+        "by_status": {
+          "known": {
+            "images": 35,
+            "rejected": 0
+          },
+          "unknown-food": {
+            "images": 10,
+            "rejected": 0
+          },
+          "non-food": {
+            "images": 9,
+            "rejected": 0
+          }
+        },
+        "unknown_food_by_class": {
+          "西葫芦": {
+            "images": 1,
+            "rejected": 0
+          },
+          "燕麦粥": {
+            "images": 3,
+            "rejected": 0
+          },
+          "芜菁": {
+            "images": 1,
+            "rejected": 0
+          },
+          "葡萄柚": {
+            "images": 5,
+            "rejected": 0
+          }
+        },
+        "mixed_known": {
+          "images": 0,
+          "rejected": 0
+        },
+        "auc_known_vs": {
+          "unknown-food": 0.5057142857142857,
+          "non-food": 0.23809523809523814
+        },
+        "meets_targets": false
+      },
+      "test": {
+        "ingredient_threshold": 0.7000000000000001,
+        "known_threshold": 0.0,
+        "precision": 0.341463,
+        "recall": 0.608696,
+        "f1": 0.4375,
+        "ingredient_head_f1_on_known": 0.509091,
+        "top3_any_hit_on_known": 0.8,
+        "known_false_reject_rate": 0.0,
+        "unknown_detection_rate": 0.0,
+        "counts": {
+          "tp": 28,
+          "fp": 54,
+          "fn": 18,
+          "raw_tp": 28,
+          "raw_fp": 36,
+          "raw_fn": 18,
+          "top3": 28,
+          "known": 35,
+          "known_rejected": 0,
+          "unknown": 25,
+          "unknown_rejected": 0
+        },
+        "by_status": {
+          "known": {
+            "images": 35,
+            "rejected": 0
+          },
+          "unknown-food": {
+            "images": 13,
+            "rejected": 0
+          },
+          "non-food": {
+            "images": 12,
+            "rejected": 0
+          }
+        },
+        "unknown_food_by_class": {
+          "酸奶": {
+            "images": 1,
+            "rejected": 0
+          },
+          "整粒小麦": {
+            "images": 2,
+            "rejected": 0
+          },
+          "石榴": {
+            "images": 10,
+            "rejected": 0
+          }
+        },
+        "mixed_known": {
+          "images": 1,
+          "rejected": 0
+        },
+        "auc_known_vs": {
+          "unknown-food": 0.7318681318681318,
+          "non-food": 0.5999999999999999
+        },
+        "meets_targets": false
+      }
+    },
+    "B_unknown_output": {
+      "calibration": {
+        "ingredient_threshold": 0.7000000000000001,
+        "known_threshold": 0.8739245867646827,
+        "precision": 0.409836,
+        "recall": 0.480769,
+        "f1": 0.442478,
+        "ingredient_head_f1_on_known": 0.609375,
+        "top3_any_hit_on_known": 0.885714,
+        "known_false_reject_rate": 0.342857,
+        "unknown_detection_rate": 0.578947,
+        "counts": {
+          "tp": 25,
+          "fp": 36,
+          "fn": 27,
+          "raw_tp": 39,
+          "raw_fp": 37,
+          "raw_fn": 13,
+          "top3": 31,
+          "known": 35,
+          "known_rejected": 12,
+          "unknown": 19,
+          "unknown_rejected": 11
+        },
+        "by_status": {
+          "known": {
+            "images": 35,
+            "rejected": 12
+          },
+          "unknown-food": {
+            "images": 10,
+            "rejected": 6
+          },
+          "non-food": {
+            "images": 9,
+            "rejected": 5
+          }
+        },
+        "unknown_food_by_class": {
+          "西葫芦": {
+            "images": 1,
+            "rejected": 1
+          },
+          "燕麦粥": {
+            "images": 3,
+            "rejected": 0
+          },
+          "芜菁": {
+            "images": 1,
+            "rejected": 1
+          },
+          "葡萄柚": {
+            "images": 5,
+            "rejected": 4
+          }
+        },
+        "mixed_known": {
+          "images": 0,
+          "rejected": 0
+        },
+        "auc_known_vs": {
+          "unknown-food": 0.5314285714285714,
+          "non-food": 0.638095238095238
+        },
+        "meets_targets": false
+      },
+      "test": {
+        "ingredient_threshold": 0.7000000000000001,
+        "known_threshold": 0.8739245867646827,
+        "precision": 0.488889,
+        "recall": 0.478261,
+        "f1": 0.483516,
+        "ingredient_head_f1_on_known": 0.509091,
+        "top3_any_hit_on_known": 0.8,
+        "known_false_reject_rate": 0.257143,
+        "unknown_detection_rate": 0.88,
+        "counts": {
+          "tp": 22,
+          "fp": 23,
+          "fn": 24,
+          "raw_tp": 28,
+          "raw_fp": 36,
+          "raw_fn": 18,
+          "top3": 28,
+          "known": 35,
+          "known_rejected": 9,
+          "unknown": 25,
+          "unknown_rejected": 22
+        },
+        "by_status": {
+          "known": {
+            "images": 35,
+            "rejected": 9
+          },
+          "unknown-food": {
+            "images": 13,
+            "rejected": 11
+          },
+          "non-food": {
+            "images": 12,
+            "rejected": 11
+          }
+        },
+        "unknown_food_by_class": {
+          "酸奶": {
+            "images": 1,
+            "rejected": 1
+          },
+          "整粒小麦": {
+            "images": 2,
+            "rejected": 2
+          },
+          "石榴": {
+            "images": 10,
+            "rejected": 8
+          }
+        },
+        "mixed_known": {
+          "images": 1,
+          "rejected": 0
+        },
+        "auc_known_vs": {
+          "unknown-food": 0.8813186813186813,
+          "non-food": 0.8547619047619048
+        },
+        "meets_targets": false
+      }
+    },
+    "C_two_decisions": {
+      "calibration": {
+        "ingredient_threshold": 0.7000000000000001,
+        "known_threshold": 0.9973343411332052,
+        "precision": 0.555556,
+        "recall": 0.096154,
+        "f1": 0.163934,
+        "ingredient_head_f1_on_known": 0.609375,
+        "top3_any_hit_on_known": 0.885714,
+        "known_false_reject_rate": 0.8,
+        "unknown_detection_rate": 1.0,
+        "counts": {
+          "tp": 5,
+          "fp": 4,
+          "fn": 47,
+          "raw_tp": 39,
+          "raw_fp": 37,
+          "raw_fn": 13,
+          "top3": 31,
+          "known": 35,
+          "known_rejected": 28,
+          "unknown": 19,
+          "unknown_rejected": 19
+        },
+        "by_status": {
+          "known": {
+            "images": 35,
+            "rejected": 28
+          },
+          "unknown-food": {
+            "images": 10,
+            "rejected": 10
+          },
+          "non-food": {
+            "images": 9,
+            "rejected": 9
+          }
+        },
+        "unknown_food_by_class": {
+          "西葫芦": {
+            "images": 1,
+            "rejected": 1
+          },
+          "燕麦粥": {
+            "images": 3,
+            "rejected": 3
+          },
+          "芜菁": {
+            "images": 1,
+            "rejected": 1
+          },
+          "葡萄柚": {
+            "images": 5,
+            "rejected": 5
+          }
+        },
+        "mixed_known": {
+          "images": 0,
+          "rejected": 0
+        },
+        "auc_known_vs": {
+          "unknown-food": 0.5571428571428572,
+          "non-food": 0.746031746031746
+        },
+        "meets_targets": false
+      },
+      "test": {
+        "ingredient_threshold": 0.7000000000000001,
+        "known_threshold": 0.9973343411332052,
+        "precision": 0.428571,
+        "recall": 0.130435,
+        "f1": 0.2,
+        "ingredient_head_f1_on_known": 0.509091,
+        "top3_any_hit_on_known": 0.8,
+        "known_false_reject_rate": 0.857143,
+        "unknown_detection_rate": 1.0,
+        "counts": {
+          "tp": 6,
+          "fp": 8,
+          "fn": 40,
+          "raw_tp": 28,
+          "raw_fp": 36,
+          "raw_fn": 18,
+          "top3": 28,
+          "known": 35,
+          "known_rejected": 30,
+          "unknown": 25,
+          "unknown_rejected": 25
+        },
+        "by_status": {
+          "known": {
+            "images": 35,
+            "rejected": 30
+          },
+          "unknown-food": {
+            "images": 13,
+            "rejected": 13
+          },
+          "non-food": {
+            "images": 12,
+            "rejected": 12
+          }
+        },
+        "unknown_food_by_class": {
+          "酸奶": {
+            "images": 1,
+            "rejected": 1
+          },
+          "整粒小麦": {
+            "images": 2,
+            "rejected": 2
+          },
+          "石榴": {
+            "images": 10,
+            "rejected": 10
+          }
+        },
+        "mixed_known": {
+          "images": 1,
+          "rejected": 0
+        },
+        "auc_known_vs": {
+          "unknown-food": 0.8087912087912088,
+          "non-food": 0.7857142857142858
+        },
+        "meets_targets": false
+      }
+    }
+  }
+}

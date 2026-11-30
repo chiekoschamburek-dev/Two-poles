@@ -28,9 +28,11 @@ class Sample:
     split: str
     content_hash: str
     annotation_source: str
+    unknown_items: frozenset[str]
 
 
-def read_manifest(manifest: Path, images: Path, vocabulary: set[str], browser_inputs: Path | None = None) -> list[Sample]:
+def read_manifest(manifest: Path, images: Path, vocabulary: set[str], browser_inputs: Path | None = None,
+                  *, splits: tuple[str, ...] = SPLITS) -> list[Sample]:
     result = []
     sessions = {}
     hashes = {}
@@ -42,7 +44,7 @@ def read_manifest(manifest: Path, images: Path, vocabulary: set[str], browser_in
         for index, raw in enumerate(rows, start=2):
             row = {key: (raw.get(key) or "").strip() for key in (*FIELDS, "sha256")}
             split, session, status = row["split"], row["session"], row["status"]
-            if split not in SPLITS or status not in STATUSES or not session or not row["annotation_source"]:
+            if split not in splits or status not in STATUSES or not session or not row["annotation_source"]:
                 raise ValueError(f"第 {index} 行缺少有效的划分、批次、状态或标注来源")
             if sessions.setdefault(session, split) != split:
                 raise ValueError(f"拍摄批次同时出现在两个划分: {session}")
@@ -69,8 +71,8 @@ def read_manifest(manifest: Path, images: Path, vocabulary: set[str], browser_in
                 input_path = (input_root / (row["file"] + ".jpg")).resolve()
                 if not input_path.is_relative_to(input_root) or not input_path.is_file():
                     raise ValueError(f"第 {index} 行缺少浏览器压缩输出: {input_path}")
-            result.append(Sample(Photo(path, session, labels, status), input_path, split, digest, row["annotation_source"]))
-    for split in SPLITS:
+            result.append(Sample(Photo(path, session, labels, status), input_path, split, digest, row["annotation_source"], unknown_items))
+    for split in splits:
         states = {sample.photo.status for sample in result if sample.split == split}
         if "known" not in states or not states.intersection(("unknown-food", "non-food")):
             raise ValueError(f"{split} 需要至少一张已知图片和一张未知或非食物图片")

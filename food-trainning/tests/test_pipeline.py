@@ -306,3 +306,33 @@ def test_food_acceptance_checks_each_unknown_group():
     calibration.extend(Prediction(non_food, [], 0.1) for _ in range(9))
     _, feasible = select_thresholds(calibration, (0.7, 0.5), 0.2, 0.7)
     assert not feasible
+
+
+def test_rejection_candidate_replaces_only_last_unknown_output(workdir):
+    from tools.train_food_rejection import save_candidate
+
+    ingredient = torch.arange(12).reshape(4, 3)
+    original_weight = torch.arange(12, dtype=torch.float32).reshape(4, 3)
+    original_bias = torch.arange(4, dtype=torch.float32)
+    state = {
+        "ingredient_model": {"keep": ingredient},
+        "unknown_model": {"net.0.weight": torch.ones(3, 3),
+                          "net.8.weight": original_weight, "net.8.bias": original_bias},
+        "unknown_threshold": 0.5,
+        "unknown_auroc": 0.97,
+        "metrics": {"ingredient_test_map": 0.7, "unknown_auroc": 0.97}
+    }
+    probe = torch.nn.Linear(3, 1)
+    with torch.no_grad():
+        probe.weight.fill_(0.9)
+        probe.bias.fill_(-0.3)
+    path = workdir / "candidate.pt"
+    save_candidate(state, probe, 0.4, path, {"method": "test"})
+    candidate = torch.load(path, weights_only=True)
+    assert torch.equal(candidate["ingredient_model"]["keep"], ingredient)
+    assert torch.equal(candidate["unknown_model"]["net.8.weight"][:-1], original_weight[:-1])
+    assert torch.equal(candidate["unknown_model"]["net.8.weight"][-1:], probe.weight)
+    assert torch.equal(candidate["unknown_model"]["net.8.bias"][:-1], original_bias[:-1])
+    assert torch.equal(candidate["unknown_model"]["net.8.bias"][-1:], probe.bias)
+    assert candidate["unknown_threshold"] == 0.4
+    assert candidate["metrics"] == {"ingredient_test_map": 0.7}
