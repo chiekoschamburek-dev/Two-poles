@@ -185,9 +185,14 @@ export function recognizeAction(frames: Parameters<typeof extractRecognitionFeat
     const hasEvent = features.cycleCount >= 1 || features.oneWayTrip || features.seatedEnd
       || (features.kneeRange ?? 0) >= 30 || (features.hipRange ?? 0) >= 30
       || (features.elbowRange ?? 0) >= 45
+    // 手腕缺失时无法可靠区分深蹲/硬拉（手在膝上方 vs 膝附近/下方）；
+    // 即使其他特征把某个候选推高，也不能给高置信度，交给用户确认动作。
+    const wristAmbiguous = features.wristBelowKneeMax === null
+      && (action === 'squat' || action === 'deadlift')
     confident = hasEvent
       && top.score >= ACTION_CONFIDENCE.minScore
       && (top.margin ?? 0) >= ACTION_CONFIDENCE.minMargin
+      && !wristAmbiguous
     if (!hasEvent) reasons.push('没有识别到可验证的完整动作/周期')
     if (features.wristBelowKneeMax === null) {
       reasons.push('手腕关键点缺失，深蹲/硬拉的相对位置证据不足')

@@ -1,5 +1,7 @@
 // 纯逻辑自检：不依赖浏览器，直接断言这次冲突修复后的规则行为。
 // 运行：npm run selfcheck
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { createPinia, setActivePinia } from 'pinia'
 import { buildDayPlan, alternativesFor, isPlanDay } from '@/services/planRules'
 import { buildWeeklyReport, loadOf, plannedDatesOf, weekStart } from '@/services/weekRules'
@@ -28,7 +30,7 @@ import { MOTION_ENGINE_VERSION } from '@/services/motion-engine/core/versions'
 import { compactEvidence } from '@/services/motion-engine/evidence/evidence'
 import type { RepMachineSnapshot } from '@/composables/repMachine'
 import { analyzeMotion, analyzeGait, analyzeHold, classifyAction, classifyTemplate, summarizeMotionFeatures, detectView, precheckMotion, extractMotionFrame, analyzeRep, measureJointAngle, ruleRequirementFailure, applyRecurrenceGate, type MotionFrame, type MotionFrameSeries, type RepAnalysis } from '@/services/motionAnalysis'
-import { POSE_DETECT_TIMEOUT_MS, POSE_FIRST_DETECT_TIMEOUT_MS, POSE_INPUT_MAX_WIDTH, PoseTimeoutError, isPoseTimeoutError, poseInputSize } from '@/services/analysisRuntime'
+import { POSE_DETECT_TIMEOUT_MS, POSE_FIRST_DETECT_TIMEOUT_MS, POSE_INIT_TIMEOUT_MS, POSE_INPUT_MAX_WIDTH, PoseTimeoutError, isPoseTimeoutError, poseInputSize } from '@/services/analysisRuntime'
 import { rulesFor } from '@/services/motionRules'
 import { MOTION_TEMPLATES, findingsTemplates, motionTemplateProblems, repRuleForTemplate, requiresActionConfirmation, templateFor, visibleTemplates } from '@/services/motionTemplates'
 import { angleAt, angleAtExact, trunkAngleAt, computeMetrics, nextTimestamp } from '@/composables/poseMath'
@@ -1573,11 +1575,18 @@ function legFrame(timeMs: number, kneeAngle: number, lean: number, hipBelow: boo
   )
   const leanRad = lean * Math.PI / 180
   const shoulder = pointAt(hip.x + 0.4 * Math.sin(leanRad), hip.y - 0.4 * Math.cos(leanRad))
+  // 深蹲手臂在胸前，手腕应高于膝；硬拉手臂下垂，手腕应低于膝。
+  // 合成帧必须带上肘/腕，否则“手腕缺失”会触发新加的歧义降级，测的就不是动作几何了。
+  const armDrop = lean > 40 ? 0.45 : 0.1
+  const elbow = pointAt(shoulder.x + 0.05, shoulder.y + armDrop * 0.5)
+  const wrist = pointAt(shoulder.x + 0.05, shoulder.y + armDrop)
   return {
     timeMs,
     visibility: 0.95,
     points: {
       shoulder: { left: shoulder, right: shoulder },
+      elbow: { left: elbow, right: elbow },
+      wrist: { left: wrist, right: wrist },
       hip: { left: hip, right: hip },
       knee: { left: knee, right: knee },
       ankle: { left: ankle, right: ankle },
@@ -1593,6 +1602,8 @@ function withOffset(frame: MotionFrame, offset: number): MotionFrame {
     visibility: frame.visibility,
     points: {
       shoulder: { left: shift(frame.points.shoulder.left), right: shift(frame.points.shoulder.right) },
+      elbow: { left: shift(frame.points.elbow?.left ?? null), right: shift(frame.points.elbow?.right ?? null) },
+      wrist: { left: shift(frame.points.wrist?.left ?? null), right: shift(frame.points.wrist?.right ?? null) },
       hip: { left: shift(frame.points.hip.left), right: shift(frame.points.hip.right) },
       knee: { left: shift(frame.points.knee.left), right: shift(frame.points.knee.right) },
       ankle: { left: shift(frame.points.ankle.left), right: shift(frame.points.ankle.right) },
@@ -1633,6 +1644,8 @@ const frontFrames = buildSquatSeries({ reps: 1 }).frames.map(frame =>
     points: {
       ...withOffset(frame, -0.12).points,
       shoulder: { left: withOffset(frame, -0.12).points.shoulder.left, right: withOffset(frame, 0.12).points.shoulder.right },
+      elbow: { left: withOffset(frame, -0.12).points.elbow?.left ?? null, right: withOffset(frame, 0.12).points.elbow?.right ?? null },
+      wrist: { left: withOffset(frame, -0.12).points.wrist?.left ?? null, right: withOffset(frame, 0.12).points.wrist?.right ?? null },
       hip: { left: withOffset(frame, -0.12).points.hip.left, right: withOffset(frame, 0.12).points.hip.right },
       knee: { left: withOffset(frame, -0.12).points.knee.left, right: withOffset(frame, 0.12).points.knee.right },
       ankle: { left: withOffset(frame, -0.12).points.ankle.left, right: withOffset(frame, 0.12).points.ankle.right }
@@ -1646,6 +1659,8 @@ const ambiguous = buildSquatSeries({ reps: 1 }).frames.map(frame => {
     ...frame,
     points: {
       shoulder: { left: left.points.shoulder.left, right: right.points.shoulder.right },
+      elbow: { left: left.points.elbow?.left ?? null, right: right.points.elbow?.right ?? null },
+      wrist: { left: left.points.wrist?.left ?? null, right: right.points.wrist?.right ?? null },
       hip: { left: left.points.hip.left, right: right.points.hip.right },
       knee: { left: left.points.knee.left, right: right.points.knee.right },
       ankle: { left: left.points.ankle.left, right: right.points.ankle.right },
@@ -2894,6 +2909,8 @@ ok('已处理记录随状态落盘并保留时间戳',
 console.log('\n54. 端侧分析超时降级：首帧预算放宽、1080p 缩帧、超时错误可识别')
 ok('首帧预算大于常规帧', POSE_FIRST_DETECT_TIMEOUT_MS > POSE_DETECT_TIMEOUT_MS)
 ok('常规帧预算不低于 8 秒', POSE_DETECT_TIMEOUT_MS >= 8000)
+ok('Worker 初始化有独立超时，且不短于首帧预算',
+  POSE_INIT_TIMEOUT_MS >= POSE_FIRST_DETECT_TIMEOUT_MS)
 ok('1080p 缩到 960 宽并保留 16:9',
   JSON.stringify(poseInputSize(1920, 1080)) === JSON.stringify({ width: 960, height: 540 }),
   JSON.stringify(poseInputSize(1920, 1080)))
@@ -3227,11 +3244,62 @@ const noWristFrames = deadliftSeries.frames.map(frame => ({
 const noWristRecognition = recognizeAction(noWristFrames, 15)
 const squatScoreOf = (result: typeof deadliftRecognition) =>
   result.candidates.find(candidate => candidate.action === 'squat')?.score ?? 0
-ok('手腕点缺失不会把深蹲分数抬高', squatScoreOf(noWristRecognition) <= squatScoreOf(deadliftRecognition),
-  `${squatScoreOf(deadliftRecognition)} -> ${squatScoreOf(noWristRecognition)}`)
+const goodSquatNoWrist = recognizeAction(goodSquat.frames.map(frame => ({
+  ...frame,
+  points: { ...frame.points, wrist: { left: null, right: null } }
+})), 15)
+ok('手腕点缺失不会给深蹲加分', squatScoreOf(goodSquatNoWrist) <= squatScoreOf(squatRecognition),
+  `${squatScoreOf(squatRecognition)} -> ${squatScoreOf(goodSquatNoWrist)}`)
 ok('手腕点缺失时力量动作不能仅凭缺失证据保持高置信',
   !(noWristRecognition.action === 'squat' && noWristRecognition.confident),
   JSON.stringify({ action: noWristRecognition.action, confident: noWristRecognition.confident, candidates: noWristRecognition.candidates }))
+
+/** 读冻结夹具重建 MotionFrame；用于真实素材的遮挡回归，不依赖浏览器。 */
+function fixtureFrames(clip: string): MotionFrame[] {
+  const series = JSON.parse(readFileSync(
+    resolve(process.cwd(), 'scripts/motion-eval/fixtures', `${clip}.series.json`), 'utf8'
+  )) as { frames: Record<string, unknown>[]; aspect?: number }
+  const readPoint = (landmarks: { x: number; y: number; v: number }[], index: number) => {
+    const raw = landmarks[index]
+    return raw ? { x: raw.x, y: raw.y, visibility: raw.v } : null
+  }
+  return series.frames.map(row => {
+    const landmarks = row.landmarks as { x: number; y: number; v: number }[]
+    const pair = (left: number, right: number) => ({ left: readPoint(landmarks, left), right: readPoint(landmarks, right) })
+    return {
+      timeMs: row.timeMs as number,
+      ...(typeof series.aspect === 'number' ? { aspect: series.aspect } : {}),
+      visibility: row.visibility as number,
+      points: {
+        shoulder: pair(11, 12), elbow: pair(13, 14), wrist: pair(15, 16),
+        hip: pair(23, 24), knee: pair(25, 26), ankle: pair(27, 28),
+        heel: pair(29, 30), toe: pair(31, 32)
+      }
+    }
+  })
+}
+const homeFrames = fixtureFrames('deadlift-home')
+const homeNoWrist = recognizeAction(homeFrames.map(frame => ({
+  ...frame,
+  points: { ...frame.points, wrist: { left: null, right: null } }
+})), 15)
+ok('deadlift-home 遮掉手腕后不得高置信判成深蹲',
+  !(homeNoWrist.action === 'squat' && homeNoWrist.confident),
+  JSON.stringify({ action: homeNoWrist.action, confident: homeNoWrist.confident, candidates: homeNoWrist.candidates }))
+const hideWrist = (point: { x: number; y: number; visibility: number } | null | undefined) =>
+  point ? { ...point, visibility: 0 } : null
+const homeInvisibleWrist = recognizeAction(homeFrames.map(frame => ({
+  ...frame,
+  points: {
+    ...frame.points,
+    wrist: { left: hideWrist(frame.points.wrist?.left), right: hideWrist(frame.points.wrist?.right) }
+  }
+})), 15)
+ok('deadlift-home 手腕坐标存在但可见度为 0 时不得当证据',
+  !(homeInvisibleWrist.action === 'squat' && homeInvisibleWrist.confident)
+  && homeInvisibleWrist.features.wristBelowKneeMax === null,
+  JSON.stringify({ action: homeInvisibleWrist.action, confident: homeInvisibleWrist.confident,
+    wristBelowKneeMax: homeInvisibleWrist.features.wristBelowKneeMax }))
 const runRecognition = recognizeAction(runningFrames, 30)
 ok('跑步：交替步态进 locomotion，不被力量候选截胡', runRecognition.family === 'locomotion'
   && runRecognition.action === 'running' && runRecognition.confident, JSON.stringify(runRecognition.candidates))

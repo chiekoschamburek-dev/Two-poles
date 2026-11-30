@@ -419,6 +419,8 @@ const saving = ref(false)
 const keyframeUrls = ref<Record<string, string>>({})
 /** 本次分析已保存的记录 id；改判重跑时先删掉它，避免同一段视频留两条结果 */
 const savedRecordId = ref<string | null>(null)
+/** 取消/换文件/改判都会递增；推理返回后据此判断这次运行是否已被作废 */
+let analysisRun = 0
 const angleSamples = ref<MotionAngleSample[]>([])
 const seriesSaved = ref(false)
 const explanation = useMotionExplanation()
@@ -536,10 +538,9 @@ function chooseView(view: AnalysisView) {
  */
 async function chooseAction(next: AnalysisAction, rerun = false) {
   if (next === action.value && actionConfirmed.value) return
-  if (savedRecordId.value) {
-    store.removeAnalysis(savedRecordId.value)
-    savedRecordId.value = null
-  }
+  // 不在这里删旧记录：改判/重跑可能被取消或失败，先删会把唯一一份结果丢掉。
+  // 新结果 persistResult 成功后再在 startAnalysis 里替换旧记录。
+  analysisRun++
   revokeKeyframeUrls()
   result.value = null
   action.value = next
@@ -605,6 +606,7 @@ function isCancelled(error: unknown): boolean {
 }
 
 function resetState() {
+  analysisRun++
   step.value = 'pick'
   precheckResult.value = null
   result.value = null
@@ -790,15 +792,33 @@ function reconcilePrecheck(analysisResult: MotionAnalysisResult) {
 async function startAnalysis() {
   const view = precheckResult.value?.view
   if (!view || needsActionConfirmation.value) return
+  const runId = ++analysisRun
   rechecking.value = false
   step.value = 'analyzing'
   errorMessage.value = ''
+  const previousRecordId = savedRecordId.value
   try {
     const analysisResult = await analyze(action.value, view)
+    // 最后一帧推理期间可能已经取消；analysis() 自己会抛 cancelled，
+    // 这里再兜一层运行序号，防止竞态下把已作废的结果写进去。
+    if (runId !== analysisRun) return
     reconcilePrecheck(analysisResult)
     angleSamples.value = analysisResult.angles ?? []
     saving.value = true
     result.value = await persistResult(analysisResult, view)
+    if (runId !== analysisRun) {
+      // 保存关键帧期间取消：新记录要撤回，旧记录保持不动。
+      const newRecordId = savedRecordId.value
+      if (newRecordId && newRecordId !== previousRecordId) store.removeAnalysis(newRecordId)
+      savedRecordId.value = previousRecordId
+      result.value = null
+      saving.value = false
+      return
+    }
+    // 新记录已经落库，才替换旧记录；取消/失败时旧记录仍然保留。
+    if (previousRecordId && previousRecordId !== savedRecordId.value) {
+      store.removeAnalysis(previousRecordId)
+    }
     await persistSeries(analysisResult, view)
     saving.value = false
     step.value = 'result'
@@ -823,6 +843,7 @@ async function startAnalysis() {
 }
 
 function stopAnalysis() {
+  analysisRun++
   rechecking.value = false
   cancel()
   step.value = precheckResult.value ? 'prechecked' : 'pick'

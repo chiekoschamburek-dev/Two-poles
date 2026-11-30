@@ -547,6 +547,9 @@ export function useVideoAnalysis() {
         progress.value = total ? done / total : 1
         statusText.value = `正在分析 ${(range.startMs / 1000).toFixed(1)}–${(range.endMs / 1000).toFixed(1)} 秒 ${done} / ${total} 帧`
       })
+      // 最后一帧推理返回时用户可能已经点了取消；scanTimes 的循环入口检查不到
+      // “等待最后一帧期间”的取消，所以返回结果前必须再确认一次。
+      throwIfCancelled(seq)
       lastFrames = frames
       lastFps = fps
       return analyzeMotion({ action, view, fps, frames, range })

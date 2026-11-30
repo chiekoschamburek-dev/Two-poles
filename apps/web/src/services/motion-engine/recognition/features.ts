@@ -92,6 +92,19 @@ function midpointY(a: MotionPoint | null, b: MotionPoint | null): number | null 
   return (a.y + b.y) / 2
 }
 
+/** 手腕点可见度低于该值时坐标不可信；坐标存在不等于观察到了手腕。 */
+const WRIST_MIN_VISIBILITY = 0.5
+function visibleWrist(point: MotionPoint | null | undefined): MotionPoint | null {
+  return point && finite(point.visibility) && point.visibility >= WRIST_MIN_VISIBILITY ? point : null
+}
+/** 单侧手腕可见时也用它；两侧都不可见才返回 null。 */
+function midpointYAvailable(a: MotionPoint | null, b: MotionPoint | null): number | null {
+  if (a && b && finite(a.y) && finite(b.y)) return (a.y + b.y) / 2
+  if (a && finite(a.y)) return a.y
+  if (b && finite(b.y)) return b.y
+  return null
+}
+
 function percentile(values: number[], p: number): number | null {
   if (!values.length) return null
   const sorted = [...values].sort((a, b) => a - b)
@@ -152,7 +165,10 @@ export function extractRecognitionFeatures(frames: MotionFrame[], fps: number): 
     const hipMidY = midpointY(frame.points.hip.left, frame.points.hip.right)
     const ankleMidY = midpointY(frame.points.ankle.left, frame.points.ankle.right)
     const kneeMidY = midpointY(frame.points.knee.left, frame.points.knee.right)
-    const wristMidY = midpointY(frame.points.wrist?.left ?? null, frame.points.wrist?.right ?? null)
+    const wristMidY = midpointYAvailable(
+      visibleWrist(frame.points.wrist?.left),
+      visibleWrist(frame.points.wrist?.right)
+    )
     const torso = shoulderMidY !== null && hipMidY !== null ? Math.abs(hipMidY - shoulderMidY) : null
     const shoulder = frame.points.shoulder.left
     const hipPoint = frame.points.hip.left
@@ -188,7 +204,10 @@ export function extractRecognitionFeatures(frames: MotionFrame[], fps: number): 
     const knee = kneeL !== null && kneeR !== null ? (kneeL + kneeR) / 2 : kneeL ?? kneeR
     if (knee === null || knee > bottomBand) return []
     const kneeMid = midpointY(frame.points.knee.left, frame.points.knee.right)
-    const wristMid = midpointY(frame.points.wrist?.left ?? null, frame.points.wrist?.right ?? null)
+    const wristMid = midpointYAvailable(
+      visibleWrist(frame.points.wrist?.left),
+      visibleWrist(frame.points.wrist?.right)
+    )
     const shoulderMid = midpointY(frame.points.shoulder.left, frame.points.shoulder.right)
     const hipMid = midpointY(frame.points.hip.left, frame.points.hip.right)
     if (kneeMid === null || wristMid === null || shoulderMid === null || hipMid === null) return []
