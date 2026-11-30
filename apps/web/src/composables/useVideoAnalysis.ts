@@ -4,20 +4,13 @@ import type { PoseEngine } from './poseEngine'
 import { POSE_MODEL_PATHS, POSE_ASSETS_HINT } from './poseLandmarkerFactory'
 import { isPoseTimeoutError, poseInputSize } from '@/services/analysisRuntime'
 import {
-  analyzeMotion,
   extractMotionFrame,
-  precheckMotion,
   type MotionFrame
 } from '@/services/motionAnalysis'
-import { estimateGaitEvents } from '@/services/motion-engine/temporal/gait'
-import { recognizeAction } from '@/services/motion-engine/recognition/actions'
 import { templateFor } from '@/services/motionTemplates'
-import {
-  coarseGridTimes,
-  fineGridTimes,
-  planAnalysisWindow,
-  type AnalysisWindowPlan
-} from '@/services/motion-engine/pipeline/precheck'
+import { coarseGridTimes, fineGridTimes } from '@/services/motion-engine/pipeline/precheck'
+import { ANALYSIS_FPS, COARSE_FPS, GAIT_FPS, RUNNING_MAX_SECONDS, planPrecheckSampling } from '@/services/motion-engine/pipeline/sampling'
+import { evaluateAnalysis, evaluatePrecheck, motionTraceVersions, type MotionTrace, type SampledMotionFrames } from '@/services/motion-engine/pipeline/trace'
 import { mostActiveSpan } from '@/services/motion-engine/temporal/activeWindow'
 import type { MotionEnergyFrame } from '@/services/motion-engine/temporal/activeWindow'
 import type {
@@ -34,16 +27,6 @@ const MAX_BYTES = 200 * 1024 * 1024
 const MIN_DURATION_SECONDS = 1
 const MAX_DURATION_SECONDS = 60
 
-/**
- * V2 采样策略：全片 5fps 粗扫 → 活跃区间 15fps 精扫（步态候选 30fps）。
- * 粗扫点刻意落在 15fps 网格上，精扫时直接命中缓存，总推理次数不超过 V1。
- */
-const COARSE_FPS = 5
-/** 计次/静态保持的精扫帧率；15fps 足够覆盖 minStageMs=200ms 的状态机 */
-const ANALYSIS_FPS = 15
-/** 步态事件需要更高时间分辨率 */
-const GAIT_FPS = 30
-const RUNNING_MAX_SECONDS = 20
 const SEEK_TIMEOUT_MS = 4000
 
 export type VideoAnalysisErrorCode =
@@ -64,11 +47,8 @@ export interface VideoMeta {
 
 interface AnalysisPlanState {
   range: { startMs: number; endMs: number; source: string }
-  fps: number
-  frames: MotionFrame[]
   coarseTimes: number[]
   energy: MotionEnergyFrame[]
-  durationMs: number
 }
 
 function waitEvent(target: HTMLVideoElement, name: 'loadedmetadata' | 'loadeddata', timeoutMs: number, message: string): Promise<void> {
@@ -117,10 +97,11 @@ export function useVideoAnalysis() {
   /** 最近一次全帧分析的原始帧；供本机留存与事件流用，视频本身仍然丢弃 */
   let lastFrames: MotionFrame[] = []
   let lastFps = 0
+  let trace: MotionTrace | null = null
   /** 本次视频的预检规划；改动作/改视角时复用它，不重新解码整段视频 */
   let lastPlan: AnalysisPlanState | null = null
   /**
-   * 逐帧推理缓存：键为毫秒时间戳。粗扫帧与精扫帧共用同一份，
+   * 逐帧推理缓存：键为毫秒时间戳。精扫前清除粗扫帧，
    * 改动作/改视角只补推理缺的帧（验收要求"缓存改判 < 50ms"的前提）。
    */
   const frameCache = new Map<number, MotionFrame>()
@@ -153,6 +134,7 @@ export function useVideoAnalysis() {
     lastPlan = null
     lastFrames = []
     lastFps = 0
+    trace = null
     stats.inferences = 0
     stats.cacheHits = 0
   }
@@ -385,8 +367,9 @@ export function useVideoAnalysis() {
     timesMs: number[],
     seq: number,
     onProgress?: (done: number, total: number) => void
-  ): Promise<MotionFrame[]> {
+  ): Promise<SampledMotionFrames> {
     const frames: MotionFrame[] = []
+    const sources: SampledMotionFrames['sources'] = []
     for (let index = 0; index < timesMs.length; index++) {
       throwIfCancelled(seq)
       const timeMs = timesMs[index]
@@ -394,32 +377,18 @@ export function useVideoAnalysis() {
       if (cached) {
         stats.cacheHits++
         frames.push(cached)
+        sources.push('cache')
       } else {
         const frame = await detectAt(timeMs / 1000, seq)
+        throwIfCancelled(seq)
         frameCache.set(timeMs, frame)
         stats.inferences++
         frames.push(frame)
+        sources.push('inference')
       }
       onProgress?.(index + 1, timesMs.length)
     }
-    return frames
-  }
-
-  /** 粗扫判定"这是不是步态候选"：命中则精扫用 30fps，否则 15fps */
-  function gaitCandidateFor(coarseFrames: MotionFrame[], fps: number, templateId?: string) {
-    const events = estimateGaitEvents(coarseFrames, fps)
-    const recognition = recognizeAction(coarseFrames, fps)
-    const features = recognition.features
-    if (templateId && templateFor(templateId).kind === 'gait') {
-      return { candidate: true, events, recognition }
-    }
-    // V2：步幅周期（归一化踝抬升 + 自相关）优先；5fps 下周期估不出时，
-    // 再用"左右膝角同步性"兜底：交替步态的左右膝角相关天然很低。
-    const candidate = (events.method === 'periodicity'
-        && (events.periodicityR ?? 0) >= 0.3 && events.cycles >= 2)
-      || (features.kneeSync !== null && features.kneeSync <= 0.2
-        && (features.ankleLiftAmp ?? 0) >= 0.08)
-    return { candidate, events, recognition }
+    return { frames, sources }
   }
 
   /**
@@ -438,20 +407,11 @@ export function useVideoAnalysis() {
     try {
       const durationMs = Math.round(duration.value * 1000)
       const coarseTimes = coarseGridTimes(durationMs, COARSE_FPS)
-      const coarseFrames = await scanTimes(coarseTimes, seq, (done, total) => {
+      const coarse = await scanTimes(coarseTimes, seq, (done, total) => {
         progress.value = total ? 0.35 * done / total : 0.35
         statusText.value = `正在粗扫全片 ${done} / ${total} 帧`
       })
-      const plan: AnalysisWindowPlan = planAnalysisWindow(coarseFrames, COARSE_FPS, durationMs)
-      let range = plan.range
-      const gaitInfo = gaitCandidateFor(coarseFrames, COARSE_FPS, templateId)
-      const gaitCandidate = gaitInfo.candidate
-      if (gaitCandidate) {
-        // 跑姿只分析"最活跃的一段"（最多 20 秒），不再默认截取视频开头
-        const span = mostActiveSpan(plan.energy, { startMs: 0, endMs: durationMs }, Math.min(durationMs, RUNNING_MAX_SECONDS * 1000))
-        if (span) range = span
-      }
-      const fineFps = gaitCandidate ? GAIT_FPS : ANALYSIS_FPS
+      const { range, fps: fineFps, energy, sampling } = planPrecheckSampling(coarse.frames, COARSE_FPS, durationMs, templateId)
       // 粗扫的 5fps 跳帧会让 tracker 状态和精扫完全脱节；精扫必须从干净 tracker 开始。
       // 粗扫帧也一并丢弃重采，否则缓存里那批帧仍带着串人/跳帧的痕迹。
       resetPoseTracker()
@@ -460,45 +420,27 @@ export function useVideoAnalysis() {
       // （MediaPipe 时序平滑失真，开头几秒姿态全错、整段少计重复）。
       beginPass()
       const fineTimes = fineGridTimes(range.startMs, range.endMs, fineFps, coarseTimes)
-      const frames = await scanTimes(fineTimes, seq, (done, total) => {
+      const fine = await scanTimes(fineTimes, seq, (done, total) => {
         progress.value = total ? 0.35 + 0.6 * done / total : 0.95
         statusText.value = `正在精扫 ${(range.startMs / 1000).toFixed(1)}–${(range.endMs / 1000).toFixed(1)} 秒 ${done} / ${total} 帧`
       })
-      lastPlan = { range, fps: fineFps, frames, coarseTimes, energy: plan.energy, durationMs }
-      lastFrames = frames
+      throwIfCancelled(seq)
+      lastPlan = { range, coarseTimes, energy }
+      lastFrames = fine.frames
       lastFps = fineFps
       progress.value = 1
       statusText.value = '正在判定动作与视角'
-      const precheckResult = precheckMotion({
-        fps: fineFps,
-        frames,
-        range,
-        ...(templateId ? { templateId } : {})
-      })
-      // 采样与粗扫判别信息：界面不必展示，但评测/证据要能解释"为什么走了 15fps 或 30fps 分支"
-      return {
-        ...precheckResult,
-        sampling: {
-          coarseFps: COARSE_FPS,
-          fineFps,
-          gaitCandidate,
-          rangeSource: range.source,
-          coarseGait: {
-            cycles: gaitInfo.events.cycles,
-            cadence: gaitInfo.events.cadence,
-            periodSec: gaitInfo.events.periodSec,
-            method: gaitInfo.events.method,
-            periodicityR: gaitInfo.events.periodicityR
-          },
-          coarseRecognition: {
-            family: gaitInfo.recognition.family,
-            action: gaitInfo.recognition.action,
-            confident: gaitInfo.recognition.confident,
-            kneeSync: gaitInfo.recognition.features.kneeSync,
-            ankleLiftAmp: gaitInfo.recognition.features.ankleLiftAmp
-          }
-        }
+      const sequence = { ...fine, fps: fineFps, range }
+      const { result: precheckResult, expected } = evaluatePrecheck(sequence, templateId)
+      const outcome: MotionPrecheckResult = { ...precheckResult, sampling }
+      trace = {
+        schemaVersion: 1,
+        versions: motionTraceVersions,
+        durationMs,
+        coarse: { ...coarse, fps: COARSE_FPS, range: { startMs: 0, endMs: durationMs, source: 'whole-clip' } },
+        precheck: { sequence, templateId, sampling: outcome.sampling, expected }
       }
+      return outcome
     } finally {
       if (seq === runSeq) {
         phase.value = 'idle'
@@ -543,16 +485,19 @@ export function useVideoAnalysis() {
       }
       const times = fineGridTimes(range.startMs, range.endMs, fps, lastPlan?.coarseTimes ?? [])
       statusText.value = `正在分析 ${(range.startMs / 1000).toFixed(1)}–${(range.endMs / 1000).toFixed(1)} 秒`
-      const frames = await scanTimes(times, seq, (done, total) => {
+      const sampled = await scanTimes(times, seq, (done, total) => {
         progress.value = total ? done / total : 1
         statusText.value = `正在分析 ${(range.startMs / 1000).toFixed(1)}–${(range.endMs / 1000).toFixed(1)} 秒 ${done} / ${total} 帧`
       })
       // 最后一帧推理返回时用户可能已经点了取消；scanTimes 的循环入口检查不到
       // “等待最后一帧期间”的取消，所以返回结果前必须再确认一次。
       throwIfCancelled(seq)
-      lastFrames = frames
+      lastFrames = sampled.frames
       lastFps = fps
-      return analyzeMotion({ action, view, fps, frames, range })
+      const sequence = { ...sampled, fps, range }
+      const { result, expected } = evaluateAnalysis(sequence, action, view)
+      if (trace) trace = { ...trace, analysis: { sequence, action, view, expected } }
+      return result
     } finally {
       if (seq === runSeq) {
         phase.value = 'idle'
@@ -624,6 +569,7 @@ export function useVideoAnalysis() {
     phase, progress, statusText, duration, prepare, precheck, analyze, captureKeyframes, cancel, dispose,
     capturedFrames: () => lastFrames,
     capturedFps: () => lastFps,
+    capturedTrace: () => trace,
     /** 本次分析的采样统计：推理帧数 / 缓存命中。用于性能验收与排查 */
     scanStats: () => ({ ...stats }),
     /** 真实管线自己的推理后端状态（worker/GPU 还是回落 CPU）。评测/排查用 */

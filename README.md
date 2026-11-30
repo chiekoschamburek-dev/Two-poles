@@ -44,3 +44,17 @@ food-trainning/.venv/Scripts/python.exe -m pip install timm numpy pillow
 - `npm run build` 后运行 `npm run preview`，同时启动构建版网页和食物服务。
 - `npm run food:serve` 单独启动模型服务。健康检查为 `GET /api/food/health`。
 - 食物模型的训练、评测和类别映射见 [food-trainning](food-trainning/README.md)。
+
+## 动作分析回放
+
+在动作分析结果或预检拒绝页选「导出关键点记录」。JSON 记录粗扫、预检精扫和正式分析各自的区间、采样时间、关节坐标、可见度、缓存来源和算法版本。原始画面留在浏览器中。
+
+在演示仓库根目录回放这份 JSON。
+
+```powershell
+npm run eval:trace -- 'C:/path/to/twopoles-motion-trace.json' --compare
+```
+
+回放直接使用已有关键点。命令分别比较粗扫得出的采样决策、预检结果和正式分析结果。`--compare` 在发生差异时返回非零退出码。去掉此选项可在改动算法后输出新结果，方便核查次数、重复边界和规则结果的变化。预检拒绝的记录包含前两阶段。
+
+食物模型的裁剪对照、标注来源和复现命令见 [食堂照片实验](food-trainning/benchmarks/gold100/demo-framing.md)。

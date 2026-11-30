@@ -16,12 +16,12 @@
     "eval:synthetic": "esbuild scripts/motion-eval/synthetic.ts --bundle --platform=node --format=esm --tsconfig=tsconfig.json --external:vue --outfile=.eval-synthetic.mjs && node .eval-synthetic.mjs",
     "eval:motion": "node scripts/motion-eval/run-eval.mjs",
     "eval:replay": "esbuild scripts/motion-eval/replay.ts --bundle --platform=node --format=esm --tsconfig=tsconfig.json --external:vue --outfile=.eval-replay.mjs && node .eval-replay.mjs",
-    "eval:fixtures": "node scripts/motion-eval/freeze-fixtures.mjs"
+    "eval:fixtures": "node scripts/motion-eval/freeze-fixtures.mjs",
+    "eval:trace": "esbuild scripts/motion-eval/trace.ts --bundle --platform=node --format=esm --tsconfig=tsconfig.json --outfile=.eval-trace.mjs && node .eval-trace.mjs"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.1.1",
     "lucide-vue-next": "^0.309.0",
-    "twopoles-demonstration": "file:../..",
     "vue": "^3.4.0",
     "vue-router": "^4.2.5"
   },

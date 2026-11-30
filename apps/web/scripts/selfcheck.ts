@@ -1,5 +1,6 @@
 // 实时计次与视频分析的纯逻辑回归。
 import { readFileSync } from 'node:fs'
+import { evaluateAnalysis, evaluatePrecheck, motionTraceVersions, parseMotionTrace, type MotionTrace } from '@/services/motion-engine/pipeline/trace'
 import { resolve } from 'node:path'
 import { useRepCounter } from '@/composables/useRepCounter'
 import { createRepMachine } from '@/composables/repMachine'
@@ -1666,6 +1667,36 @@ ok('所有关注项都带 confidence 且 ≥0.45', gradedResults.every(result =>
   typeof finding.confidence === 'number' && finding.confidence >= 0.45)))
 ok('证据偏弱的关注项标为参考观察', (leaningSquat.findings[0]?.level) === 'reference',
   JSON.stringify(leaningSquat.findings.map(finding => [finding.ruleId, finding.confidence, finding.level])))
+
+console.log('\n动作关键点记录')
+const traceFrames = fixtureFrames('sit-to-stand')
+const traceDuration = traceFrames[traceFrames.length - 1].timeMs
+const traceSequence = {
+  fps: 15,
+  range: { startMs: 0, endMs: traceDuration, source: 'whole-clip' },
+  frames: traceFrames,
+  sources: traceFrames.map(() => 'inference' as const)
+}
+const tracePrecheck = evaluatePrecheck(traceSequence, 'sit-to-stand').expected
+const traceAnalysis = evaluateAnalysis(traceSequence, 'sit-to-stand', 'oblique').expected
+const traceRecord: MotionTrace = {
+  schemaVersion: 1,
+  versions: motionTraceVersions,
+  durationMs: traceDuration,
+  coarse: traceSequence,
+  precheck: { sequence: traceSequence, templateId: 'sit-to-stand', expected: tracePrecheck },
+  analysis: { sequence: traceSequence, action: 'sit-to-stand', view: 'oblique', expected: traceAnalysis }
+}
+const decodedTrace = parseMotionTrace(JSON.parse(JSON.stringify(traceRecord)))
+const replayedTrace = evaluateAnalysis(decodedTrace.analysis!.sequence, 'sit-to-stand', 'oblique').expected
+ok('关键点 JSON 往返保留正式分析输出', JSON.stringify(replayedTrace) === JSON.stringify(traceAnalysis))
+let invalidTraceRejected = false
+try {
+  parseMotionTrace({ ...decodedTrace, coarse: { ...decodedTrace.coarse, sources: [] } })
+} catch {
+  invalidTraceRejected = true
+}
+ok('拒绝采样来源数量和关键点帧数不一致的记录', invalidTraceRejected)
 
 console.log(`\n通过 ${passed} 项，失败 ${failed} 项`)
 if (failed) process.exitCode = 1

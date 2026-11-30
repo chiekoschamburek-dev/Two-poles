@@ -10,11 +10,12 @@
 
 from __future__ import annotations
 
+from functools import partial
 from pathlib import Path
 
 import numpy as np
 import torch
-from PIL import Image
+from PIL import Image, ImageOps
 from torch import nn
 from torchvision import transforms
 
@@ -49,13 +50,24 @@ class BinaryHead(nn.Module):
         return self.net(x).squeeze(-1)
 
 
-def build_transform(size: int = DINOV2_SIZE):
-    return transforms.Compose([
-        transforms.Resize(size, interpolation=transforms.InterpolationMode.BICUBIC),
-        transforms.CenterCrop(size),
-        transforms.ToTensor(),
-        transforms.Normalize(DINOV2_MEAN, DINOV2_STD),
-    ])
+def letterbox(image: Image.Image, size: int) -> Image.Image:
+    fitted = ImageOps.contain(image, (size, size), Image.Resampling.BICUBIC)
+    background = Image.new("RGB", (size, size), tuple(round(channel * 255) for channel in DINOV2_MEAN))
+    background.paste(fitted, ((size - fitted.width) // 2, (size - fitted.height) // 2))
+    return background
+
+
+def build_transform(size: int = DINOV2_SIZE, *, framing: str = "center"):
+    if framing == "center":
+        framing_steps = [
+            transforms.Resize(size, interpolation=transforms.InterpolationMode.BICUBIC),
+            transforms.CenterCrop(size),
+        ]
+    elif framing == "letterbox":
+        framing_steps = [transforms.Lambda(partial(letterbox, size=size))]
+    else:
+        raise ValueError(f"Unknown framing mode: {framing}")
+    return transforms.Compose([*framing_steps, transforms.ToTensor(), transforms.Normalize(DINOV2_MEAN, DINOV2_STD)])
 
 
 def load_checkpoint(path: Path, device: torch.device):
@@ -108,14 +120,16 @@ class DINOv2Predictor:
         self.device = device
         self.state, self.ingredient_head, self.unknown_head = load_checkpoint(checkpoint, device)
         self.backbone = load_backbone(device)
-        self.transform = build_transform(int(self.state.get("input_size", DINOV2_SIZE)))
+        self.input_size = int(self.state.get("input_size", DINOV2_SIZE))
+        self.transform = build_transform(self.input_size)
         self.mean = np.asarray(self.state["scaler_mean"], dtype=np.float64)
         self.scale = np.asarray(self.state["scaler_scale"], dtype=np.float64)
 
-    def predict(self, image: Image.Image, threshold: float | None = None, topk: int = 8):
+    def predict(self, image: Image.Image, threshold: float | None = None, topk: int = 8, *, transform=None):
         """返回 (state, selected[(source_class, prob)], known_probabilities, unknown_probability)。"""
         state = self.state
-        tensor = self.transform(image.convert("RGB")).unsqueeze(0).to(self.device)
+        preprocess = self.transform if transform is None else transform
+        tensor = preprocess(image.convert("RGB")).unsqueeze(0).to(self.device)
         with torch.inference_mode():
             feature = self.backbone(tensor).float().cpu().numpy()[0]
         feature = (feature.astype(np.float64) - self.mean) / self.scale

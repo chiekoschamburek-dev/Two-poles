@@ -250,3 +250,14 @@ def test_abstain_auroc_and_calibration():
     assert auroc(np.array([1.0]), np.array([1.0])) == pytest.approx(0.5)
     assert auroc(np.array([1.0, 1.0]), np.array([1.0, 1.0])) == pytest.approx(0.5)
     assert auroc(np.array([1.0, 1.0, 1.0]), np.array([1.0, 1.0, 1.0])) == pytest.approx(0.5)
+
+def test_dinov2_letterbox_preserves_landscape_edges():
+    from foodkit.dinov2_head import build_transform
+
+    image = Image.new("RGB", (90, 30), "blue")
+    image.paste("red", (0, 0, 18, 30))
+    center = build_transform(30)(image)
+    letterbox = build_transform(30, framing="letterbox")(image)
+
+    assert center.shape == letterbox.shape == (3, 30, 30)
+    assert center[0, 15, 2] < 0 < letterbox[0, 15, 2]

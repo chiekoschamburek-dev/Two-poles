@@ -71,7 +71,7 @@
             <li>手机固定，与髋同高，从正侧方或正前方拍全身（头顶到脚底）。</li>
             <li>深蹲、硬拉拍 3–5 次完整动作；跑姿至少 5 个步态周期，优先跑步机侧拍。</li>
             <li>距离 3–5 米，光线均匀，避免逆光和大面积遮挡。</li>
-            <li>视频和分析结果只在当前页面会话中使用。</li>
+            <li>视频在本机处理。可按需导出关键点坐标和采样参数用于回放。</li>
           </ul>
         </details>
       </section>
@@ -172,6 +172,7 @@
       </details>
       <div class="actions">
         <BaseButton v-if="previousAnalysis" variant="ghost" @click="restorePreviousAnalysis">返回上次结果</BaseButton>
+        <BaseButton variant="ghost" @click="downloadTrace(capturedTrace())">导出关键点记录</BaseButton>
         <BaseButton variant="secondary" @click="resetAll">重新选择视频</BaseButton>
       </div>
       <div class="actions">
@@ -302,6 +303,7 @@
             >{{ item.label }}</button>
           </div>
         </details>
+        <BaseButton v-if="resultTrace" variant="ghost" @click="downloadTrace(resultTrace)">导出关键点记录</BaseButton>
         <BaseButton variant="secondary" @click="resetAll">换一个视频</BaseButton>
       </div>
     </template>
@@ -309,7 +311,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onUnmounted, ref } from 'vue'
+import { computed, onUnmounted, ref, shallowRef } from 'vue'
 import { Play, Upload } from 'lucide-vue-next'
 import BaseButton from '@/components/common/BaseButton.vue'
 import BaseCard from '@/components/common/BaseCard.vue'
@@ -320,6 +322,7 @@ import KinematicsPanel from '@/components/analysis/KinematicsPanel.vue'
 import { templateFor, visibleTemplates } from '@/services/motionTemplates'
 import { isKinematicsMetric } from '@/services/motionKinematics'
 import type { MotionAngleSample } from '@/types/domain'
+import type { MotionTrace } from '@/services/motion-engine/pipeline/trace'
 import { newId } from '@/utils/id'
 import type {
   AnalysisAction,
@@ -336,7 +339,7 @@ const actionChoices = [...templates, templateFor('walk')]
 
 const disclaimer = '规则参考各关注项所列文献，阈值由本项目自行翻译，未经运动医学或体能专业人士审核；结果仅供复盘参考，不构成诊断或训练处方。'
 
-const { phase, progress, statusText, duration, prepare, precheck, analyze, captureKeyframes, cancel, dispose } = useVideoAnalysis()
+const { phase, progress, statusText, duration, prepare, precheck, analyze, captureKeyframes, cancel, dispose, capturedTrace } = useVideoAnalysis()
 
 const step = ref<Step>('pick')
 const action = ref<AnalysisAction>('squat')
@@ -355,6 +358,7 @@ const keyframeUrls = ref<Record<string, string>>({})
 /** 取消/换文件/改判都会递增；推理返回后据此判断这次运行是否已被作废 */
 let analysisRun = 0
 const angleSamples = ref<MotionAngleSample[]>([])
+const resultTrace = shallowRef<MotionTrace | null>(null)
 let previousAnalysis: { action: AnalysisAction; precheck: MotionPrecheckResult } | null = null
 
 const nonKinematicsMetrics = computed(() => (result.value?.metrics ?? []).filter(metric => !isKinematicsMetric(metric)))
@@ -551,6 +555,7 @@ function resetState() {
   saving.value = false
   previousAnalysis = null
   angleSamples.value = []
+  resultTrace.value = null
 }
 
 function revokeKeyframeUrls() {
@@ -667,6 +672,7 @@ async function startAnalysis() {
     if (run !== analysisRun) return
     reconcilePrecheck(analysisResult)
     angleSamples.value = analysisResult.angles ?? []
+    resultTrace.value = capturedTrace()
     previousAnalysis = null
     step.value = 'result'
   } catch (error) {
@@ -699,6 +705,16 @@ function stopAnalysis() {
   saving.value = false
   cancel()
   if (!restorePreviousAnalysis()) step.value = precheckResult.value ? 'prechecked' : 'pick'
+}
+
+function downloadTrace(trace: MotionTrace | null) {
+  if (!trace) return
+  const url = URL.createObjectURL(new Blob([JSON.stringify(trace)], { type: 'application/json' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'twopoles-motion-trace.json'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 function formatTime(ms: number | null): string {
