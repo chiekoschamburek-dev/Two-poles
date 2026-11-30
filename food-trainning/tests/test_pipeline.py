@@ -261,3 +261,48 @@ def test_dinov2_letterbox_preserves_landscape_edges():
 
     assert center.shape == letterbox.shape == (3, 30, 30)
     assert center[0, 15, 2] < 0 < letterbox[0, 15, 2]
+
+
+def test_food_acceptance_rejects_shared_capture_session(workdir):
+    import csv
+
+    from tools.eval_food_acceptance import FIELDS, read_manifest
+
+    make_image(workdir / "known.png", seed=1)
+    manifest = workdir / "manifest.csv"
+    with manifest.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=FIELDS)
+        writer.writeheader()
+        writer.writerow({"file": "known.png", "split": "calibration", "session": "lunch-1",
+                         "status": "known", "ingredients": "苹果", "annotation_source": "test"})
+        writer.writerow({"file": "known.png", "split": "test", "session": "lunch-1",
+                         "status": "known", "ingredients": "苹果", "annotation_source": "test"})
+    with pytest.raises(ValueError, match="拍摄批次同时出现在两个划分"):
+        read_manifest(manifest, workdir, {"苹果"})
+
+
+def test_food_acceptance_marks_overlapping_score_distributions_infeasible():
+    from tools.eval_demo_framing import Photo, Prediction
+    from tools.eval_food_acceptance import select_thresholds
+
+    known = Photo(Path("known.png"), "session", frozenset({"苹果"}), "known")
+    unknown = Photo(Path("unknown.png"), "session", frozenset(), "unknown-food")
+    calibration = [Prediction(known, [("苹果", 0.9)], 0.1),
+                   Prediction(unknown, [("苹果", 0.9)], 0.9)]
+    thresholds, feasible = select_thresholds(calibration, (0.7, 0.5), 0.2, 0.7)
+    assert not feasible
+    assert thresholds[1] == 0.0
+
+
+def test_food_acceptance_checks_each_unknown_group():
+    from tools.eval_demo_framing import Photo, Prediction
+    from tools.eval_food_acceptance import select_thresholds
+
+    known = Photo(Path("known.png"), "session", frozenset({"苹果"}), "known")
+    unknown_food = Photo(Path("unknown-food.png"), "session", frozenset(), "unknown-food")
+    non_food = Photo(Path("non-food.png"), "session", frozenset(), "non-food")
+    calibration = [Prediction(known, [("苹果", 0.9)], 0.8),
+                   Prediction(unknown_food, [("苹果", 0.8)], 0.9)]
+    calibration.extend(Prediction(non_food, [], 0.1) for _ in range(9))
+    _, feasible = select_thresholds(calibration, (0.7, 0.5), 0.2, 0.7)
+    assert not feasible

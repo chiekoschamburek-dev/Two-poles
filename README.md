@@ -58,3 +58,5 @@ npm run eval:trace -- 'C:/path/to/twopoles-motion-trace.json' --compare
 回放直接使用已有关键点。命令分别比较粗扫得出的采样决策、预检结果和正式分析结果。`--compare` 在发生差异时返回非零退出码。去掉此选项可在改动算法后输出新结果，方便核查次数、重复边界和规则结果的变化。预检拒绝的记录包含前两阶段。
 
 食物模型的裁剪对照、标注来源和复现命令见 [食堂照片实验](food-trainning/benchmarks/gold100/demo-framing.md)。
+
+公开实拍的拒识阈值验收、固定清单与复现方法见 [公开食材拒识实验](food-trainning/benchmarks/public-food-acceptance/README.md)。
