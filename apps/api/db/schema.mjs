@@ -170,6 +170,28 @@ CREATE TABLE IF NOT EXISTS sync_state (
   last_sync_at TEXT
 );
 
+/**
+ * 账号级数据纪元：清除数据时 +1，不随账号删除保留。
+ * 客户端用它区分“服务端数据被另一台设备清空了”和“正常增量同步”；
+ * 清除前排队的旧写入会带上旧纪元，被服务端拒绝，不能把旧副本写回来。
+ */
+CREATE TABLE IF NOT EXISTS user_data_version (
+  user_id TEXT PRIMARY KEY REFERENCES users(id),
+  version INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL
+);
+
+/**
+ * 默认模型代理的每日调用预算。按“全局 + 调用方 IP”各记一行，
+ * 在同一个 SQLite 事务里先查后写，跨边缘节点也能共享同一份额度。
+ */
+CREATE TABLE IF NOT EXISTS llm_usage (
+  day TEXT NOT NULL,
+  scope TEXT NOT NULL,
+  requests INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, scope)
+);
+
 CREATE TABLE IF NOT EXISTS idempotency_keys (
   user_id TEXT NOT NULL,
   key TEXT NOT NULL,

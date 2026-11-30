@@ -50,6 +50,10 @@ PowerShell 使用 `$env:VITE_API_BASE_URL='same-origin'` 后再运行 `npm run d
 | `CORS_ORIGINS` | 本地 5173 | 逗号分隔的精确白名单 |
 | `TRUSTED_CLIENT_IP_HEADER` | 空 | 边缘/反代写入的可信客户端 IP 头（如 `ESA-Client-IP`）。设置后只认这个头，不再回退到客户端可伪造的 `X-Forwarded-For` |
 | `TWOPOLES_TIMEZONE` | 系统时区 | 周界默认值与 CSV 时间列使用的 IANA 时区（如 `Asia/Shanghai`）；部署在 UTC 机器上时建议设置 |
+| `LLM_DAILY_REQUEST_LIMIT` | `200` | 默认模型代理的全局日调用上限；边缘函数在调用上游前先来 `/llm/reserve` 预占 |
+| `LLM_IP_DAILY_REQUEST_LIMIT` | `40` | 单个调用方的日上限；边缘未透传可信客户端 IP 时，所有用户共用边缘出口 IP 的桶（全局上限仍然有效） |
+| `LLM_IP_MINUTE_REQUEST_LIMIT` | `6` | 单个调用方的分钟上限；同样受上述边缘 IP 口径影响 |
+| `LLM_RESERVE_SECRET` | 空 | 可选的预占接口共享密钥；与 ESA 函数变量同名变量配成同一个值后，外部不能直接刷预占接口 |
 
 ## 接口
 
@@ -63,10 +67,13 @@ PowerShell 使用 `$env:VITE_API_BASE_URL='same-origin'` 后再运行 `npm run d
 - `GET/PUT /settings/privacy`
 - `PUT /adjustment-resolutions`（body：`{ key, status, updatedAt }`；按 updatedAt 做 last-write-wins，重复同一时间戳是幂等的）
 - `GET/POST /export`、`GET /export/:id`、`GET /export/:id/download`
+- `POST /llm/reserve`（公开；边缘函数在默认模型调用前预占一次额度）
 - `POST /data/wipe`（二次确认令牌）
 - `GET /health`
 
 约定：统一错误包体 `{ code, message, detail? }`；训练/餐食/计划/调整创建支持 `Idempotency-Key`（同一个 key 换了方法或路径视为新请求，不会回放上一个接口的响应）；access 只在内存，refresh 只在 HttpOnly cookie。普通资源按用户隔离；训练/餐食删除为软删并出现在 `/sync.deleted`，软删过的 clientId 不能重建，重试会拿到 `409 conflict` 而不是假成功。
+
+账号数据纪元：响应头 `X-Data-Version`（`/sync` body 里也有 `dataVersion`）标识当前账号的数据版本。`POST /data/wipe` 硬删除数据并把纪元 +1；其它设备下次同步发现纪元变大时，必须清掉本机当前账号副本再全量拉取。清除前排队的写入带的是旧纪元，服务端返回 `409 data_stale`。从未清除过的账号（纪元 0）仍兼容不带 `x-data-version` 头的旧客户端。
 
 `PATCH /sessions/:id/feedback`、`PATCH /meals/:id` 与 `PATCH /analyses/:id` 都只写请求体里真正出现的字段：没带的字段保持原值，显式传 `null` 才是清空（分析记录的 `sessionId` 省略即保持绑定）。登录按账号统计**失败次数**：连续 10 次密码错误后 60 秒内返回 429，成功登录会清零，所以正常反复登录不会被锁。
 

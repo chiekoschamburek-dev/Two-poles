@@ -10,6 +10,7 @@ export function createMockApi() {
   const state = {
     authenticated: false,
     refreshable: false,
+    dataVersion: 0,
     profile: null as UserProfile | null,
     privacy: null as PrivacySettings | null,
     sessions: [] as TrainingSession[],
@@ -49,6 +50,17 @@ export function createMockApi() {
       return new HttpResponse(null, { status: 204 })
     }
     if (!state.authenticated || request.headers.get('authorization') !== 'Bearer mock-access') return error(401, 'unauthorized', '请先登录')
+    const mutating = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)
+    if (mutating && !path.startsWith('/auth/') && path !== '/data/wipe') {
+      const clientVersion = Number.parseInt(request.headers.get('x-data-version') ?? '0', 10) || 0
+      if (clientVersion < state.dataVersion) {
+        return HttpResponse.json({
+          code: 'data_stale',
+          message: '账号数据已在其它设备清除，请重新同步后再试',
+          detail: { dataVersion: state.dataVersion }
+        }, { status: 409, headers: { 'x-data-version': String(state.dataVersion) } })
+      }
+    }
     if (path === '/auth/bind') { user.type = 'registered'; return HttpResponse.json({ user }) }
     if (path === '/profile') {
       if (method === 'PUT') state.profile = { ...state.profile, ...body, id: user.id, updatedAt: stamp() } as UserProfile
@@ -73,7 +85,8 @@ export function createMockApi() {
       return HttpResponse.json({ resolution: current })
     }
     if (path === '/sync') {
-      const snapshot: RemoteSyncSnapshot = { serverTime: stamp(), profile: state.profile, privacy: state.privacy,
+      const snapshot: RemoteSyncSnapshot = { serverTime: stamp(), dataVersion: state.dataVersion,
+        profile: state.profile, privacy: state.privacy,
         sessions: state.sessions, meals: state.meals, analyses: state.analyses, plans: state.plans,
         adjustmentResolutions: state.resolutions, deleted: state.deleted }
       return HttpResponse.json(snapshot)
@@ -158,8 +171,12 @@ export function createMockApi() {
       state.profile = state.privacy = null
       state.sessions = []; state.meals = []; state.plans = []
       state.exports.clear(); state.idempotency.clear(); state.adjustments.clear()
-      if (path.endsWith('delete-account')) state.authenticated = state.refreshable = false
-      return new HttpResponse(null, { status: 204 })
+      if (path.endsWith('delete-account')) {
+        state.authenticated = state.refreshable = false
+      } else {
+        state.dataVersion += 1
+      }
+      return new HttpResponse(null, { status: 204, headers: { 'x-data-version': String(state.dataVersion) } })
     }
     return error(404, 'not_found', 'Mock 未定义此接口')
   })]

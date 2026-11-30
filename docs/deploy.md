@@ -11,6 +11,7 @@
 1. 在有持久磁盘的 Node 24 主机上运行 `cd apps/api && npm start`，将 `TWOPOLES_DB` 指向持久目录，并设置独立随机的 `AUTH_SECRET`（`openssl rand -hex 32`；`NODE_ENV=production` 下缺失或仍是开发默认值时服务**直接拒绝启动**）、`COOKIE_SECURE=true` 和精确的 `CORS_ORIGINS`；主机是 UTC 时再设 `TWOPOLES_TIMEZONE=Asia/Shanghai`，否则“本周”“今天”和 CSV 时间列会按 UTC 算。
 2. 配置站点同源 `/api/v1/*` 回源到该服务，保留 Authorization / If-Match / Idempotency-Key、Set-Cookie 和 Cookie；HTTPS 由入口代理终止。SQLite 文件需独立备份；当前没有自动保留期或备份轮换作业。
 3. 前端构建时设置 `VITE_API_BASE_URL=same-origin`。仅设置这个变量不会创建后端或回源规则。未配置时保持纯本机模式。
+4. 默认模型代理的预算变量：`LLM_DAILY_REQUEST_LIMIT`（全局日上限，默认 200）、`LLM_IP_DAILY_REQUEST_LIMIT`（单调用方日上限，默认 40）、`LLM_IP_MINUTE_REQUEST_LIMIT`（单调用方分钟上限，默认 6）；可选的 `LLM_RESERVE_SECRET` 要在 Node 环境变量和 ESA 函数变量里配成同一个值。
 
 独立反向代理的路由示例（不要把 `/api/v1` 前缀剥掉）：
 
@@ -24,6 +25,17 @@ location /api/v1/ {
 ```
 
 使用独立 API 域名时需与站点同站，并在 CORS_ORIGINS 中精确放行前端 origin。refresh cookie 使用 SameSite=Lax；任意跨站部署仅靠 CORS 不足以续期。Node 服务不能直接放进 ESA 的边缘函数运行时。
+
+### API_ORIGIN 必须 HTTPS（2026-11-30 起）
+
+浏览器到 ESA 是 HTTPS，但边缘到源站这一段如果走 HTTP，`Authorization`、`Cookie`、`If-Match` 和请求体都会在公网明文传输。`apps/api/llm.js` 现在按以下规则处理：
+
+- 未显式配置时默认 `https://origin.bupt-empty-classrom.top`；
+- 公网 http 的 `API_ORIGIN` 直接返回 503，不再静默降级；
+- 只有 localhost / 127.0.0.1 且显式设 `ALLOW_INSECURE_API_ORIGIN=true` 时才允许 http，供本机调试；
+- `/apk/` 这类不携带凭据的静态资产仍可走原 http 源站。
+
+**发布前必须先给源站加 TLS**：当前 Origin 主机只监听 :80，`nginx` 的 443 配置仍是注释状态。直接发布这个版本会让 `/api/v1/*` 返回 503、深链回退 404。推荐顺序：源站证书/443（如 certbot）→ 验证 `https://origin.../api/v1/health` → 部署 Node API → 发布 ESA 边缘函数。
 
 限流按客户端 IP 分桶，而这条链路（边缘函数 → 源站）里源站只能看到边缘的出口 IP；nginx 再用 `$remote_addr` 覆盖 `X-Forwarded-For` 的话，所有用户会共用一个登录限流桶。正确做法是让边缘在转发 `/api/v1/*` 时写入真实客户端 IP（例如 `x-client-ip`），源站设置 `TRUSTED_CLIENT_IP_HEADER=x-client-ip` 并透传；未配置该变量时服务端退回直连地址，不会退回去信任客户端自带的 XFF。服务端另有按账号的登录限流（10 次/分钟）作为兜底。接口与已知边界见 [api.md](api.md)。
 
@@ -88,11 +100,14 @@ export default {
 }
 ```
 
-它处理三个路由，其余 HTML 导航回退到 `index.html`：
+它处理模型代理路由，并把账号 API 与静态资产回源：
 
 - `GET /api/llm/status` → `{ available, model }`，不返回 key
 - `GET /api/llm/ping` → 部署自检
-- `POST /api/llm/chat` → OpenAI 兼容转发
+- `POST /api/llm/chat` → OpenAI 兼容转发；默认模型先调 Node 的 `/api/v1/llm/reserve` 预占额度
+- `/api/v1/*` → 原样转发到 `API_ORIGIN`（必须 HTTPS）
+- `/apk/*` → 转发到静态源站
+- 其余 HTML 导航回退到 `index.html`
 
 ## esa.jsonc
 
@@ -144,12 +159,16 @@ export default {
 | `LLM_DEFAULT_BASE_URL` | `https://api.minimax.cn/v1` | 否 |
 | `LLM_DEFAULT_API_KEY` | 你的 MiniMax API Key | **是** |
 | `LLM_DEFAULT_MODEL` | `MiniMax-M3.1-Flash` | 否 |
+| `LLM_RESERVE_SECRET` | 与 Node 环境变量同值（可留空） | **是** |
 
 - 必须在**函数变量**里配；Pages 构建信息里的「环境变量」只用于构建期，函数运行时读不到。
 - 变量修改后要**重新生成版本并部署**才生效。
 - 不要把 `.env` 提交到 GitHub；本地 `.env` 只给 Vite 开发用。
 - 其他 OpenAI 兼容服务也可以：base URL 末尾不要带 `/chat/completions`，代码会自己拼；
   照片识别要求模型支持 `image_url`。
+- 默认模型调用前，边缘函数会先请求 Node API 的 `POST /api/v1/llm/reserve` 预占额度。Node 侧用 `LLM_DAILY_REQUEST_LIMIT` / `LLM_IP_DAILY_REQUEST_LIMIT` / `LLM_IP_MINUTE_REQUEST_LIMIT` 控制预算；预占服务不可达或额度用完时返回 503/429，**不会**在没有预算的情况下调用上游。用户自带 key 的自定义代理不占这份预算。
+- 边缘目前没有把真实客户端 IP 写进可信头，Node 看到的会是边缘出口 IP；因此 `LLM_IP_*` 在默认部署下近似第二个全局桶。要按用户分桶，按上文「限流按客户端 IP 分桶」的说明配置可信 IP 头。全局日预算不受这一点影响。
+- 因此发布顺序必须是 **Node API（含 `/llm/reserve`）→ ESA 边缘函数**；旧 Node 没有该路由时，默认模型会按 503 失败关闭。
 
 ## 部署与验收
 

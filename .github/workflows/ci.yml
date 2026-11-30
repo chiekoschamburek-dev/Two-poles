@@ -22,8 +22,10 @@ jobs:
         run: npm run typecheck
       - name: Selfcheck（907 项领域断言）
         run: npm run selfcheck
-      - name: API tests（42 项，内存 SQLite）
+      - name: API tests（内存 SQLite、数据纪元、额度与 HTTPS 回源）
         run: npm run test:api
+      - name: Motion eval gate logic tests（异常/缺真值必须红）
+        run: npm run test:motion-gate
       # 冻结夹具（fixtures/*.series.json）已入库，门禁在干净签出下就能真跑；
       # 缺夹具会直接红（replay.ts 对 0 条夹具与 manifest 缺失都有断言），不再有"空跑即通过"。
       - name: Motion replay gate（冻结夹具 + sha256 + 真值对比）

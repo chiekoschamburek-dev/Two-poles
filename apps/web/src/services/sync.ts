@@ -1,6 +1,6 @@
 import { reactive } from 'vue'
 import type { AdjustmentResolutionStatus, Meal, MotionAnalysis, Plan, PlanChange, PrivacySettings, SessionFeedback, TrainingSession, UserProfile } from '@/types/domain'
-import { ApiError, apiEnabled, clearAccessToken } from './api/http'
+import { ApiError, apiEnabled, clearAccessToken, getDataVersion, setDataVersion } from './api/http'
 import * as authApi from './api/auth'
 import type { AuthUser } from './api/auth'
 import * as profileApi from './api/profile'
@@ -13,9 +13,9 @@ import * as settingsApi from './api/settings'
 import * as remoteSync from './api/sync'
 import type { RemoteAdjustmentResolution } from './api/adjustments'
 import type { RemoteSyncSnapshot } from './api/sync'
-import { clearOutbox, enqueue, listOutbox, pendingCount, removeOp, setOpInFlight, updateOp } from './outbox'
+import { clearOutboxFor, enqueue, listOutbox, listOutboxFor, opOwner, pendingCount, removeOp, setOpInFlight, updateOp } from './outbox'
 import type { OutboxKind, OutboxOp } from './outbox'
-import { clearSyncMeta, readSyncConflicts, readSyncMeta, readSyncOwner, writeSyncConflicts, writeSyncMeta, writeSyncOwner } from './storage'
+import { clearSyncMeta, readDataVersion, readSyncConflicts, readSyncMeta, readSyncOwner, writeDataVersion, writeSyncConflicts, writeSyncMeta, writeSyncOwner } from './storage'
 
 export type SyncStatus = 'local' | 'idle' | 'syncing' | 'offline' | 'error' | 'unauthorized'
 
@@ -50,6 +50,8 @@ export interface SyncHandlers {
   markAnalysisSynced?: (clientId: string, analysis: MotionAnalysis, pending: boolean) => void
   /** 服务端回写了「已处理调整建议」的胜出结果，本机按它覆盖 */
   markAdjustmentResolved?: (resolution: RemoteAdjustmentResolution) => void
+  /** 服务端数据纪元变大（其它设备清了账号数据）时，清掉本机当前账号的副本 */
+  resetLocalData?: () => void
   markConflict: (kind: SyncConflict['kind'], clientId: string, message: string) => void
 }
 
@@ -148,7 +150,7 @@ export function bootstrapSync(): Promise<void> {
   bootstrapPromise = (async () => {
     bindNetworkListeners()
     loadConflicts()
-    syncState.pending = pendingCount()
+    syncState.pending = 0
     const meta = readSyncMeta()
     const restored = await authApi.refresh()
     if (!restored) {
@@ -156,10 +158,14 @@ export function bootstrapSync(): Promise<void> {
       return
     }
     syncState.user = restored.user
-    // 同一个账号回来可以继续接管本机记录；换账号时只拉取，不把本机旧数据补传过去
+    // 同一个账号回来可以继续接管本机记录；换账号时只拉取，不把本机旧数据补传过去。
+    // 只有设备还没有任何账号归属时才写入 owner；换号后必须保留原 owner，否则下次启动
+    // 会把“换号”误判成“首次登录”，重新接管上一个账号的记录。
     const owner = readSyncOwner()
     syncState.adoptingLocalData = !owner || owner === restored.user.id
-    writeSyncOwner(restored.user.id)
+    if (!owner) writeSyncOwner(restored.user.id)
+    setDataVersion(readDataVersion(restored.user.id))
+    syncState.pending = pendingCount(restored.user.id)
     syncState.lastSyncAt = meta && meta.userId === restored.user.id ? meta.lastSyncAt : ''
     syncState.status = 'idle'
     await syncNow()
@@ -171,7 +177,10 @@ async function afterAuth(result: authApi.AuthResult) {
   const owner = readSyncOwner()
   syncState.adoptingLocalData = !owner || owner === result.user.id
   syncState.user = result.user
-  writeSyncOwner(result.user.id)
+  // 同上：已有 owner 时不要覆盖。换号后 owner 仍指向上一个账号，重启才不会误判为首次登录。
+  if (!owner) writeSyncOwner(result.user.id)
+  setDataVersion(readDataVersion(result.user.id))
+  syncState.pending = pendingCount(result.user.id)
   syncState.error = ''
   syncState.status = 'idle'
   syncState.lastSyncAt = ''
@@ -221,7 +230,8 @@ export async function logout() {
   syncState.conflicts = []
   syncState.pending = 0
   clearSyncMeta()
-  clearOutbox()
+  // 登出不清 outbox：离线删除/修改要按账号保留，等同一账号下次登录后继续补传。
+  // 队列里的操作都带 userId，换号后不会被 flushOutbox 送到另一个账号。
   persistConflicts()
 }
 
@@ -234,6 +244,9 @@ export async function logout() {
 export function canUploadRecord(owner?: string): boolean {
   if (!syncState.user) return false
   if (owner && owner === syncState.user.id) return true
+  // 有明确归属且不是当前账号：即使处于“首次登录接管”也不能上传。
+  // 只有空归属/演示数据才走 adoptingLocalData 的接管逻辑。
+  if (owner && owner !== 'demo-user') return false
   return syncState.adoptingLocalData
 }
 
@@ -246,13 +259,13 @@ export function enqueueSync(kind: OutboxKind, clientId: string, payload: unknown
   if (!apiEnabled || !syncState.user) return false
   if (!ownedByCurrentAccount(payload)) return false
   try {
-    enqueue(kind, clientId, payload)
+    enqueue(kind, clientId, payload, syncState.user.id)
   } catch (error) {
     syncState.status = 'error'
     syncState.error = error instanceof Error ? error.message : '同步队列写入失败'
     return false
   }
-  syncState.pending = pendingCount()
+  syncState.pending = pendingCount(syncState.user.id)
   scheduleSync()
   return true
 }
@@ -399,13 +412,16 @@ async function executeOp(op: OutboxOp): Promise<void> {
 
 export async function flushOutbox() {
   if (!apiEnabled || !syncState.user) return
+  const userId = syncState.user.id
   const now = Date.now()
-  for (const op of listOutbox()) {
+  for (const op of listOutboxFor(userId)) {
     if (op.status === 'failed') continue
     if (Date.parse(op.nextAt) > now) continue
     try {
+      // 队列是跨账号保留的：只处理当前账号（或没有归属的旧操作）。
+      if (opOwner(op) && opOwner(op) !== userId) continue
       // 循环快照中的操作可能已被用户的新输入合并替换。
-      if (!listOutbox().some((item) => item.id === op.id)) continue
+      if (!listOutboxFor(userId).some((item) => item.id === op.id)) continue
       setOpInFlight(op.id, true)
       await executeOp(op)
       removeOp(op.id)
@@ -425,6 +441,23 @@ export async function flushOutbox() {
         addConflict(conflictKind(op), op.clientId, error.message, (error.detail as { latest?: Plan } | undefined)?.latest)
         removeOp(op.id)
         continue
+      }
+      if (error instanceof ApiError && error.code === 'data_stale') {
+        // 兜底：服务端拒绝清除前排队的写入。清本机副本、丢旧队列，下一轮全量拉取。
+        const nextVersion = Number((error.detail as { dataVersion?: unknown } | undefined)?.dataVersion)
+        if (Number.isFinite(nextVersion) && nextVersion > 0) {
+          setDataVersion(nextVersion)
+          writeDataVersion(userId, nextVersion)
+        }
+        handlers?.resetLocalData?.()
+        clearOutboxFor(userId)
+        clearAllConflicts()
+        syncState.lastSyncAt = ''
+        syncState.lastRemoteProfileAt = ''
+        syncState.lastRemotePrivacyAt = ''
+        syncState.status = 'idle'
+        scheduleSync(0)
+        break
       }
       if (isRetryable(error)) {
         const attempts = op.attempts + 1
@@ -447,43 +480,45 @@ export async function flushOutbox() {
       setOpInFlight(op.id, false)
     }
   }
-  syncState.pending = pendingCount()
+  syncState.pending = pendingCount(userId)
 }
 
 function pushLocal(firstSync: boolean) {
+  const userId = syncState.user?.id
+  if (!userId) return
   const batch = handlers?.getUploadBatch(firstSync)
   if (!batch) return
-  const queued = listOutbox()
+  const queued = listOutboxFor(userId)
   const has = (prefix: string, clientId: string) => queued.some((op) => op.kind.startsWith(prefix) && op.clientId === clientId)
-  if (batch.profile && !has('profile.', batch.profile.id)) enqueue('profile.update', batch.profile.id, batch.profile)
-  if (batch.privacy && !has('privacy.', 'privacy')) enqueue('privacy.update', 'privacy', batch.privacy)
+  if (batch.profile && !has('profile.', batch.profile.id)) enqueue('profile.update', batch.profile.id, batch.profile, userId)
+  if (batch.privacy && !has('privacy.', 'privacy')) enqueue('privacy.update', 'privacy', batch.privacy, userId)
   for (const session of batch.sessions) {
     const id = session.clientId ?? session.id
     if (has('session.', id)) continue
-    if (!session.serverId) enqueue('session.create', id, session)
+    if (!session.serverId) enqueue('session.create', id, session, userId)
     else enqueue('session.feedback', id, { session, feedback: {
       sessionId: session.id, duration: session.actualDuration, distance: session.actualDistance, rpe: session.rpe,
       discomfort: session.discomfort, reason: session.completionReason, notes: session.notes
-    } })
+    } }, userId)
   }
   for (const meal of batch.meals) {
     const id = meal.clientId ?? meal.id
-    if (!has('meal.', id)) enqueue(meal.serverId ? 'meal.update' : 'meal.create', id, meal)
+    if (!has('meal.', id)) enqueue(meal.serverId ? 'meal.update' : 'meal.create', id, meal, userId)
   }
   for (const plan of batch.plans) {
     const id = plan.clientId ?? plan.id
-    if (!has('plan.', id)) enqueue('plan.create', id, plan)
+    if (!has('plan.', id)) enqueue('plan.create', id, plan, userId)
   }
   for (const analysis of batch.analyses ?? []) {
     const id = analysis.clientId ?? analysis.id
     if (has('analysis.', id)) continue
-    enqueue(analysis.serverId ? 'analysis.update' : 'analysis.create', id, analysis)
+    enqueue(analysis.serverId ? 'analysis.update' : 'analysis.create', id, analysis, userId)
   }
   for (const resolution of batch.adjustmentResolutions ?? []) {
     if (has('adjustment.', resolution.key)) continue
-    enqueue('adjustment.resolve', resolution.key, resolution)
+    enqueue('adjustment.resolve', resolution.key, resolution, userId)
   }
-  syncState.pending = pendingCount()
+  syncState.pending = pendingCount(userId)
 }
 
 export async function syncNow(): Promise<void> {
@@ -493,14 +528,34 @@ export async function syncNow(): Promise<void> {
   syncState.error = ''
   syncPromise = (async () => {
     try {
-      const firstSync = !syncState.lastSyncAt
-      const snapshot = await remoteSync.pull(syncState.lastSyncAt || undefined)
+      const userId = syncState.user!.id
+      let firstSync = !syncState.lastSyncAt
+      let snapshot = await remoteSync.pull(syncState.lastSyncAt || undefined)
+      const remoteVersion = typeof snapshot.dataVersion === 'number' ? snapshot.dataVersion : null
+      if (remoteVersion !== null && remoteVersion > getDataVersion()) {
+        // 服务端数据纪元变大：账号数据在其它设备被清除了。
+        // 先清掉当前账号的本机副本和清除前排队的旧写入，再用全量快照重建。
+        handlers?.resetLocalData?.()
+        clearOutboxFor(userId)
+        clearAllConflicts()
+        setDataVersion(remoteVersion)
+        writeDataVersion(userId, remoteVersion)
+        syncState.lastSyncAt = ''
+        syncState.lastRemoteProfileAt = ''
+        syncState.lastRemotePrivacyAt = ''
+        firstSync = true
+        snapshot = await remoteSync.pull()
+      }
       if (snapshot.profile) syncState.lastRemoteProfileAt = snapshot.profile.updatedAt ?? ''
       if (snapshot.privacy) syncState.lastRemotePrivacyAt = snapshot.privacy.updatedAt ?? ''
       handlers?.applyRemote(snapshot)
       pushLocal(firstSync)
       syncState.lastSyncAt = snapshot.serverTime
-      writeSyncMeta({ lastSyncAt: snapshot.serverTime, userId: syncState.user!.id })
+      if (typeof snapshot.dataVersion === 'number') {
+        setDataVersion(snapshot.dataVersion)
+        writeDataVersion(userId, snapshot.dataVersion)
+      }
+      writeSyncMeta({ lastSyncAt: snapshot.serverTime, userId })
       await flushOutbox()
       if (syncState.status === 'syncing') {
         syncState.status = typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'idle'
@@ -519,7 +574,7 @@ export async function syncNow(): Promise<void> {
         if (isRetryable(error)) scheduleRetry()
       }
     } finally {
-      syncState.pending = pendingCount()
+      syncState.pending = syncState.user ? pendingCount(syncState.user.id) : 0
       syncPromise = null
     }
   })()
@@ -545,9 +600,15 @@ export async function wipeRemote(): Promise<void> {
   cancelScheduledSync()
   try {
     await syncPromise
+    const userId = syncState.user?.id
     const confirmation = await settingsApi.requestWipe()
     await settingsApi.confirmWipe(confirmation.confirmToken)
-    clearOutbox()
+    if (userId) {
+      clearOutboxFor(userId)
+      // confirmWipe 的响应头带了新纪元；记到本机，避免重登时误判成“别的设备清了数据”。
+      const version = getDataVersion()
+      if (version > 0) writeDataVersion(userId, version)
+    }
     syncState.pending = 0
     clearSyncMeta()
     syncState.lastSyncAt = ''
@@ -563,8 +624,10 @@ export async function deleteRemoteAccount(): Promise<void> {
   cancelScheduledSync()
   try {
     await syncPromise
+    const userId = syncState.user?.id
     const confirmation = await settingsApi.requestDeleteAccount()
     await settingsApi.confirmDeleteAccount(confirmation.confirmToken)
+    if (userId) clearOutboxFor(userId)
     clearAccessToken()
     syncState.user = null
     syncState.lastSyncAt = ''
@@ -574,7 +637,6 @@ export async function deleteRemoteAccount(): Promise<void> {
     syncState.pending = 0
     syncState.conflicts = []
     resetRetry()
-    clearOutbox()
     clearSyncMeta()
     persistConflicts()
   } finally {
@@ -583,5 +645,5 @@ export async function deleteRemoteAccount(): Promise<void> {
 }
 
 export function refreshPending() {
-  syncState.pending = pendingCount()
+  syncState.pending = syncState.user ? pendingCount(syncState.user.id) : 0
 }

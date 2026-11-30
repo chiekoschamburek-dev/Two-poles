@@ -9,6 +9,8 @@ export interface DeletedRecord {
 
 export interface RemoteSyncSnapshot {
   serverTime: string
+  /** 账号数据纪元；旧服务端不返回，视为未知 */
+  dataVersion?: number
   profile: UserProfile | null
   privacy: PrivacySettings | null
   sessions: TrainingSession[]

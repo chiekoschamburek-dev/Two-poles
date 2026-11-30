@@ -28,23 +28,31 @@ let sessionId = ''
 let mealId = ''
 let planId = ''
 let analysisId = ''
+// 测试里多个账号共用一套请求辅助：只往上取最大纪元，避免低版本账号的响应把高版本账号的请求打回 409。
+let dataVersion = 0
 const weekStart = '2026-11-02'
 
-async function request(path, { method = 'GET', body, token = accessToken, cookie = refreshCookie, idempotencyKey, ifMatch } = {}) {
+async function request(path, { method = 'GET', body, token = accessToken, cookie = refreshCookie, idempotencyKey, ifMatch, clientVersion } = {}) {
   const headers = {}
   if (body !== undefined) headers['content-type'] = 'application/json'
   if (token) headers.authorization = `Bearer ${token}`
   if (cookie) headers.cookie = cookie
   if (idempotencyKey) headers['idempotency-key'] = idempotencyKey
   if (ifMatch !== undefined) headers['if-match'] = ifMatch
+  if (method !== 'GET' && method !== 'HEAD') headers['x-data-version'] = String(clientVersion ?? dataVersion)
   const response = await fetch(`${base}${path}`, {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body)
   })
+  const headerVersion = response.headers.get('x-data-version')
+  if (headerVersion !== null) {
+    const parsed = Number.parseInt(headerVersion, 10)
+    if (Number.isFinite(parsed)) dataVersion = Math.max(dataVersion, parsed)
+  }
   const type = response.headers.get('content-type') ?? ''
   const payload = type.includes('application/json') ? await response.json() : await response.text()
-  return { status: response.status, body: payload, setCookie: cookieOf(response) }
+  return { status: response.status, body: payload, setCookie: cookieOf(response), dataVersion: headerVersion === null ? null : Number.parseInt(headerVersion, 10) }
 }
 
 async function waitForExport(jobId) {

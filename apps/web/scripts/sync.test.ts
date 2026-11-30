@@ -6,7 +6,7 @@ import { setupServer } from 'msw/node'
 import { createMockApi } from '@/mocks/handlers'
 import { useAppStore } from '@/stores/app'
 import { addConflict, bootstrapSync, clearAllConflicts, configureSync, deviceLogin, enqueueSync, flushOutbox, logout, syncNow, syncState } from '@/services/sync'
-import { clearOutbox, enqueue, listOutbox, updateOp } from '@/services/outbox'
+import { clearOutbox, enqueue, listOutbox, pendingCount, updateOp } from '@/services/outbox'
 import { ApiError, clearAccessToken, request, setAccessToken } from '@/services/api/http'
 import * as mealsApi from '@/services/api/meals'
 import type { Meal } from '@/types/domain'
@@ -129,6 +129,51 @@ test('store: offline creation, reconnect and delete survive synchronization', as
   assert.ok(!mock.state.meals.some((item) => item.clientId === local.clientId))
 })
 
+test('离线删除后登出，重新登录会继续补传删除而不是复活餐食', async () => {
+  await deviceLogin()
+  const store = useAppStore()
+  const input = { date: '2026-11-03', mealType: 'lunch' as const, time: '12:00',
+    items: [{ foodName: '米饭', category: '谷薯类' as const, confirmed: true, source: 'manual' as const }] }
+  const meal = store.addMeal(input)
+  await syncNow()
+  assert.ok(mock.state.meals.some((item) => item.clientId === meal.clientId), '服务端先有这条餐食')
+
+  // 删除请求失败（模拟离线），删除只留在队列里
+  server.use(http.delete('http://twopoles.test/api/v1/meals/*', () => HttpResponse.error()))
+  store.removeMeal(meal.id)
+  assert.equal(listOutbox().filter((op) => op.kind === 'meal.delete').length, 1, '删除已入队')
+  await logout()
+  assert.equal(listOutbox().filter((op) => op.kind === 'meal.delete').length, 1, '登出保留删除队列')
+
+  server.resetHandlers()
+  await deviceLogin()
+  await syncNow() // 先拉回服务端副本，再补传删除
+  await syncNow() // 再拉一次，应用删除墓碑
+  assert.equal(store.meals.some((item) => item.clientId === meal.clientId), false, '本机不再显示')
+  assert.equal(mock.state.meals.some((item) => item.clientId === meal.clientId), false, '服务端已删除')
+})
+
+test('服务端数据纪元变大时清掉本机当前账号副本并全量重拉', async () => {
+  await deviceLogin()
+  const store = useAppStore()
+  const meal = store.addMeal({
+    date: '2026-11-03', mealType: 'dinner' as const, time: '18:00',
+    items: [{ foodName: '米饭', category: '谷薯类' as const, confirmed: true, source: 'manual' as const }]
+  })
+  await syncNow()
+  assert.ok(store.meals.some((item) => item.clientId === meal.clientId))
+
+  // 另一台设备清除账号数据：服务端数据消失，纪元 +1
+  mock.state.meals = []
+  mock.state.sessions = []
+  mock.state.dataVersion += 1
+
+  await syncNow()
+  assert.equal(store.meals.some((item) => item.clientId === meal.clientId), false, '本机旧副本被清掉')
+  assert.equal(store.sessions.length, 0)
+  assert.equal(mock.state.dataVersion, 1)
+})
+
 test('store: plan completion, adjustments and regeneration persist as distinct versions', async () => {
   const store = useAppStore()
   store.updateProfile({ age: 30, goal: '保持活力', experience: '偶尔运动', availableTimes: ['20 分钟'],
@@ -235,6 +280,47 @@ test('换账号后隐藏其它账号的记录，并可显式并入当前账号',
   assert.equal(store.foreignRecordCount, 0)
   assert.ok(store.sessions.every((item) => item.userId === syncState.user!.id))
   syncState.adoptingLocalData = true
+})
+
+test('换号后重启：上一个账号的 pending 记录不会补传到当前账号', async () => {
+  await deviceLogin()
+  mem.clear()
+  mem.set('twopoles.v1.syncOwner', JSON.stringify('other-account'))
+  mem.set('twopoles.v1.sessions', JSON.stringify([{
+    id: 'foreign-pending', clientId: 'foreign-pending', userId: 'other-account',
+    date: '2026-11-03', exerciseName: '深蹲', type: '其他', completionStatus: 'completed',
+    createdAt: new Date().toISOString(), _sync: 'pending'
+  }]))
+  syncState.lastSyncAt = ''
+  mock.state.sessions = []
+
+  setActivePinia(createPinia())
+  const store = useAppStore()
+  store.init()
+  await bootstrapSync()
+  await syncNow()
+
+  assert.equal(syncState.adoptingLocalData, false, 'owner 仍是上一个账号，不能当成首次登录接管')
+  assert.equal(store.sessions.some((item) => item.userId === 'other-account'), false, '上一个账号的记录不展示')
+  assert.equal(mock.state.sessions.length, 0, '上一个账号的 pending 记录不能上传到当前账号')
+})
+
+test('登出保留未送达的删除队列，同一账号重新登录后继续补传', async () => {
+  await deviceLogin()
+  clearOutbox()
+  const userId = syncState.user!.id
+  enqueue('meal.delete', 'logout-pending-meal', {
+    id: 'logout-pending-meal', clientId: 'logout-pending-meal', userId
+  }, userId)
+  assert.equal(pendingCount(userId), 1)
+
+  await logout()
+  assert.equal(listOutbox().length, 1, '登出不清空未送达的删除')
+  assert.equal(pendingCount(userId), 1, '队列仍按原账号保留')
+
+  await deviceLogin()
+  await flushOutbox()
+  assert.equal(listOutbox().length, 0, '同一账号重新登录后继续补传并清空')
 })
 
 test('换账号不会把上一个账号的档案写进当前账号', async () => {

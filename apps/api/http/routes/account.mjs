@@ -28,7 +28,9 @@ export function createAccountRoutes(api) {
       if (!allow(`wipe:${user.id}`, 5, 60_000)) fail('rate_limited', 429, '清除请求过于频繁')
       const need = confirmation(db, user.id, 'wipe', body)
       if (need) return sendJson(res, need.status, need.body)
-      wipeUser(db, user.id, false)
+      const dataVersion = wipeUser(db, user.id, false)
+      // 让清除方立即拿到新纪元；其它设备在下一次 /sync 的 dataVersion 里发现变化。
+      res.setHeader('X-Data-Version', String(dataVersion))
       audit(db, user.id, 'data.wipe')
       return sendEmpty(res, 204)
     }

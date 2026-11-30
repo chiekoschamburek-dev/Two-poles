@@ -57,9 +57,36 @@ function isPrivateHost(hostname) {
   return !!m && Number(m[1]) >= 16 && Number(m[1]) <= 31
 }
 
-/** Node 源站地址：函数变量 API_ORIGIN 优先，默认走 DNS-only 的 origin 子域（ESA 禁止 fetch 裸 IP） */
-function apiOriginOf(env) {
+/** Node 源站地址：函数变量 API_ORIGIN 优先，默认走 DNS-only 的 origin 子域（ESA 禁止 fetch 裸 IP）。 */
+function rawOriginOf(env) {
   return (readEnv(env, 'API_ORIGIN') || 'http://origin.bupt-empty-classrom.top').replace(/\/+$/, '')
+}
+
+/**
+ * 账号 API 的回源地址。默认必须是 HTTPS：浏览器到 ESA 虽然是 HTTPS，
+ * 但边缘到源站这一段如果走 HTTP，Authorization / Cookie / 请求体都会在公网明文传输。
+ * 本机代理调试可以显式设 ALLOW_INSECURE_API_ORIGIN=true 放行 localhost。
+ * 返回空字符串表示配置不安全，调用方必须拒绝转发，不能静默降级。
+ */
+export function apiOriginOf(env) {
+  const configured = (readEnv(env, 'API_ORIGIN') || 'https://origin.bupt-empty-classrom.top').replace(/\/+$/, '')
+  let url
+  try { url = new URL(configured) } catch { return '' }
+  if (url.protocol === 'https:') return configured
+  const local = ['localhost', '127.0.0.1', '[::1]', '::1'].includes(url.hostname)
+  if (url.protocol === 'http:' && local && readEnv(env, 'ALLOW_INSECURE_API_ORIGIN') === 'true') return configured
+  return ''
+}
+
+/** 静态资产（APK/HTML 兜底）不携带凭据，允许沿用原有 HTTP 源站。 */
+function assetOriginOf(env) {
+  const configured = rawOriginOf(env)
+  try {
+    const url = new URL(configured)
+    return url.protocol === 'https:' || url.protocol === 'http:' ? configured : ''
+  } catch {
+    return ''
+  }
 }
 
 function spaFallback(request, env) {
@@ -72,8 +99,46 @@ function spaFallback(request, env) {
   }
   // 函数路由会接管一切路径：自取 /index.html 会再次进入函数、被上面的守卫拦成 404，
   // 所以从 Node 源站取同一份 dist 的 index.html（try_files 永远 200）；源站不可达时维持原 404。
-  return fetch(apiOriginOf(env) + '/index.html', { headers: { 'x-esa-spa': '1' } })
+  const origin = apiOriginOf(env)
+  if (!origin) return new Response('Not Found', { status: 404 })
+  return fetch(origin + '/index.html', { headers: { 'x-esa-spa': '1' } })
     .catch(() => new Response('Not Found', { status: 404 }))
+}
+
+/**
+ * 默认模型调用前向 Node API 预占当日额度。
+ * 额度服务不可用时不放行：宁可模型暂时不可用，也不让公开入口无上限消耗项目预算。
+ */
+async function reserveQuota(env, model) {
+  const origin = apiOriginOf(env)
+  if (!origin) return { ok: false, status: 503, error: '账号 API 的 API_ORIGIN 必须使用 HTTPS，无法调用额度服务' }
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 5_000)
+  try {
+    const headers = { 'Content-Type': 'application/json' }
+    const secret = readEnv(env, 'LLM_RESERVE_SECRET')
+    if (secret) headers['x-llm-reserve-secret'] = secret
+    const response = await fetch(`${origin}/api/v1/llm/reserve`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ model }),
+      signal: controller.signal
+    })
+    if (response.ok) return { ok: true }
+    let message = ''
+    try {
+      const body = await response.json()
+      message = body?.error || body?.message || ''
+    } catch { /* 额度服务返回了非 JSON */ }
+    if (response.status === 429) return { ok: false, status: 429, error: message || '今日模型调用额度已用完' }
+    if (response.status === 403) return { ok: false, status: 503, error: '额度服务密钥不一致，请检查 LLM_RESERVE_SECRET' }
+    return { ok: false, status: 503, error: message || `额度服务不可用（${response.status}）` }
+  } catch (error) {
+    const aborted = error instanceof Error && error.name === 'AbortError'
+    return { ok: false, status: 503, error: aborted ? '额度服务超时' : '额度服务不可达' }
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 async function handleChat(request, env) {
@@ -138,6 +203,12 @@ async function handleChat(request, env) {
   }
   if (!/^https?:\/\//i.test(chosen.baseUrl)) {
     return json(400, { error: 'base_url 必须以 http:// 或 https:// 开头' })
+  }
+
+  // 只有使用服务端默认模型（项目出钱）才预占额度；用户自带 key 的自定义代理不占预算。
+  if (wantDefault) {
+    const quota = await reserveQuota(env, chosen.model)
+    if (!quota.ok) return json(quota.status, { error: quota.error })
   }
 
   const encoder = new TextEncoder()
@@ -285,9 +356,25 @@ export default {
     // 注意：ESA 运行时禁止 fetch 裸 IP（防 SSRF），源站必须用域名——默认走
     // origin.bupt-empty-classrom.top（DNS 仅解析、直指 Node 主机，不开代理加速），
     // 换服务器时改这条 DNS 记录的值，或改函数变量 API_ORIGIN，无需重新发版。
-    if (path.startsWith('/api/v1/') || path.startsWith('/apk/')) {
+    if (path.startsWith('/api/v1/')) {
+      const origin = apiOriginOf(effectiveEnv)
+      if (!origin) {
+        return json(503, {
+          error: '账号 API 的 API_ORIGIN 必须使用 HTTPS；当前配置会明文转发 Authorization/Cookie。请给源站配置 TLS，或显式设置 ALLOW_INSECURE_API_ORIGIN=true 仅用于本机调试。'
+        })
+      }
       const hasBody = request.method !== 'GET' && request.method !== 'HEAD'
-      return fetch(apiOriginOf(effectiveEnv) + url.pathname + url.search, {
+      return fetch(origin + url.pathname + url.search, {
+        method: request.method,
+        headers: request.headers,
+        body: hasBody ? await request.arrayBuffer() : undefined
+      })
+    }
+    if (path.startsWith('/apk/')) {
+      const origin = assetOriginOf(effectiveEnv)
+      if (!origin) return json(404, { error: '静态资产源站未配置' })
+      const hasBody = request.method !== 'GET' && request.method !== 'HEAD'
+      return fetch(origin + url.pathname + url.search, {
         method: request.method,
         headers: request.headers,
         body: hasBody ? await request.arrayBuffer() : undefined

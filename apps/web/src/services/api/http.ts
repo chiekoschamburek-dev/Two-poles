@@ -26,9 +26,26 @@ const base = normalizeBase(rawBase)
 export const apiBase = `${base}/api/v1`
 
 let accessToken = ''
+/** 当前账号看到的服务端数据纪元；由响应头更新，sync.ts 用它判断是否要在本机清副本。 */
+let dataVersion = 0
 
 export function setAccessToken(token: string) {
   accessToken = token
+}
+
+export function getDataVersion(): number {
+  return dataVersion
+}
+
+export function setDataVersion(version: number) {
+  dataVersion = Number.isFinite(version) && version >= 0 ? version : 0
+}
+
+function captureDataVersion(response: Response) {
+  const raw = response.headers.get('x-data-version')
+  if (raw === null) return
+  const parsed = Number.parseInt(raw, 10)
+  if (Number.isFinite(parsed) && parsed >= 0) dataVersion = parsed
 }
 
 export function clearAccessToken() {
@@ -98,6 +115,7 @@ async function doFetch(path: string, init: ApiRequestInit): Promise<Response> {
   if (init.body !== undefined && !(init.body instanceof FormData)) headers.set('content-type', 'application/json')
   if (accessToken) headers.set('authorization', `Bearer ${accessToken}`)
   if (init.idempotencyKey) headers.set('idempotency-key', init.idempotencyKey)
+  headers.set('x-data-version', String(dataVersion))
   const body = init.body === undefined
     ? undefined
     : init.body instanceof FormData || typeof init.body === 'string' || init.body instanceof Blob
@@ -115,11 +133,14 @@ async function doFetch(path: string, init: ApiRequestInit): Promise<Response> {
 export async function request<T>(path: string, init: ApiRequestInit = {}): Promise<T> {
   if (!apiEnabled) throw new ApiError('local_only', 0, '未配置后端地址，当前为本机模式')
   let response = await doFetch(path, init)
+  captureDataVersion(response)
   const authPath = path.startsWith('/auth/') && !path.startsWith('/auth/delete-account') && path !== '/auth/bind'
   if (response.status === 401 && !init.noRefresh && !authPath) {
     const refreshed = await refreshAccessToken()
-    if (refreshed) response = await doFetch(path, init)
-    else clearAccessToken()
+    if (refreshed) {
+      response = await doFetch(path, init)
+      captureDataVersion(response)
+    } else clearAccessToken()
   }
   if (!response.ok) throw await parseError(response)
   if (response.status === 204) return undefined as T
@@ -130,9 +151,13 @@ export async function request<T>(path: string, init: ApiRequestInit = {}): Promi
 export async function requestBlob(path: string, init: ApiRequestInit = {}): Promise<Blob> {
   if (!apiEnabled) throw new ApiError('local_only', 0, '未配置后端地址，当前为本机模式')
   let response = await doFetch(path, { ...init, timeoutMs: init.timeoutMs ?? 60_000 })
+  captureDataVersion(response)
   if (response.status === 401 && !init.noRefresh) {
     const refreshed = await refreshAccessToken()
-    if (refreshed) response = await doFetch(path, { ...init, timeoutMs: init.timeoutMs ?? 60_000 })
+    if (refreshed) {
+      response = await doFetch(path, { ...init, timeoutMs: init.timeoutMs ?? 60_000 })
+      captureDataVersion(response)
+    }
   }
   if (!response.ok) throw await parseError(response)
   return response.blob()

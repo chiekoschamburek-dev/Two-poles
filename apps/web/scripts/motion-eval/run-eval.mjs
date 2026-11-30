@@ -7,6 +7,7 @@
 // 重采冻结夹具必须走 `--target preview --recapture`（worker/GPU）：dev 强制主线程 CPU，
 // 采到的 landmarks 会改变判定（easy-run 在 CPU 下被判 deadlift，GPU 下才是 running）。
 import { spawn } from 'node:child_process'
+import { evaluateGate, describeGateFailures } from './gate.mjs'
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync } from 'node:fs'
 import { resolve, basename, extname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -345,13 +346,10 @@ async function main() {
   if (noTruth.length) console.log(`缺真值标注（只出耗时与识别结果，不出准确率）：${noTruth.join(', ')}`)
 
   if (gate) {
-    const failed = results.filter(r => r.gate && Object.values(r.gate).includes(false))
-    if (failed.length) {
-      console.error(`\n门禁失败：${failed.map(r => r.clip).join(', ')}`)
-      for (const row of failed) {
-        const bad = Object.entries(row.gate).filter(([, hit]) => hit === false).map(([key]) => key)
-        console.error(`  ${row.clip}: ${bad.join(', ')}`)
-      }
+    const verdict = evaluateGate(results)
+    if (!verdict.passed) {
+      console.error('\n门禁失败：')
+      for (const line of describeGateFailures(verdict)) console.error(line)
       process.exitCode = 1
     } else {
       console.log('\n门禁通过：全部素材 action/view/count 命中 provisional 真值')

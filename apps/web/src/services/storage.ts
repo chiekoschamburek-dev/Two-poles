@@ -51,6 +51,7 @@ const KEYS = {
   analyses: 'twopoles.v1.analyses',
   syncMeta: 'twopoles.v1.syncMeta',
   syncOwner: 'twopoles.v1.syncOwner',
+  dataVersions: 'twopoles.v1.dataVersions',
   outbox: 'twopoles.v1.outbox',
   conflicts: 'twopoles.v1.conflicts'
 } as const
@@ -295,6 +296,22 @@ export function readSyncOwner(): string {
 
 export function writeSyncOwner(userId: string): boolean {
   return writeJson(KEYS.syncOwner, userId)
+}
+
+/**
+ * 每个账号最后一次见到的服务端数据纪元。与服务端 user_data_version 对应；
+ * 纪元变大说明数据在其它设备被清除，客户端要清掉本机副本再全量拉取。
+ */
+export function readDataVersion(userId: string): number {
+  const map = readJson<Record<string, unknown>>(KEYS.dataVersions, {})
+  const value = map[userId]
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0
+}
+
+export function writeDataVersion(userId: string, version: number): boolean {
+  const map = readJson<Record<string, unknown>>(KEYS.dataVersions, {})
+  map[userId] = version
+  return writeJson(KEYS.dataVersions, map)
 }
 
 export function readOutbox<T>(): T[] {

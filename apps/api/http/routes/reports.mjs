@@ -4,6 +4,7 @@ export function createReportsRoutes(api) {
   const {
     analysisJson,
     buildWeeklyReport,
+    dataVersionOf,
     db,
     fail,
     isoLocal,
@@ -97,6 +98,7 @@ export function createReportsRoutes(api) {
       `).run(user.id, serverTime)
       return sendJson(res, 200, {
         serverTime,
+        dataVersion: dataVersionOf(db, user.id),
         profile: profileChanged ? profileJson(profileRow) : null,
         privacy: privacyChanged ? privacyJson(privacyRow) : null,
         sessions: sessionRows.filter((row) => !row.deleted_at).map(sessionJson),

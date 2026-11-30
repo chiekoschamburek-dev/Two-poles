@@ -20,6 +20,8 @@ export interface OutboxOp {
   id: string
   kind: OutboxKind
   clientId: string
+  /** 这条操作属于哪个账号；登出后保留，换号后不会补传到另一个账号。旧数据可能没有。 */
+  userId?: string
   payload: unknown
   createdAt: string
   attempts: number
@@ -50,7 +52,25 @@ export function listOutbox(): OutboxOp[] {
   return read().sort((a, b) => a.createdAt.localeCompare(b.createdAt))
 }
 
-export function enqueue(kind: OutboxKind, clientId: string, payload: unknown): OutboxOp {
+/** 旧队列没有 userId 时，尽量从记录本体推断归属，避免换号后被带到别的账号。 */
+export function opOwner(op: OutboxOp): string {
+  if (op.userId) return op.userId
+  const payload = op.payload as { userId?: unknown; id?: unknown; session?: { userId?: unknown } } | null
+  if (typeof payload?.userId === 'string') return payload.userId
+  // session.feedback 的归属在 payload.session 里；profile.update 的 id 就是账号 id。
+  if (typeof payload?.session?.userId === 'string') return payload.session.userId
+  if (op.kind === 'profile.update' && typeof payload?.id === 'string') return payload.id
+  return ''
+}
+
+export function listOutboxFor(userId: string): OutboxOp[] {
+  return listOutbox().filter((op) => {
+    const owner = opOwner(op)
+    return !owner || owner === userId
+  })
+}
+
+export function enqueue(kind: OutboxKind, clientId: string, payload: unknown, userId?: string): OutboxOp {
   const now = new Date().toISOString()
   const ops = read()
   let filtered = ops
@@ -112,6 +132,7 @@ export function enqueue(kind: OutboxKind, clientId: string, payload: unknown): O
     id: newId(),
     kind,
     clientId,
+    ...(userId ? { userId } : {}),
     payload,
     createdAt: now,
     attempts: 0,
@@ -135,6 +156,15 @@ export function clearOutbox() {
   write([])
 }
 
-export function pendingCount(): number {
-  return read().filter((op) => op.status === 'pending').length
+/** 只清掉某个账号（以及没有归属的旧操作）的队列，不动另一个账号还没送达的写入。 */
+export function clearOutboxFor(userId: string) {
+  write(read().filter((op) => {
+    const owner = opOwner(op)
+    return owner && owner !== userId
+  }))
+}
+
+export function pendingCount(userId?: string): number {
+  const ops = userId ? listOutboxFor(userId) : read()
+  return ops.filter((op) => op.status === 'pending').length
 }

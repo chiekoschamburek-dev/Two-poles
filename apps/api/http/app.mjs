@@ -26,6 +26,7 @@ import {
 } from '../auth.mjs'
 import { buildWeeklyReport, isoLocal, mondayOf, timeInZone, todayIso, weekDates } from '../report.mjs'
 import { createHealthRoutes } from './routes/health.mjs'
+import { createLlmRoutes } from './routes/llm.mjs'
 import { createAuthRoutes } from './routes/auth.mjs'
 import { createAccountRoutes } from './routes/account.mjs'
 import { createSessionsRoutes } from './routes/sessions.mjs'
@@ -698,8 +699,23 @@ export function exportPayload(db, userId, format) {
   return '\ufeff' + [head, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n')
 }
 
+function dataVersionOf(db, userId) {
+  const row = db.prepare('SELECT version FROM user_data_version WHERE user_id = ?').get(userId)
+  return Number(row?.version ?? 0)
+}
+
+/** 清除数据时递增账号纪元；返回新版本，供响应头让客户端同步。 */
+function bumpDataVersion(db, userId) {
+  const now = nowIso()
+  db.prepare(`
+    INSERT INTO user_data_version (user_id, version, updated_at) VALUES (?, 1, ?)
+    ON CONFLICT(user_id) DO UPDATE SET version = version + 1, updated_at = excluded.updated_at
+  `).run(userId, now)
+  return dataVersionOf(db, userId)
+}
+
 function wipeUser(db, userId, deleteUser) {
-  transaction(db, () => {
+  return transaction(db, () => {
     const mealIds = db.prepare('SELECT id FROM meal_records WHERE user_id = ?').all(userId).map((row) => row.id)
     for (const mealId of mealIds) db.prepare('DELETE FROM meal_items WHERE meal_record_id = ?').run(mealId)
     const planIds = db.prepare('SELECT id FROM plans WHERE user_id = ?').all(userId).map((row) => row.id)
@@ -718,7 +734,14 @@ function wipeUser(db, userId, deleteUser) {
     db.prepare('DELETE FROM confirm_tokens WHERE user_id = ?').run(userId)
     db.prepare('DELETE FROM idempotency_keys WHERE user_id = ?').run(userId)
     db.prepare('DELETE FROM audit_events WHERE user_id = ?').run(userId)
-    if (deleteUser) db.prepare('DELETE FROM users WHERE id = ?').run(userId)
+    if (deleteUser) {
+      db.prepare('DELETE FROM user_data_version WHERE user_id = ?').run(userId)
+      db.prepare('DELETE FROM users WHERE id = ?').run(userId)
+      return 0
+    }
+    // 清除数据但保留账号：递增纪元，让其它设备下次同步时清掉旧副本，
+    // 同时让清除前排队的写入（旧纪元）被拒绝。
+    return bumpDataVersion(db, userId)
   })
 }
 
@@ -727,7 +750,8 @@ const RETENTION_DAYS = {
   idempotency: 30,
   audit: 180,
   exportJob: 30,
-  anonymousUser: 30
+  anonymousUser: 30,
+  llmUsage: 30
 }
 
 /**
@@ -746,6 +770,8 @@ export function pruneHistory(db, now = Date.now()) {
       .run(daysAgo(RETENTION_DAYS.audit)).changes),
     exportJobs: Number(db.prepare("DELETE FROM export_jobs WHERE created_at < ? AND status <> 'pending'")
       .run(daysAgo(RETENTION_DAYS.exportJob)).changes),
+    llmUsage: Number(db.prepare('DELETE FROM llm_usage WHERE day < ?')
+      .run(daysAgo(RETENTION_DAYS.llmUsage).slice(0, 10)).changes),
     users: 0
   }
   // 只清理“没有任何数据”的匿名设备账号：/auth/device 每次调用都会建号，
@@ -857,6 +883,14 @@ export function createApiServer(options = {}) {
   const allowedOrigins = options.corsOrigins ?? (process.env.CORS_ORIGINS
     ? process.env.CORS_ORIGINS.split(',').map((origin) => origin.trim()).filter(Boolean)
     : ['http://localhost:5173', 'http://127.0.0.1:5173'])
+  const positiveInt = (value, fallback) => {
+    const parsed = Number(value)
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback
+  }
+  const llmDailyLimit = positiveInt(options.llmDailyLimit ?? process.env.LLM_DAILY_REQUEST_LIMIT, 200)
+  const llmIpDailyLimit = positiveInt(options.llmIpDailyLimit ?? process.env.LLM_IP_DAILY_REQUEST_LIMIT, 40)
+  const llmIpMinuteLimit = positiveInt(options.llmIpMinuteLimit ?? process.env.LLM_IP_MINUTE_REQUEST_LIMIT, 6)
+  const llmReserveSecret = options.llmReserveSecret ?? process.env.LLM_RESERVE_SECRET ?? ''
   const allow = createRateLimiter()
   /**
    * 登录失败计数：只统计失败、成功即清零。正常用户反复登录不会被锁，
@@ -981,7 +1015,8 @@ export function createApiServer(options = {}) {
       res.setHeader('Access-Control-Allow-Credentials', 'true')
     }
     res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS')
-    res.setHeader('Access-Control-Allow-Headers', 'content-type,authorization,idempotency-key,if-match')
+    res.setHeader('Access-Control-Allow-Headers', 'content-type,authorization,idempotency-key,if-match,x-data-version')
+    res.setHeader('Access-Control-Expose-Headers', 'X-Data-Version')
   }
 
   function requireUser(req) {
@@ -1012,6 +1047,24 @@ export function createApiServer(options = {}) {
     const body = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) ? await readBody(req) : {}
     // 请求级依赖：url 供分页/查询参数，user 供需要登录态的路由（未登录为 null，不抛错）
     const user = userFromRequest(req, db, secret)
+    const dataVersion = user ? dataVersionOf(db, user.id) : 0
+    if (user) res.setHeader('X-Data-Version', String(dataVersion))
+
+    // 账号数据已在其它设备清除后，旧客户端（或清除前排队的写入）不能继续写回。
+    // 没有携带版本头的旧客户端按 0 处理：只有账号被清除过（版本 > 0）才会被拒绝；
+    // 从未清除过的账号仍然兼容旧客户端。清除接口本身和认证接口不拦。
+    const mutating = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)
+    if (user && mutating && !path.startsWith('/auth/') && path !== '/data/wipe') {
+      const parsed = Number.parseInt(String(req.headers['x-data-version'] ?? '0'), 10)
+      const clientVersion = Number.isFinite(parsed) ? parsed : 0
+      if (clientVersion < dataVersion) {
+        return sendJson(res, 409, {
+          code: 'data_stale',
+          message: '账号数据已在其它设备清除，请重新同步后再试',
+          detail: { dataVersion }
+        })
+      }
+    }
 
     for (const handleRoute of routeHandlers) {
       const result = await handleRoute({ path, method, body, ip, url, user }, req, res)
@@ -1034,6 +1087,7 @@ export function createApiServer(options = {}) {
     buildWeeklyReport,
     clearRefreshCookie,
     confirmation,
+    dataVersionOf,
     db,
     fail,
     findAnalysis,
@@ -1052,6 +1106,10 @@ export function createApiServer(options = {}) {
     join,
     jsonParse,
     latestPlan,
+    llmDailyLimit,
+    llmIpDailyLimit,
+    llmIpMinuteLimit,
+    llmReserveSecret,
     loginBlocked,
     loginFailures,
     mealJson,
@@ -1099,6 +1157,7 @@ export function createApiServer(options = {}) {
 
   const routeHandlers = [
     createHealthRoutes(api),
+    createLlmRoutes(api),
     createAuthRoutes(api),
     createAccountRoutes(api),
     createSessionsRoutes(api),

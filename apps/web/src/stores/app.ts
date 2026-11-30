@@ -31,7 +31,7 @@ import type { LlmConfig, LlmDefaultStatus, PlanDraft, PlanDraftState, PlanSource
 import { weekDates, weekStart } from '@/services/weekRules'
 import { WELLNESS_DISMISS_KEY } from '@/services/wellnessCards'
 import { toISODate } from '@/utils/time'
-import { clearStoredState, loadStoredState, normalizeAdjustmentResolutions, saveStoredState, clearSyncMeta } from '@/services/storage'
+import { clearStoredState, loadStoredState, normalizeAdjustmentResolutions, saveStoredState, clearSyncMeta, writeSyncOwner } from '@/services/storage'
 import { addConflict, bootstrapSync, canUploadRecord, clearAllConflicts, clearConflict, configureSync, enqueueSync, refreshPending, syncState } from '@/services/sync'
 import type { RemoteAdjustmentResolution } from '@/services/api/adjustments'
 import { listOutbox, removeOp } from '@/services/outbox'
@@ -223,9 +223,12 @@ export const useAppStore = defineStore('app', () => {
     return syncState.user?.id || allProfile.value?.id || 'demo-user'
   }
 
-  /** 已经属于另一个账号的记录：换号后只留在本机，补传与回写都要跳过 */
+  /**
+   * 已经属于另一个账号的记录：只留在本机，补传与回写都要跳过。
+   * 与 adoptingLocalData 无关——首次接管只接纳没有归属的旧记录，不能顺手接管另一个账号。
+   */
   function belongsToOtherAccount(item: { userId?: string }): boolean {
-    if (!syncState.user || syncState.adoptingLocalData) return false
+    if (!syncState.user) return false
     const owner = item.userId
     return !!owner && owner !== 'demo-user' && owner !== syncState.user.id
   }
@@ -239,7 +242,7 @@ export const useAppStore = defineStore('app', () => {
 
   /** 换账号后本机仍留着的另一个账号的记录：不上传，但要让用户看得见、可显式并入 */
   const foreignRecordCount = computed(() => {
-    if (!syncState.user || syncState.adoptingLocalData) return 0
+    if (!syncState.user) return 0
     return allSessions.value.filter(item => belongsToOtherAccount(item)).length
       + allMeals.value.filter(item => belongsToOtherAccount(item)).length
       + allAnalyses.value.filter(item => belongsToOtherAccount(item)).length
@@ -247,7 +250,7 @@ export const useAppStore = defineStore('app', () => {
 
   /** 另一个账号的周计划：计划按账号隔离，不参与“并入”，只在本机保留 */
   const foreignPlanCount = computed(() => {
-    if (!syncState.user || syncState.adoptingLocalData) return 0
+    if (!syncState.user) return 0
     return allPlans.value.filter(item => belongsToOtherAccount(item)).length
       + allPlanHistory.value.filter(item => belongsToOtherAccount(item)).length
   })
@@ -563,6 +566,60 @@ export const useAppStore = defineStore('app', () => {
     warnForeignRecords()
   }
 
+  /**
+   * 服务端数据纪元变大：账号数据已在另一台设备被清除。
+   * 只清当前账号（以及没有归属的旧记录），其它账号留在本机的数据不动。
+   */
+  function resetLocalDataForCurrentAccount() {
+    const me = syncState.user?.id
+    if (!me) return
+    const isForeign = (item: { userId?: string }) => !!item.userId && item.userId !== 'demo-user' && item.userId !== me
+
+    const removedMeals = allMeals.value.filter((item) => !isForeign(item))
+    const removedAnalyses = allAnalyses.value.filter((item) => !isForeign(item))
+    for (const meal of removedMeals) {
+      if (meal.photoId) void deleteMealPhoto(meal.photoId).catch(() => { /* 清理失败不影响主数据重置 */ })
+    }
+    for (const analysis of removedAnalyses) {
+      const refs = analysis.findings.map((finding) => finding.keyframeRef).filter((ref): ref is string => !!ref)
+      void deleteAnalysisKeyframes(refs).catch(() => { /* 清理失败不影响主数据重置 */ })
+      void deleteMotionSeries([analysis.id]).catch(() => { /* 清理失败不影响主数据重置 */ })
+    }
+
+    allSessions.value = allSessions.value.filter(isForeign)
+    allMeals.value = allMeals.value.filter(isForeign)
+    allAnalyses.value = allAnalyses.value.filter(isForeign)
+    allPlans.value = allPlans.value.filter(isForeign)
+    allPlanHistory.value = allPlanHistory.value.filter(isForeign)
+    if (allProfile.value && !isForeign({ userId: allProfile.value.id })) allProfile.value = null
+    privacy.value = {
+      cameraEnabled: true,
+      exportFormat: 'json',
+      showEnergyEstimate: false,
+      saveFoodPhotoLocally: true,
+      saveMotionSeriesLocally: false
+    }
+    adjustmentResolutions.value = {}
+    planFeedbackText.value = ''
+    planDraftState.value = {
+      status: 'idle',
+      loadingStage: null,
+      questions: [],
+      answers: {},
+      draft: null,
+      error: '',
+      warnings: []
+    }
+    lastDraftRequest = undefined
+    persistState()
+    showToast({
+      type: 'info',
+      title: '本机副本已重置',
+      message: '账号数据已在其它设备清除，已重新拉取服务端数据。',
+      duration: 5000
+    })
+  }
+
   function configureSyncHandlers() {
     configureSync({
       getUploadBatch,
@@ -574,6 +631,7 @@ export const useAppStore = defineStore('app', () => {
       markPlanSynced,
       markAnalysisSynced,
       markAdjustmentResolved,
+      resetLocalData: resetLocalDataForCurrentAccount,
       markConflict
     })
   }
@@ -609,6 +667,8 @@ export const useAppStore = defineStore('app', () => {
     for (const item of allMeals.value) adopt(item)
     for (const item of allAnalyses.value) adopt(item)
     if (moved) {
+      // 显式并入后，本机数据归当前账号所有；之后重启按“同一账号”处理。
+      writeSyncOwner(me)
       persistState()
       refreshPending()
     }
