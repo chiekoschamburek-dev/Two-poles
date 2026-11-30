@@ -315,7 +315,9 @@ $env:PYTHONPATH="."; python tools\score_on_annotations.py --labels data\cafeteri
 
 ### 8.4 DINOv2 + MLP 实验线（2026-11-30）
 
-DINOv2 冻结特征 + 2 层 MLP 头，是目前真实场景候选召回最强的一版；只覆盖 FoodSeg103 的 103 类，**没有未收录头**。
+DINOv2 冻结特征 + 2 层 MLP 头，是目前真实场景候选召回最强的一版。提供两个 checkpoint：
+- `dinov2_mlp`：103 类已知食材，食材质量最好，但没有开集头；
+- `dinov2_unknown`：103 类 + 第 104 类「未收录」，单模型开集，但已知食材指标会下降。
 
 ```powershell
 # 1) 抽特征（B0/DINOv2/CLIP；只需跑一次，约 10 分钟）
@@ -324,8 +326,12 @@ DINOv2 冻结特征 + 2 层 MLP 头，是目前真实场景候选召回最强的
 # 2) 用 DINOv2 特征训练 MLP 头 → runs/ing_dinov2_mlp/best.pt
 .\.venv\Scripts\python.exe tools\train_dinov2_head.py
 
+# 2b) 带未收录头 → runs/ing_dinov2_unknown/best.pt（会额外抽未知池特征）
+.\.venv\Scripts\python.exe tools\train_dinov2_unknown.py
+
 # 3) 推理：默认阈值来自 FoodSeg103 val；真实照片建议从 0.3 起试
 .\.venv\Scripts\python.exe food.py ingest "照片.jpg" --backend dinov2_mlp --threshold 0.3
+.\.venv\Scripts\python.exe food.py ingest "照片.jpg" --backend dinov2_unknown --threshold 0.3
 ```
 
 | 方案 | FS test mAP | FS micro-F1 | gold100 最佳 F1 | gold Top-3 |
@@ -337,9 +343,11 @@ DINOv2 冻结特征 + 2 层 MLP 头，是目前真实场景候选召回最强的
 注意：
 - 0.283 是在 gold100 上重新选阈值得到的；直接用 FoodSeg103 val 的阈值迁移，gold F1 只有 0.189–0.266，**真实部署必须在真实照片上校准阈值**。
 - Top-k 是阈值无关的，更适合候选 UI：Top-3 58.1%、Top-5 72.0%、Top-10 87.3%（B0 微调是 32.3%/37.6%/49.5%）。
-- `dinov2_mlp` 没有开集头；需要「未收录」判断时用默认 `b0` backend（`runs/ing_unknown`）。
+- `dinov2_unknown` 的开集头：unknown_head AUROC **0.941**、未知检出 **72.7%** @94.9% 已知接受（B0 `ing_unknown` 是 0.955 / 77.3%）；代价是已知食材下降：FS test mAP 0.540、gold100 最佳 F1 0.221、Top-3 54.8%（103 类版是 0.548 / 0.283 / 58.1%）。
+- 取舍：要最高食材质量用 `dinov2_mlp`；要单模型开集用 `dinov2_unknown`；两者都要优先考虑「103 类食材头 + 独立二分类未知头」，而不是把未知类塞进同一个多标签头。
+- 未知评测集是 Food-101 的 23 个未覆盖类（1,610 张），与已知集（FoodSeg103）存在数据集风格差异，AUROC 可能偏乐观；真实食堂里的未知菜还需要另测。
 - DINOv2 ViT-B/14 约 86M，适合服务端 GPU；手机端需要蒸馏/量化。
-- 特征在 `data/cafeteria_web/probe/`、checkpoint 在 `runs/ing_dinov2_mlp/`（都被 `.gitignore` 忽略）；代码工具 `tools/probe_pretrained.py`、`tools/train_dinov2_head.py`、`foodkit/dinov2_head.py` 入库。
+- 特征在 `data/cafeteria_web/probe/`、checkpoint 在 `runs/ing_dinov2_mlp/` 与 `runs/ing_dinov2_unknown/`（都被 `.gitignore` 忽略）；代码工具 `tools/probe_pretrained.py`、`tools/train_dinov2_head.py`、`tools/train_dinov2_unknown.py`、`foodkit/dinov2_head.py` 入库。
 
 ## 9. 边界（本工程明确不做）
 

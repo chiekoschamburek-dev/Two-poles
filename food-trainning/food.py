@@ -401,19 +401,36 @@ def cmd_ingest_dinov2(args) -> int:
     from foodkit.engine import get_device
 
     device = get_device(args.device)
-    run_dir = Path(args.dinov2_run)
+    backend = getattr(args, "backend", "dinov2_mlp")
+    run_dir = Path(args.dinov2_run) if args.dinov2_run else (
+        DEFAULT_RUNS / ("ing_dinov2_unknown" if backend == "dinov2_unknown" else "ing_dinov2_mlp"))
     weight = run_dir / "best.pt"
     if not weight.is_file():
-        raise SystemExit(f"缺少 {weight}；先运行 tools/train_dinov2_head.py")
+        raise SystemExit(f"缺少 {weight}；先运行 tools/train_dinov2_head.py 或 tools/train_dinov2_unknown.py")
     image_path = Path(args.image)
-    state, selected, _ = predict(image_path, run_dir, device,
-                                 threshold=args.threshold, topk=args.topk)
+    state, selected, _, unknown_probability = predict(image_path, run_dir, device,
+                                                      threshold=args.threshold, topk=args.topk)
     threshold = float(state.get("threshold", 0.5)) if args.threshold is None else float(args.threshold)
     described = mapping.describe(selected)
+    if unknown_probability is not None:
+        unknown_threshold = float(state.get("unknown_threshold", 0.5))
+        known_score = 1.0 - unknown_probability
+        open_set = {
+            "available": True,
+            "score_name": "unknown_head",
+            "score": round(known_score, 4),
+            "threshold": round(unknown_threshold, 4),
+            "unknown": bool(known_score < unknown_threshold),
+            "unknown_detection_rate": round(float(state.get("unknown_detection_rate", float("nan"))), 4),
+        }
+        known_count = len(state["class_names"]) - 1
+    else:
+        open_set = {"available": False, "reason": "当前 checkpoint 没有未收录头"}
+        known_count = len(state["class_names"])
     result = {
         "image": str(image_path),
         "model": str(run_dir),
-        "backend": "dinov2_mlp",
+        "backend": backend,
         "input_size": int(state.get("input_size", 336)),
         "confidence_threshold": threshold,
         "ingredients": described["items"],
@@ -421,16 +438,19 @@ def cmd_ingest_dinov2(args) -> int:
         "categories": described["categories"],
         "coverage_8": described["coverage"],
         "missing_8": described["missing_coverage"],
-        "open_set": {"available": False, "reason": "dinov2_mlp 暂无未收录头"},
-        "caveat": "dinov2_mlp 是 FoodSeg103 103 类闭集候选，没有未收录头；结果必须人工确认。",
+        "open_set": open_set,
+        "caveat": ("dinov2_unknown 含未收录头；食材仍是 103 类闭集候选，必须人工确认。"
+                   if open_set.get("available")
+                   else "dinov2_mlp 是 103 类闭集候选，没有未收录头；必须人工确认。"),
     }
     if args.json:
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
 
     print(f"图片：{image_path}")
+    suffix = " + 未收录" if open_set.get("available") else ""
     print(f"模型：{run_dir}（DINOv2 冻结特征 + MLP，{result['input_size']}px，"
-          f"{len(state['class_names'])} 类）｜置信度阈值 {threshold:.2f}")
+          f"{known_count} 类{suffix}）｜置信度阈值 {threshold:.2f}")
     if described["items"]:
         print(f"识别到 {len(described['items'])} 样：")
         for category, items in described["by_category"].items():
@@ -440,13 +460,21 @@ def cmd_ingest_dinov2(args) -> int:
         print("  没有达到阈值的食材（可能整张图都不在已知类别里）")
     covered = described["coverage"]
     print(f"8 类覆盖：{len(covered)}/8（{'、'.join(covered) if covered else '无'}）")
-    print("开集判断：dinov2_mlp 暂无未收录头，只输出 103 类已知食材候选。")
+    if open_set.get("available"):
+        if open_set["unknown"]:
+            print(f"⚠ 开集判断：判为**未收录菜品**（unknown_head 已知分 {open_set['score']:.3f} "
+                  f"< 阈值 {open_set['threshold']:.3f}）。建议手动录入。")
+        else:
+            print(f"开集判断：已知菜品（unknown_head 已知分 {open_set['score']:.3f}）"
+                  f"；未知检出率 {open_set['unknown_detection_rate']:.0%}，别把它当保险")
+    else:
+        print("开集判断：当前 checkpoint 没有未收录头，只输出已知类候选。")
     print("提醒：结果只是候选，请人工确认后再记录。")
     return 0
 
 
 def cmd_ingest(args) -> int:
-    if getattr(args, "backend", "b0") == "dinov2_mlp":
+    if getattr(args, "backend", "b0") in ("dinov2_mlp", "dinov2_unknown"):
         return cmd_ingest_dinov2(args)
     import numpy as np
     import torch
@@ -699,10 +727,12 @@ def build_parser() -> argparse.ArgumentParser:
     ingest.add_argument("image", type=Path)
     ingest.add_argument("--ingredient-run", type=Path, default=DEFAULT_RUNS / "ing_unknown",
                         help="b0 backend 的模型目录（默认带「未收录」头）")
-    ingest.add_argument("--backend", choices=["b0", "dinov2_mlp"], default="b0",
-                        help="b0=现有 EfficientNet-B0 多标签；dinov2_mlp=DINOv2 冻结特征 + MLP（实验线）")
-    ingest.add_argument("--dinov2-run", type=Path, default=DEFAULT_RUNS / "ing_dinov2_mlp",
-                        help="dinov2_mlp backend 的 checkpoint 目录")
+    ingest.add_argument("--backend", choices=["b0", "dinov2_mlp", "dinov2_unknown"], default="b0",
+                        help="b0=EfficientNet-B0 多标签；dinov2_mlp=DINOv2+MLP（103 类）；"
+                             "dinov2_unknown=DINOv2+MLP（103 类 + 未收录）")
+    ingest.add_argument("--dinov2-run", type=Path, default=None,
+                        help="DINOv2 checkpoint 目录；默认 dinov2_mlp=runs/ing_dinov2_mlp、"
+                             "dinov2_unknown=runs/ing_dinov2_unknown")
     ingest.add_argument("--data", type=Path, default=DEFAULT_DATA / "foodseg103")
     ingest.add_argument("--threshold", type=float, default=None,
                         help="默认取 runs/<run>/metrics.json 里验证集选出的阈值")

@@ -91,11 +91,15 @@ def predict(image_path: Path, run_dir: Path, device: torch.device,
         logits = head(torch.tensor(feature, dtype=torch.float32, device=device).unsqueeze(0))
         logits = logits.float().cpu().numpy()[0]
     probabilities = 1.0 / (1.0 + np.exp(-logits.astype(np.float64)))
-    order = np.argsort(-probabilities)
+    has_unknown = bool(state.get("has_unknown", len(state["class_names"]) > 103))
+    known_count = len(state["class_names"]) - (1 if has_unknown else 0)
+    known_probabilities = probabilities[:known_count]
+    unknown_probability = float(probabilities[known_count]) if has_unknown else None
+    order = np.argsort(-known_probabilities)
     default_threshold = float(state.get("threshold", 0.5))
     use_threshold = default_threshold if threshold is None else float(threshold)
     selected = [
-        (state["source_classes"][index].strip(), float(probabilities[index]))
-        for index in order[:topk] if probabilities[index] >= use_threshold
+        (state["source_classes"][index].strip(), float(known_probabilities[index]))
+        for index in order[:topk] if known_probabilities[index] >= use_threshold
     ]
-    return state, selected, probabilities
+    return state, selected, known_probabilities, unknown_probability
