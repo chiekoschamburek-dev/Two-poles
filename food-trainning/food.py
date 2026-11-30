@@ -402,8 +402,11 @@ def cmd_ingest_dinov2(args) -> int:
 
     device = get_device(args.device)
     backend = getattr(args, "backend", "dinov2_mlp")
-    run_dir = Path(args.dinov2_run) if args.dinov2_run else (
-        DEFAULT_RUNS / ("ing_dinov2_unknown" if backend == "dinov2_unknown" else "ing_dinov2_mlp"))
+    default_run = {
+        "dinov2_unknown": "ing_dinov2_unknown",
+        "dinov2_hybrid": "ing_dinov2_hybrid",
+    }.get(backend, "ing_dinov2_mlp")
+    run_dir = Path(args.dinov2_run) if args.dinov2_run else DEFAULT_RUNS / default_run
     weight = run_dir / "best.pt"
     if not weight.is_file():
         raise SystemExit(f"缺少 {weight}；先运行 tools/train_dinov2_head.py 或 tools/train_dinov2_unknown.py")
@@ -423,10 +426,11 @@ def cmd_ingest_dinov2(args) -> int:
             "unknown": bool(known_score < unknown_threshold),
             "unknown_detection_rate": round(float(state.get("unknown_detection_rate", float("nan"))), 4),
         }
-        known_count = len(state["class_names"]) - 1
+        known_count = int(state.get("known_count") or (
+            len(state["class_names"]) - (1 if len(state["class_names"]) > 103 else 0)))
     else:
         open_set = {"available": False, "reason": "当前 checkpoint 没有未收录头"}
-        known_count = len(state["class_names"])
+        known_count = int(state.get("known_count") or len(state["class_names"]))
     result = {
         "image": str(image_path),
         "model": str(run_dir),
@@ -474,7 +478,7 @@ def cmd_ingest_dinov2(args) -> int:
 
 
 def cmd_ingest(args) -> int:
-    if getattr(args, "backend", "b0") in ("dinov2_mlp", "dinov2_unknown"):
+    if getattr(args, "backend", "b0") in ("dinov2_mlp", "dinov2_unknown", "dinov2_hybrid"):
         return cmd_ingest_dinov2(args)
     import numpy as np
     import torch
@@ -727,12 +731,15 @@ def build_parser() -> argparse.ArgumentParser:
     ingest.add_argument("image", type=Path)
     ingest.add_argument("--ingredient-run", type=Path, default=DEFAULT_RUNS / "ing_unknown",
                         help="b0 backend 的模型目录（默认带「未收录」头）")
-    ingest.add_argument("--backend", choices=["b0", "dinov2_mlp", "dinov2_unknown"], default="b0",
+    ingest.add_argument("--backend", choices=["b0", "dinov2_mlp", "dinov2_unknown", "dinov2_hybrid"],
+                        default="b0",
                         help="b0=EfficientNet-B0 多标签；dinov2_mlp=DINOv2+MLP（103 类）；"
-                             "dinov2_unknown=DINOv2+MLP（103 类 + 未收录）")
+                             "dinov2_unknown=DINOv2+MLP（103 类 + 未收录）；"
+                             "dinov2_hybrid=103 类食材头 + 独立未收录头（推荐）")
     ingest.add_argument("--dinov2-run", type=Path, default=None,
                         help="DINOv2 checkpoint 目录；默认 dinov2_mlp=runs/ing_dinov2_mlp、"
-                             "dinov2_unknown=runs/ing_dinov2_unknown")
+                             "dinov2_unknown=runs/ing_dinov2_unknown、"
+                             "dinov2_hybrid=runs/ing_dinov2_hybrid")
     ingest.add_argument("--data", type=Path, default=DEFAULT_DATA / "foodseg103")
     ingest.add_argument("--threshold", type=float, default=None,
                         help="默认取 runs/<run>/metrics.json 里验证集选出的阈值")

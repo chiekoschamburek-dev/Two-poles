@@ -1,12 +1,11 @@
-"""DINOv2 冻结特征 + MLP 食材头（dinov2_mlp backend）。
+"""DINOv2 冻结特征 + MLP 食材头 / 双头（食材 + 未收录）。
 
 设计：
 - 主干固定为 timm 的 `vit_base_patch14_dinov2.lvd142m`，不微调；
-- 头是一个 2 层 MLP（与 tools/train_dinov2_head.py 训练时一致）；
+- `dinov2_mlp`：103 类食材 MLP；
+- `dinov2_unknown`：104 类 MLP（103 食材 + 未收录）；
+- `dinov2_dual`：103 类食材 MLP + 独立二分类未知头，共享同一次 DINOv2 前向；
 - 特征标准化参数、类别名、阈值都随 checkpoint 保存，推理不依赖训练环境。
-
-这是实验线（2026-11-30）：FoodSeg103 test mAP 0.548 / micro-F1 0.650，
-gold100 人工金标准 F1 0.283 / Top-3 58%。仅覆盖 FoodSeg103 的 103 类，没有未收录头。
 """
 
 from __future__ import annotations
@@ -38,6 +37,18 @@ class MLPHead(nn.Module):
         return self.net(x)
 
 
+class BinaryHead(nn.Module):
+    def __init__(self, d_in: int = 768, hidden: int = 256, dropout: float = 0.3):
+        super().__init__()
+        self.net = nn.Sequential(
+            nn.Linear(d_in, hidden), nn.BatchNorm1d(hidden), nn.GELU(), nn.Dropout(dropout),
+            nn.Linear(hidden, 1),
+        )
+
+    def forward(self, x):
+        return self.net(x).squeeze(-1)
+
+
 def build_transform(size: int = DINOV2_SIZE):
     return transforms.Compose([
         transforms.Resize(size, interpolation=transforms.InterpolationMode.BICUBIC),
@@ -48,16 +59,35 @@ def build_transform(size: int = DINOV2_SIZE):
 
 
 def load_checkpoint(path: Path, device: torch.device):
+    """返回 (state, ingredient_head, unknown_head)。unknown_head 可能为 None。"""
     state = torch.load(Path(path), map_location="cpu", weights_only=True)
-    head = MLPHead(
-        d_in=len(state["scaler_mean"]),
-        hidden=int(state["hidden"]),
-        dropout=float(state["dropout"]),
-        d_out=len(state["class_names"]),
-    ).to(device)
+    d_in = len(state["scaler_mean"])
+    if state.get("kind") == "dinov2_hybrid":
+        ingredient = MLPHead(d_in, int(state["hidden"]), float(state["dropout"]),
+                             len(state["class_names"])).to(device)
+        ingredient.load_state_dict(state["ingredient_model"])
+        ingredient.eval()
+        unknown = MLPHead(d_in, int(state.get("unknown_hidden", 512)),
+                          float(state.get("unknown_dropout", 0.3)),
+                          int(state.get("unknown_classes", 104))).to(device)
+        unknown.load_state_dict(state["unknown_model"])
+        unknown.eval()
+        return state, ingredient, unknown
+    if state.get("kind") == "dinov2_dual":
+        ingredient = MLPHead(d_in, int(state["hidden"]), float(state["dropout"]),
+                             len(state["class_names"])).to(device)
+        ingredient.load_state_dict(state["ingredient_model"])
+        ingredient.eval()
+        unknown = BinaryHead(d_in, int(state.get("unknown_hidden", 256)),
+                             float(state.get("unknown_dropout", 0.3))).to(device)
+        unknown.load_state_dict(state["unknown_model"])
+        unknown.eval()
+        return state, ingredient, unknown
+    head = MLPHead(d_in, int(state["hidden"]), float(state["dropout"]),
+                   len(state["class_names"])).to(device)
     head.load_state_dict(state["model"])
     head.eval()
-    return state, head
+    return state, head, None
 
 
 def load_backbone(device: torch.device):
@@ -73,11 +103,11 @@ def load_backbone(device: torch.device):
 
 def predict(image_path: Path, run_dir: Path, device: torch.device,
             threshold: float | None = None, topk: int = 8):
-    """返回 (state, selected[(source_class, prob)], probabilities)。"""
+    """返回 (state, selected[(source_class, prob)], known_probabilities, unknown_probability)。"""
     image_path = Path(image_path)
     if not image_path.is_file():
         raise SystemExit(f"图片不存在：{image_path}")
-    state, head = load_checkpoint(Path(run_dir) / "best.pt", device)
+    state, ingredient_head, unknown_head = load_checkpoint(Path(run_dir) / "best.pt", device)
     backbone = load_backbone(device)
     transform = build_transform(int(state.get("input_size", DINOV2_SIZE)))
     with Image.open(image_path) as image:
@@ -87,14 +117,29 @@ def predict(image_path: Path, run_dir: Path, device: torch.device,
     mean = np.asarray(state["scaler_mean"], dtype=np.float64)
     scale = np.asarray(state["scaler_scale"], dtype=np.float64)
     feature = (feature.astype(np.float64) - mean) / scale
-    with torch.inference_mode():
-        logits = head(torch.tensor(feature, dtype=torch.float32, device=device).unsqueeze(0))
-        logits = logits.float().cpu().numpy()[0]
-    probabilities = 1.0 / (1.0 + np.exp(-logits.astype(np.float64)))
+    is_hybrid = state.get("kind") == "dinov2_hybrid"
+    is_dual = state.get("kind") == "dinov2_dual"
     has_unknown = bool(state.get("has_unknown", len(state["class_names"]) > 103))
-    known_count = len(state["class_names"]) - (1 if has_unknown else 0)
+    known_count = int(state.get("known_count") or (
+        len(state["class_names"]) - (1 if len(state["class_names"]) > 103 else 0)))
+    feature_tensor = torch.tensor(feature, dtype=torch.float32, device=device).unsqueeze(0)
+    with torch.inference_mode():
+        logits = ingredient_head(feature_tensor).float().cpu().numpy()[0]
+        unknown_values = None
+        if is_hybrid:
+            unknown_values = unknown_head(feature_tensor).float().cpu().numpy()[0]
+        elif unknown_head is not None:
+            unknown_values = float(unknown_head(feature_tensor).float().cpu().numpy()[0])
+    probabilities = 1.0 / (1.0 + np.exp(-logits.astype(np.float64)))
     known_probabilities = probabilities[:known_count]
-    unknown_probability = float(probabilities[known_count]) if has_unknown else None
+    if is_hybrid:
+        unknown_probability = float(1.0 / (1.0 + np.exp(-float(unknown_values[-1]))))
+    elif is_dual:
+        unknown_probability = float(1.0 / (1.0 + np.exp(-float(unknown_values))))
+    elif has_unknown:
+        unknown_probability = float(probabilities[known_count])
+    else:
+        unknown_probability = None
     order = np.argsort(-known_probabilities)
     default_threshold = float(state.get("threshold", 0.5))
     use_threshold = default_threshold if threshold is None else float(threshold)
