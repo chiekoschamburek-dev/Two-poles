@@ -47,10 +47,6 @@ food-trainning/*
 apps/web/scripts/motion-eval/baseline/*.series.json
 apps/web/scripts/motion-eval/baseline/20*.json
 
-# 交付用大二进制文档：保留在磁盘，不进仓库（需要时从交付物/网盘获取）
-docs/product/*.docx
-docs/product/*.pdf
-
 # Python
 __pycache__/
 *.py[cod]

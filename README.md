@@ -33,9 +33,6 @@ Two-poles/
 │       └── api.test.mjs        # Node API 集成测试
 ├── assets/                     # 品牌、ER 图、架构图和界面素材
 ├── docs/
-│   ├── product/                # 产品设计与路线规划
-│   ├── specs/                  # 功能规格
-│   ├── adr/                    # 架构决策记录
 │   ├── web.md                  # 前端工程说明
 │   ├── api.md                  # 后端接口说明
 │   ├── deploy.md               # 部署说明
@@ -56,7 +53,7 @@ Two-poles/
 根目录提供统一脚本：
 
 ```bash
-npm install
+npm --prefix apps/web install
 npm run dev
 ```
 
@@ -131,7 +128,4 @@ npm run eval:fixtures
 | 部署、LLM 密钥和 APK 发布 | [docs/deploy.md](docs/deploy.md) |
 | 动作分析与食物识别管线 | [docs/pipelines.md](docs/pipelines.md) |
 | 动作分析引擎 v2 | [docs/motion-analysis-v2.md](docs/motion-analysis-v2.md) |
-| 产品设计与路线规划 | [docs/product/](docs/product/) |
-| 功能规格 | [docs/specs/](docs/specs/) |
-| 架构决策记录 | [docs/adr/](docs/adr/) |
 | 领域术语 | [CONTEXT.md](CONTEXT.md) |

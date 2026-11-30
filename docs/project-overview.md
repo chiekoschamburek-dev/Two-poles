@@ -53,10 +53,9 @@ API 数据库默认位于 `apps/api/data/twopoles.sqlite`，测试使用内存 S
 
 文档分为以下几类：
 
-- `docs/product`：产品设计和路线规划。
-- `docs/specs`：按功能定义用户流程、数据形状和验收标准。
-- `docs/adr`：架构决策及其约束。
-- `docs/*.md`：工程实现、接口、部署和算法。
+- `docs/web.md`、`docs/api.md`、`docs/deploy.md`：工程实现、接口与部署。
+- `docs/pipelines.md`、`docs/motion-analysis-v2.md`：动作分析与食物识别管线。
+- `docs/project-overview.md`：全项目结构与数据流总览。
 - `CONTEXT.md`：领域术语和全系统口径。
 
 ## 3. 页面与用户流程
@@ -336,5 +335,4 @@ ESA 不承载持久 SQLite。`/api/v1/*` 应代理到独立运行的 Node 24 主
 4. [api.md](api.md)：接口和同步。
 5. [pipelines.md](pipelines.md)：动作、饮食和识别管线。
 6. [deploy.md](deploy.md)：发布与环境。
-7. `docs/specs`：具体功能规格。
-8. `docs/adr`：架构决策原因。
+7. [motion-analysis-v2.md](motion-analysis-v2.md)：动作分析引擎 v2 的实现细节。

@@ -33,29 +33,28 @@ location /api/v1/ {
 
 - `apps/api/llm.js` 在 `/api/*` 兜底之前，把 `GET/POST/PATCH/DELETE /api/v1/*` 原样（方法、头、体、Cookie）转发到函数变量 `API_ORIGIN`（默认 `http://origin.bupt-empty-classrom.top`），响应连同 Set-Cookie 原样返回。**ESA 运行时禁止 fetch 裸 IP（防 SSRF）**，源站必须用域名：`origin.bupt-empty-classrom.top` 是一条 A 记录直指 Node 主机、**代理加速关闭**（DNS 仅解析）的记录；换服务器时改这条记录的值，或改 `API_ORIGIN` 函数变量，无需重新发版。
 - `/apk/twopoles-debug.apk` 由 ESA Pages 作为静态资源分发。签名 APK 放在 `apps/web/public/apk/`，构建后应出现在 `apps/web/dist/apk/`。这样直接点击链接会命中安装包，避免缺失资源被 SPA 回退为 `index.html`。边缘函数仍保留原有 nginx 源站转发，`sw.js` 对 `/apk/` 直连放行。发布后应实际下载文件并核对大小或 SHA-256，避免把 `200 OK` 的网页回退误判为成功。
-- Node 主机侧：systemd 常驻 `npm run server`，nginx :80 反代 `127.0.0.1:8787`；SQLite 在 `/opt/twopoles/data/`，每日 `VACUUM INTO` 快照备份（保留 7 份）。
+- Node 主机侧：systemd 常驻 `/opt/twopoles/server/index.mjs`（对应仓库 `apps/api/`），nginx :80 反代 `127.0.0.1:8787`；SQLite 在 `/opt/twopoles/data/`，每日 `VACUUM INTO` 快照备份（保留 7 份）。
 
 ### 更新 Node API（`/opt/twopoles`，主机 `8.160.176.215`）
 
-ESA 的构建只产出前端静态资源，**不会更新这台主机上的 API**。改了 `apps/api/*` 之后必须单独操作：
+ESA 的构建只产出前端静态资源，**不会更新这台主机上的 API**。改了 `apps/api/*` 之后必须单独操作。部署目标是主机上的 `server/` 目录（保持仓库 `apps/api/` 的相对结构，systemd 入口仍是 `server/index.mjs`）：
 
 ```bash
-# 1. 上传（只传改动的文件；先在本地 node --check 或 scp 后在服务器上 --check）
-scp apps/api/app.mjs apps/api/db.mjs root@8.160.176.215:/tmp/
-ssh root@8.160.176.215 '/opt/node/current/bin/node --check /tmp/app.mjs'
+# 1. 先备份远端 server 目录（目录名带时间戳，出问题可整体回滚）
+ssh root@8.160.176.215 'set -e; cd /opt/twopoles; cp -a server server.bak-$(date +%Y%m%d-%H%M)'
 
-# 2. 备份 + 安装 + 重启（目录名带时间戳，出问题可整体回滚）
-ssh root@8.160.176.215 'set -e; cd /opt/twopoles
-  cp -a server server.bak-$(date +%Y%m%d-%H%M)
-  install -m 644 /tmp/app.mjs apps/api/app.mjs
-  install -m 644 /tmp/db.mjs apps/api/db.mjs
-  systemctl restart twopoles-api
+# 2. 上传 apps/api（排除本机 data/ 与 .env），保持相对目录结构
+tar -C apps/api -czf - --exclude=data --exclude=.env . \
+  | ssh root@8.160.176.215 'tar -C /opt/twopoles/server -xzf -'
+ssh root@8.160.176.215 '/opt/node/current/bin/node --check /opt/twopoles/server/index.mjs'
+
+# 3. 重启并验证
+ssh root@8.160.176.215 'systemctl restart twopoles-api
   sleep 3; systemctl is-active twopoles-api
   curl -s http://127.0.0.1:8787/api/v1/health'
-
-# 3. 验证新表（db.mjs 用 CREATE TABLE IF NOT EXISTS 自动建表，不需要手工迁移）
-ssh root@8.160.176.215 '/opt/node/current/bin/node -e "…见下…"'
 ```
+
+新表由迁移自动创建（`db/migrations.mjs` 是幂等的），不需要手工迁移；需要查表时见下面的验证要点。
 
 验证要点：
 
