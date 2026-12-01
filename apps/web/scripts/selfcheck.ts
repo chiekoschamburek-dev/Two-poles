@@ -16,7 +16,8 @@ import { rulesFor } from '@/services/motionRules'
 import { MOTION_TEMPLATES, findingsTemplates, motionTemplateProblems, repRuleForTemplate, templateFor, visibleTemplates } from '@/services/motionTemplates'
 import { angleAt, angleAtExact, trunkAngleAt, computeMetrics, nextTimestamp } from '@/composables/poseMath'
 import { computeKinematics, savitzkyGolay, kinematicsMetrics, isKinematicsMetric, MOTION_KINEMATICS_VERSION, KINEMATICS_CONFIG } from '@/services/motionKinematics'
-import { measureRunningSpeed, runningMarkerDirection } from '@/services/motion-engine/temporal/runningSpeed'
+import { measureRunningSpeed, runningMarkerDirection, runningSplits } from '@/services/motion-engine/temporal/runningSpeed'
+import { analyzeRunningArms } from '@/services/motion-engine/temporal/runningArms'
 import { buildMotionFeatureSeries, assessPoseQuality, findPeaks, pearson, laggedAlternation, detectActiveWindows, sliceFeatureSeries, planAnalysisWindow, coarseGridTimes, fineGridTimes, estimateView, estimateGaitEvents, recognizeAction, extractRecognitionFeatures, decideFamily } from '@/services/motion-engine'
 import type { MotionAnalysisFinding, MotionAnalysisMetric, MotionKinematicsSample, ExercisePhase } from '@/types/domain'
 
@@ -57,6 +58,63 @@ const obscuredRunningTrack = runningTrack.map(frame => frame.timeMs >= 2440 && f
 ok('某侧髋被遮挡过久时不跨缺口插值', measureRunningSpeed(obscuredRunningTrack, runningMarkers, 5) === null)
 ok('重合标记、逆序标记和无效距离不会产生测量值', runningMarkerDirection([0.2, 0.2, 0.8]) === null
   && runningMarkerDirection([0.2, 0.8, 0.5]) === null && measureRunningSpeed(runningTrack, runningMarkers, 0) === null)
+const panning = runningSplits([500, 2500, 4000], 5)
+ok('跟拍三次手动过线与固定侧拍复用同一分段速度和加速度', panning !== null && running !== null
+  && panning.accelerationMps2 !== null && Math.abs(panning.accelerationMps2 - running.accelerationMps2) < 1e-6
+  && panning.segments.every((s, i) => Math.abs(s.speedMps - running.segmentSpeedMps[i]) < 1e-6))
+const partialPanning = runningSplits([500, null, 4500], 5)
+ok('缺少中间过线时可报告 0–10 米平均速度', partialPanning?.accelerationMps2 === null
+  && partialPanning.segments[0].speedMps === 2.5 && partialPanning.segments[0].to === 2)
+ok('同一时刻或顺序颠倒的过线记录不生成结果', runningSplits([500, 2500, 2000], 5) === null
+  && runningSplits([500, 500, 2500], 5) === null)
+
+console.log('\n跑步摆臂测量')
+{
+  const point = (x: number, y: number, visibility = 0.98) => ({ x, y, visibility })
+  const strikes = Array.from({ length: 7 }, (_, index) => ({
+    side: index % 2 ? 'right' as const : 'left' as const, timeMs: index * 400, contactTimeMs: null
+  }))
+  function runningArmFrame(timeMs: number, view: 'side' | 'front' | 'back', occludeRight = false): MotionFrame {
+    const span = view === 'side' ? 0.012 : view === 'front' ? 0.18 : -0.18
+    const left = 0.5 + span
+    const right = 0.5 - span
+    const swing = Math.sin(2 * Math.PI * timeMs / 800)
+    const leftAngle = swing * 0.65
+    const rightAngle = -swing * 0.4
+    const leftElbow = point(left + Math.sin(leftAngle) * 0.16, 0.3 + Math.cos(leftAngle) * 0.16)
+    const rightElbow = point(right + Math.sin(rightAngle) * 0.16, 0.3 + Math.cos(rightAngle) * 0.16, occludeRight ? 0.1 : 0.98)
+    const crossed = timeMs % 800 >= 160 && timeMs % 800 <= 320
+    return { timeMs, aspect: 1, visibility: 0.95, points: {
+      shoulder: { left: point(left, 0.3), right: point(right, 0.3) },
+      hip: { left: point(left, 0.65), right: point(right, 0.65) },
+      elbow: { left: leftElbow, right: rightElbow },
+      wrist: { left: view === 'side' ? point(leftElbow.x + 0.04, leftElbow.y + 0.08) : point(crossed ? 0.43 : 0.65, 0.5),
+        right: view === 'side' ? point(rightElbow.x + 0.04, rightElbow.y + 0.08) : point(0.32, 0.5) },
+      knee: { left: point(left, 0.75), right: point(right, 0.75) },
+      ankle: { left: point(left, 0.85), right: point(right, 0.85) },
+      heel: { left: point(left, 0.89), right: point(right, 0.89) },
+      toe: { left: point(left + 0.04, 0.9), right: point(right + 0.04, 0.9) }
+    } }
+  }
+  const armFrames = Array.from({ length: 61 }, (_, index) => {
+    const time = index * 40
+    return runningArmFrame(time, time < 800 || time > 2000 ? 'side' : 'front')
+  })
+  const [side, front, transition] = analyzeRunningArms(armFrames, strikes)
+  ok('侧面周期测前后摆幅、肘角、左右差异和关键帧', side?.view === 'side'
+    && (side.left?.forwardDeg ?? 0) > 25 && (side.left?.backwardDeg ?? 0) > 25
+    && side.left?.elbowDeg != null && (side.differenceDeg ?? 0) > 15 && side.left.keyframesMs.length === 2)
+  ok('正面周期以肩宽归一化，持续跨中线只计一次', front?.view === 'front'
+    && front.left?.events === 1 && front.right?.events === 0 && (front.left.peakShoulderWidths ?? 0) > 0.15)
+  ok('一周期内从正面切到侧面时暂停测量', transition?.view === 'skipped' && transition.reason === 'view')
+  const backFrames = Array.from({ length: 21 }, (_, index) => runningArmFrame(index * 40, 'back'))
+  ok('背向镜头时不给跨中线次数', analyzeRunningArms(backFrames, strikes.slice(0, 3))[0]?.view === 'skipped')
+  const occludedArms = Array.from({ length: 21 }, (_, index) => runningArmFrame(index * 40, 'side', true))
+  const [occluded] = analyzeRunningArms(occludedArms, strikes.slice(0, 3))
+  ok('单臂遮挡时只保留可测一侧', occluded?.view === 'side' && occluded.left !== null && occluded.right === null && occluded.differenceDeg === null)
+  const [gapped] = analyzeRunningArms(armFrames.filter(frame => frame.timeMs <= 240 || frame.timeMs >= 440), strikes.slice(0, 3))
+  ok('长采样缺口中不测摆臂周期', gapped?.view === 'skipped' && gapped.reason === 'gap')
+}
 
 console.log('\n5. F05 计数状态机')
 const c = useRepCounter({ neutral: 170, bottom: 55, hysteresis: 8, minStageMs: 100, minRepMs: 700, maxStageMs: 6000, minVisibility: 0.5 })

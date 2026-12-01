@@ -1,6 +1,7 @@
 import type { MotionFrame, MotionPoint } from '@/services/motionAnalysis'
 
 export type RunningMarkers = readonly [number, number, number]
+export type RunningCrossingTimes = readonly [number | null, number | null, number | null]
 
 type HipFrame = { timeMs: number; points: Pick<MotionFrame['points'], 'hip'> }
 type Sample = { timeMs: number; x: number }
@@ -11,10 +12,35 @@ export interface RunningSpeedMeasurement {
   accelerationMps2: number
 }
 
+export interface RunningSplits {
+  segments: { from: number; to: number; speedMps: number }[]
+  accelerationMps2: number | null
+}
+
 const MIN_VISIBILITY = 0.5
 const MAX_GAP_MS = 100
 const MIN_MARKER_GAP = 0.01
 const MIN_SPLIT_MS = 100
+
+export function runningSplits(times: RunningCrossingTimes, spacingMeters: number): RunningSplits | null {
+  if (!Number.isFinite(spacingMeters) || spacingMeters <= 0) return null
+  const marks = times.flatMap((timeMs, index) => timeMs === null ? [] : [{ timeMs, index }])
+  if (marks.length < 2 || marks.some(mark => !Number.isFinite(mark.timeMs) || mark.timeMs < 0)) return null
+  const segments: RunningSplits['segments'] = []
+  for (let i = 1; i < marks.length; i++) {
+    const a = marks[i - 1]
+    const b = marks[i]
+    const elapsedMs = b.timeMs - a.timeMs
+    if (elapsedMs < MIN_SPLIT_MS) return null
+    const speedMps = spacingMeters * (b.index - a.index) * 1000 / elapsedMs
+    if (!Number.isFinite(speedMps)) return null
+    segments.push({ from: a.index, to: b.index, speedMps })
+  }
+  const accelerationMps2 = segments.length === 2
+    ? (segments[1].speedMps - segments[0].speedMps) / ((marks[2].timeMs - marks[0].timeMs) / 2000)
+    : null
+  return accelerationMps2 !== null && !Number.isFinite(accelerationMps2) ? null : { segments, accelerationMps2 }
+}
 
 function visible(point: MotionPoint | null): point is MotionPoint {
   return !!point && point.visibility >= MIN_VISIBILITY && point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1
@@ -61,17 +87,12 @@ export function measureRunningSpeed(frames: readonly HipFrame[], markers: Runnin
       }
       if (crossings.length === 3) {
         const [start, middle, end] = crossings
-        const firstMs = middle - start
-        const secondMs = end - middle
-        if (firstMs >= MIN_SPLIT_MS && secondMs >= MIN_SPLIT_MS) {
-          const first = spacingMeters / (firstMs / 1000)
-          const second = spacingMeters / (secondMs / 1000)
-          const acceleration = (second - first) / ((end - start) / 2000)
-          if (![first, second, acceleration].every(Number.isFinite)) return null
+        const splits = runningSplits([start, middle, end], spacingMeters)
+        if (splits && splits.accelerationMps2 !== null) {
           return {
             crossingsMs: [start, middle, end],
-            segmentSpeedMps: [first, second],
-            accelerationMps2: acceleration
+            segmentSpeedMps: [splits.segments[0].speedMps, splits.segments[1].speedMps],
+            accelerationMps2: splits.accelerationMps2
           }
         }
         furthest = null

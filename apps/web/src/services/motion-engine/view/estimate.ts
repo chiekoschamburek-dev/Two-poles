@@ -133,6 +133,15 @@ function categoryFromRatio(ratio: number, farGap: number): EngineView {
   return 'oblique'
 }
 
+/** Per-frame view evidence for a short gait interval, which need not contain upright frames. */
+export function projectedView(frame: MotionFrame): EngineView {
+  const aspect = finite(frame.aspect) && frame.aspect > 0 ? frame.aspect : 16 / 9
+  const metrics = measureFrame(frame, aspect)
+  return metrics.visibility >= 0.5 && metrics.ratio !== null
+    ? categoryFromRatio(metrics.ratio, metrics.farGap)
+    : 'unknown'
+}
+
 function yawFromRatio(ratio: number | null): number | null {
   if (ratio === null) return null
   const cos = Math.max(-1, Math.min(1, ratio / VIEW_THRESHOLDS.frontReferenceRatio))

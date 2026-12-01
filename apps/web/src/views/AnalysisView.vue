@@ -196,6 +196,9 @@
         </details>
       </BaseCard>
 
+      <RunningArmSwingPanel v-if="action === 'running' && resultTrace?.analysis"
+        :sequence="resultTrace.analysis.sequence" :capture="captureKeyframes" />
+
       <MotionGlmCard
         :result="result"
         :action="actionLabel"
@@ -325,6 +328,7 @@ import { useVideoAnalysis, VideoAnalysisError } from '@/composables/useVideoAnal
 import KinematicsPanel from '@/components/analysis/KinematicsPanel.vue'
 import MotionGlmCard from '@/components/analysis/MotionGlmCard.vue'
 import RunningSpeedPanel from '@/components/analysis/RunningSpeedPanel.vue'
+import RunningArmSwingPanel from '@/components/analysis/RunningArmSwingPanel.vue'
 import { templateFor, visibleTemplates } from '@/services/motionTemplates'
 import { isKinematicsMetric } from '@/services/motionKinematics'
 import type { MotionAngleSample } from '@/types/domain'
