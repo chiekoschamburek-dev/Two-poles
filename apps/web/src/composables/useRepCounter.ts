@@ -38,9 +38,10 @@ export function useRepCounter(rule: RepRule) {
   }
 
   /** 暂停、换侧、遮挡或校准只丢弃半次行程，保留已经确认的次数。 */
-  function interrupt(text: string | null = '请回到起始姿势后继续') {
+  function interrupt(text: string | null = '请回到起始姿势后继续', { clearCalibration = false } = {}) {
     calibrationSeq++
     machine.interrupt(text)
+    if (clearCalibration) machine.setCalibratedNeutral(null)
     apply(machine.snapshot())
   }
 

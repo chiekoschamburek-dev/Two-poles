@@ -24,7 +24,7 @@ function summarizeAnalysis(result: MotionAnalysisResult) {
   const { repCount, gaitCycles, holdSeconds, usableRatio, analyzedRange, segmentation, partialRepetitions, repValidation, metrics } = result
   return {
     repCount, gaitCycles, holdSeconds, usableRatio, analyzedRange, segmentation, partialRepetitions, repValidation, metrics,
-    reps: result.reps?.map(({ startMs, bottomMs, endMs }) => ({ startMs, bottomMs, endMs })),
+    reps: result.reps?.map(({ startMs, bottomMs, endMs, quality }) => ({ startMs, bottomMs, endMs, quality })),
     findings: result.findings.map(({ ruleId, timeMs, measured, level, confidence }) => ({ ruleId, timeMs, measured, level, confidence })),
     skippedRules: result.skippedRules
   }

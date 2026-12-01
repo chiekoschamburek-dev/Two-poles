@@ -32,7 +32,7 @@ class Sample:
 
 
 def read_manifest(manifest: Path, images: Path, vocabulary: set[str], browser_inputs: Path | None = None,
-                  *, splits: tuple[str, ...] = SPLITS) -> list[Sample]:
+                  *, splits: tuple[str, ...] = SPLITS, require_negatives: bool = True) -> list[Sample]:
     result = []
     sessions = {}
     hashes = {}
@@ -74,8 +74,10 @@ def read_manifest(manifest: Path, images: Path, vocabulary: set[str], browser_in
             result.append(Sample(Photo(path, session, labels, status), input_path, split, digest, row["annotation_source"], unknown_items))
     for split in splits:
         states = {sample.photo.status for sample in result if sample.split == split}
-        if "known" not in states or not states.intersection(("unknown-food", "non-food")):
-            raise ValueError(f"{split} 需要至少一张已知图片和一张未知或非食物图片")
+        if "known" not in states:
+            raise ValueError(f"{split} 需要至少一张已知图片")
+        if require_negatives and not states.intersection(("unknown-food", "non-food")):
+            raise ValueError(f"{split} 需要至少一张未知或非食物图片")
     return result
 
 

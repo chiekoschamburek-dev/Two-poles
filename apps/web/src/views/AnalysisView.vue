@@ -1,72 +1,53 @@
 <template>
-  <div class="page">
-    <PageHeader
-      pole="movement"
-      title="动作分析"
-      kicker="ANALYSIS · 训练后复盘"
-      subtitle="从相册选视频，本机逐帧分析；输出问题清单与关键帧。"
-      flush
-    >
-      <template #actions>
-        <span class="an-chip"><i aria-hidden="true"></i>端侧处理</span>
-        <StatusBadge v-if="step === 'result' && precheckResult" :variant="precheckResult.verdict === 'degraded' ? 'warning' : 'success'">
-          {{ precheckResult.verdict === 'degraded' ? '低置信度结果' : '分析完成' }}
-        </StatusBadge>
-      </template>
-      <template #lead>逐帧看 <em>动作</em><span>，不评分</span></template>
-    </PageHeader>
+  <div class="analysis-page">
+    <PageHeader pole="movement" title="动作分析" flush />
 
     <template v-if="step === 'pick' || step === 'error'">
-      <section class="an-card">
-        <div class="an-card-head">
-          <h2>选择视频</h2>
-          <span>本机处理</span>
-        </div>
-
-        <div class="an-upload">
-          <span class="an-upload-ic"><Upload :size="15" /></span>
-          <div class="an-upload-copy">
-            <strong>{{ fileName || '从相册选择视频' }}</strong>
-            <span>mp4 / webm / mov · 1–60 秒 · ≤ 200MB · 动作自动识别</span>
+      <BaseCard>
+        <div class="video-picker">
+          <div class="video-preview">
+            <Video :size="42" aria-hidden="true" />
           </div>
-          <button class="an-pick" type="button" :disabled="busy" @click="pickFile">
-            {{ fileName ? '重新选择' : '选择视频' }}
-          </button>
-          <input
-            ref="fileInput"
-            class="sr-only"
-            type="file"
-            accept="video/mp4,video/webm,video/quicktime,.mov"
-            :disabled="busy"
-            @change="onFileChange"
-          />
+          <div class="pick-actions">
+            <div class="video-options">
+              <BaseButton :icon="Video" :disabled="busy" aria-describedby="video-constraints" @click="pickFile">
+                {{ fileName ? '重新选择' : '选择视频' }}
+              </BaseButton>
+              <input
+                ref="fileInput"
+                type="file"
+                hidden
+                accept="video/mp4,video/webm,video/quicktime,.mov"
+                :disabled="busy"
+                @change="onFileChange"
+              />
+            </div>
+            <p id="video-constraints" class="note">MP4、WebM 或 MOV，1–60 秒，最大 200 MB。</p>
+            <p v-if="fileName" class="note video-name">{{ fileName }}</p>
+            <div v-if="busy" class="an-progress" role="status">
+              <span>{{ statusText || '正在检查视频……' }}</span>
+              <div class="bar"><i :style="{ width: `${Math.round(progress * 100)}%` }"></i></div>
+            </div>
+            <p v-if="errorMessage" class="error-line" role="alert">{{ errorMessage }}</p>
+            <div v-if="selectedFile && errorMessage" class="video-options">
+              <BaseButton variant="secondary" :disabled="busy" @click="retryFile">重试当前视频</BaseButton>
+              <BaseButton variant="ghost" :disabled="busy" @click="resetAll">清除</BaseButton>
+            </div>
+          </div>
         </div>
+      </BaseCard>
 
-        <div v-if="busy" class="an-progress" aria-live="polite">
-          <span>{{ statusText || '正在检查视频……' }}</span>
-          <div class="bar"><i :style="{ width: `${Math.round(progress * 100)}%` }"></i></div>
-        </div>
-        <p v-if="errorMessage" class="error-line" role="alert">{{ errorMessage }}</p>
-        <div v-if="selectedFile" class="an-inline-actions">
-          <BaseButton v-if="errorMessage" size="sm" variant="secondary" :disabled="busy" @click="retryFile">重试当前视频</BaseButton>
-          <BaseButton v-if="errorMessage" size="sm" variant="ghost" :disabled="busy" @click="resetAll">清除</BaseButton>
-        </div>
-
-        <div class="supported" aria-label="可分析动作">
-          <span class="supported-label">可分析动作</span>
-          <ul class="supported-list">
-            <li v-for="item in templates" :key="item.id">
-              <strong>{{ item.label }}</strong>
-              <small>{{ kindLabel(item.kind) }} · {{ viewsLabel(item.views) }} · {{ item.findingsReady ? '关注项' : '只测量' }}</small>
-            </li>
-          </ul>
-        </div>
+      <BaseCard class="panel">
+        <h2>可分析动作</h2>
+        <ul class="supported-list">
+          <li v-for="item in templates" :key="item.id">
+            <strong>{{ item.label }}</strong>
+            <small>{{ kindLabel(item.kind) }} · {{ viewsLabel(item.views) }} · {{ item.findingsReady ? '关注项' : '只测量' }}</small>
+          </li>
+        </ul>
 
         <details class="an-guide">
-          <summary>
-            <span>拍摄要求</span>
-            <small>固定手机、全身入镜；深蹲 / 硬拉 3–5 次，跑姿至少 5 个步态周期。</small>
-          </summary>
+          <summary>拍摄要求</summary>
           <ul>
             <li>手机固定，与髋同高，从正侧方或正前方拍全身（头顶到脚底）。</li>
             <li>深蹲、硬拉拍 3–5 次完整动作；跑姿至少 5 个步态周期，优先跑步机侧拍。</li>
@@ -74,7 +55,7 @@
             <li>视频在本机处理。可按需导出关键点坐标和采样参数用于回放。</li>
           </ul>
         </details>
-      </section>
+      </BaseCard>
     </template>
 
     <template v-else-if="step === 'prechecked' && precheckResult">
@@ -190,15 +171,35 @@
     </BaseCard>
 
     <template v-else-if="step === 'result' && result && precheckResult">
-      <div class="result-head">
-        <div>
-          <span class="micro">RESULT</span>
-          <h2>{{ actionLabel }} · {{ viewLabel(precheckResult.view) }}视角</h2>
-          <p>{{ resultSummary }}</p>
-          <p v-if="analyzedRangeLabel" class="muted small">分析区间 {{ analyzedRangeLabel }}{{ analyzedRangeNote }}</p>
-          <p v-if="!supportsFindings && actionTemplate.note" class="muted small">{{ actionTemplate.note }}</p>
-        </div>
-      </div>
+      <BaseCard class="panel result-summary">
+        <h2>{{ actionLabel }} · {{ viewLabel(precheckResult.view) }}视角</h2>
+        <p>{{ resultSummary }}</p>
+        <p v-if="analyzedRangeLabel" class="muted">分析区间 {{ analyzedRangeLabel }}{{ analyzedRangeNote }}</p>
+        <p v-if="!supportsFindings && actionTemplate.note" class="muted">{{ actionTemplate.note }}</p>
+        <details v-if="result.reps?.some(rep => rep.quality)" class="an-guide">
+          <summary>逐次测量</summary>
+          <ol class="rep-measurements">
+            <li v-for="rep in result.reps" :key="rep.index">
+              <strong>第 {{ rep.index }} 次</strong>
+              <span v-if="rep.quality" class="muted">主关节可测帧 {{ Math.round(rep.quality.primaryCoverage * 100) }}%</span>
+              <span v-if="rep.bottomPrimaryAngle != null" class="muted">最小主关节角 {{ rep.bottomPrimaryAngle }}°</span>
+              <span v-if="rep.endPrimaryAngle != null" class="muted">回位主关节角 {{ rep.endPrimaryAngle }}°</span>
+              <p v-if="rep.quality && (rep.quality.withheld.length || !rep.quality.timingObservable)" class="muted">
+                {{ rep.quality.hasSampleGap ? '采样有缺口，' : '' }}部分测量的关键点证据不足。
+              </p>
+            </li>
+          </ol>
+        </details>
+      </BaseCard>
+
+      <MotionGlmCard
+        :result="result"
+        :action="actionLabel"
+        :view="viewLabel(precheckResult.view)"
+        :supports-findings="supportsFindings"
+        :low-confidence="precheckResult.verdict === 'degraded'"
+        :limitations="precheckResult.reasons"
+      />
 
       <BaseCard v-if="precheckResult.verdict === 'degraded'" class="panel warn-panel">
         <strong>低置信度结果</strong>
@@ -312,13 +313,13 @@
 
 <script setup lang="ts">
 import { computed, onUnmounted, ref, shallowRef } from 'vue'
-import { Play, Upload } from 'lucide-vue-next'
+import { Play, Video } from 'lucide-vue-next'
 import BaseButton from '@/components/common/BaseButton.vue'
 import BaseCard from '@/components/common/BaseCard.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
-import StatusBadge from '@/components/common/StatusBadge.vue'
 import { useVideoAnalysis, VideoAnalysisError } from '@/composables/useVideoAnalysis'
 import KinematicsPanel from '@/components/analysis/KinematicsPanel.vue'
+import MotionGlmCard from '@/components/analysis/MotionGlmCard.vue'
 import { templateFor, visibleTemplates } from '@/services/motionTemplates'
 import { isKinematicsMetric } from '@/services/motionKinematics'
 import type { MotionAngleSample } from '@/types/domain'
@@ -737,40 +738,29 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.page { max-width: var(--page-max-width); margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
-
-/* 页头由 PageHeader 统一负责；这里只留本页特有的「端侧处理」小标 */
-.micro { display: block; font-family: var(--font-num); font-size: 8.5px; font-weight: 600; letter-spacing: .14em; color: var(--color-text-muted); }
-.an-chip {
-  display: inline-flex;
+.analysis-page { display: grid; gap: 12px; max-width: var(--page-max-width); margin-inline: auto; }
+.video-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 18px;
   align-items: center;
-  gap: 5px;
-  height: 23px;
-  padding: 0 8px;
-  flex: none;
-  border: 1px solid var(--pole-movement-line);
-  border-radius: var(--radius-sm);
+}
+.video-preview {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4/3;
+  border-radius: var(--radius-lg);
   background: var(--pole-movement-soft);
-  font-family: var(--font-num);
-  font-size: 9px;
-  font-weight: 600;
   color: var(--pole-movement-strong);
-  white-space: nowrap;
 }
-.an-chip i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.pick-actions { display: grid; gap: 10px; min-inline-size: 0; }
+.video-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.note { margin: 0; color: var(--color-text-secondary); font-size: .85rem; }
+.video-name { overflow-wrap: anywhere; }
+.pick-actions .error-line { margin: 0; }
+.an-progress { display: grid; gap: 6px; color: var(--color-text-secondary); font-size: .85rem; }
 
-/* 选择动作、上传、历史 */
-.an-card {
-  padding: 13px 14px 14px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-xl);
-  background: var(--color-card);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9);
-}
-.an-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--color-divider); margin-bottom: 10px; }
-.an-card-head h2 { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: -.005em; }
-.an-card-head > span { font-family: var(--font-num); font-size: 8.5px; letter-spacing: .04em; color: var(--color-text-muted); white-space: nowrap; }
-.switch-group { display: inline-flex; gap: 5px; margin-left: 8px; vertical-align: middle; }
+.switch-group { display: inline-flex; flex-wrap: wrap; gap: 5px; margin-left: 8px; vertical-align: middle; }
 .switch-chip {
   padding: 3px 10px;
   min-height: var(--target-size);
@@ -788,42 +778,36 @@ onUnmounted(() => {
 .switch-chip.on { border-color: var(--pole-movement-line); background: var(--pole-movement-soft); color: var(--pole-movement-strong); }
 .switch-chip:disabled { opacity: .45; cursor: not-allowed; }
 .chip-note { margin-left: 4px; font-size: 8px; color: var(--color-text-muted); }
-.supported { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--hair-soft); border-radius: var(--radius-md); background: var(--surface-field); }
-.supported-label { display: block; font-family: var(--font-num); font-size: 8.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--color-text-muted); margin-bottom: 6px; }
-.supported-list { display: flex; flex-wrap: wrap; gap: 6px 14px; list-style: none; margin: 0; padding: 0; }
-.supported-list li { display: flex; align-items: baseline; gap: 5px; min-width: 0; }
-.supported-list strong { font-size: 11px; color: var(--color-ink); font-weight: 600; }
-.supported-list small { font-size: 9px; color: var(--color-text-muted); }
+.supported-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.supported-list li {
+  display: grid;
+  gap: 2px;
+  padding: 7px 10px;
+  border-radius: var(--radius-md);
+  background: var(--color-neutral-soft);
+}
+.supported-list strong { font-size: .875rem; }
+.supported-list small { color: var(--color-text-secondary); font-size: .75rem; }
 .manual-warning { margin: 8px 0 0; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--color-caution-soft); color: var(--color-caution); font-size: 11.5px; line-height: 1.7; }
 .rerun-picker { display: inline-block; }
 .rerun-picker summary { list-style: none; display: inline-flex; align-items: center; }
 .rerun-picker summary::-webkit-details-marker { display: none; }
 .rerun-picker .switch-group { display: flex; flex-wrap: wrap; margin: 8px 0 0; }
-.an-upload { display: flex; align-items: center; gap: 9px; margin-top: 8px; padding: 9px 10px; border: 1px dashed var(--hair-strong); border-radius: var(--radius-lg); background: var(--surface-field); }
-.an-upload-ic { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: var(--radius-base); background: var(--color-card); border: 1px solid var(--color-border); color: var(--pole-movement-strong); }
-.an-upload-copy { flex: 1; min-width: 0; }
-.an-upload-copy strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; font-weight: 600; }
-.an-upload-copy span { display: block; margin-top: 2px; font-size: 8.5px; color: var(--color-text-muted); }
-.an-pick { flex: none; min-height: var(--target-size); padding: 0 12px; border: 0; border-radius: var(--radius-base); background: var(--color-ink); color: var(--color-on-accent); font-family: inherit; font-size: 10px; font-weight: 600; cursor: pointer; }
-.an-pick:disabled { opacity: .55; cursor: default; }
-.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0; }
-.an-progress { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; font-size: 10px; color: var(--color-text-muted); }
 .bar { height: 6px; border-radius: 999px; background: var(--color-neutral-soft); overflow: hidden; box-shadow: inset 0 0 0 1px var(--color-border); }
 .bar.big { height: 10px; margin: 14px 0; }
 .bar i { display: block; height: 100%; background: var(--color-ink); transition: width var(--motion-fast); }
 .error-line { margin: 10px 0 0; color: var(--color-danger); font-size: 11px; line-height: 1.6; }
 .error-list { margin: 0 0 12px; padding-left: 18px; color: var(--color-danger); font-size: 12.5px; line-height: 1.8; }
-.an-inline-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 9px; }
-.an-guide { margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--color-divider); font-size: 10px; color: var(--color-text-secondary); }
-.an-guide summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; cursor: pointer; list-style: none; }
-.an-guide summary::-webkit-details-marker { display: none; }
-.an-guide summary span { font-weight: 600; color: var(--color-text-secondary); }
-.an-guide summary small { font-size: 8.5px; line-height: 1.5; color: var(--color-text-muted); }
-.an-guide ul { margin: 8px 0 0; padding-left: 16px; line-height: 1.8; color: var(--color-text-muted); }
+.an-guide { margin-top: 12px; border-top: 1px solid var(--color-divider); font-size: .85rem; color: var(--color-text-secondary); }
+.an-guide summary { min-block-size: 44px; padding-block: 12px; cursor: pointer; font-weight: 600; }
+.an-guide ul { padding-inline-start: 18px; list-style: disc; line-height: 1.8; }
 
-/* 处理中 / 结果 / 失败沿用同一张卡片语言 */
-.panel { padding: 15px 16px; border-radius: var(--radius-xl); }
-.panel h2 { margin: 0 0 12px; font-size: 16px; }
+.panel h2 { margin: 0 0 12px; font-size: 1.15rem; }
 .muted { margin: 0; color: var(--color-text-muted); font-size: 13px; line-height: 1.7; }
 .guide { margin-top: 14px; font-size: 12px; color: var(--color-text-secondary); }
 .guide summary { cursor: pointer; font-weight: 600; }
@@ -835,9 +819,10 @@ onUnmounted(() => {
 .warn-panel { border-color: var(--color-caution); background: var(--color-caution-soft); }
 .warn-list { margin: 8px 0 0; padding-left: 18px; color: var(--color-caution); font-size: 12.5px; line-height: 1.8; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
-.result-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 2px 2px 0; }
-.result-head h2 { margin: 4px 0 0; font-size: 20px; }
-.result-head p { margin: 4px 0 0; font-size: 12px; color: var(--color-text-muted); }
+.result-summary p { margin: 4px 0 0; }
+.rep-measurements { display: grid; gap: 8px; }
+.rep-measurements li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+.rep-measurements li p { flex-basis: 100%; margin: 0; }
 .finding { padding: 14px 0; border-top: 1px solid var(--color-divider); }
 .finding:first-of-type { border-top: none; padding-top: 0; }
 .finding header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
@@ -859,14 +844,5 @@ onUnmounted(() => {
 .conf.low { color: var(--color-text-muted); font-weight: 500; }
 .curve-note { font-size: 9.5px; color: var(--color-text-muted); margin-left: auto; }
 
-@media (max-width: 767px) {
-  .page { gap: 10px; }
-  .an-card { padding: 12px 13px 13px; }
-  .an-actions { gap: 5px; }
-  .an-actions button { padding: 7px; }
-  .an-actions button span { font-size: 10px; }
-  .an-upload { align-items: flex-start; }
-  .an-pick { align-self: center; }
-  .panel { padding: 14px; }
-}
+@media (max-width: 590px) { .video-picker { grid-template-columns: 1fr; } }
 </style>

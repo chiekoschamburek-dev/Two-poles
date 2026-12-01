@@ -6,7 +6,9 @@ import type {
   MotionAnalysisFinding,
   MotionAnalysisMetric,
   MotionAnalysisResult,
-  MotionPrecheckResult
+  MotionPrecheckResult,
+  RepAnalysisRecord,
+  RepMeasurement
 } from '@/types/domain'
 import { createRepMachine } from '@/composables/repMachine'
 import type { RepInterval, RepRule } from '@/composables/repMachine'
@@ -60,39 +62,7 @@ export interface MotionFrameSeries extends MotionFramesInput {
   view: AnalysisView
 }
 
-export interface RepAnalysis {
-  index: number
-  startMs: number
-  endMs: number
-  bottomMs: number
-  bottomKneeAngle: number | null
-  bottomHipAngle: number | null
-  bottomTrunkAngle: number | null
-  endKneeAngle: number | null
-  endHipAngle: number | null
-  endTrunkAngle: number | null
-  /** 髋点相对膝点的垂直差，按躯干长度归一化；正值表示髋在膝下 */
-  depthOffset: number | null
-  leftKneeAngle: number | null
-  rightKneeAngle: number | null
-  /** 正面：底部膝间距 / 踝间距；越小越像膝内扣 */
-  kneeAnkleRatio: number | null
-  shoulderHeightDiff: number | null
-  hipHeightDiff: number | null
-  eccentricMs: number | null
-  bottomHoldMs: number | null
-  /** 该次所有帧的平均可见度，参与 finding 置信度推导 */
-  visibilityMean: number | null
-  /** 通用分段口径：本次实际用的主关节与底部/结束角度；旧记录可能没有 */
-  primaryJoint?: 'knee' | 'hip' | 'elbow'
-  bottomPrimaryAngle?: number | null
-  endPrimaryAngle?: number | null
-  rangeOfMotion?: number | null
-  /** 底部帧肩-髋-踝夹角；平板/俯卧撑类动作的身体对齐测量 */
-  bodyAlignment?: number | null
-  leftPrimaryAngle?: number | null
-  rightPrimaryAngle?: number | null
-}
+export type RepAnalysis = RepAnalysisRecord
 
 export interface GaitAnalysis {
   footStrikes: number
@@ -124,6 +94,8 @@ const SIDE_MAX_RATIO = 0.34
 const FRONT_MIN_RATIO = 0.40
 const FINDINGS_LIMIT = 20
 const METRICS_LIMIT = 30
+const REP_MEASUREMENT_MIN_VISIBILITY = 0.5
+const REP_TIMING_MIN_COVERAGE = 0.7
 
 function readPoint(landmarks: NormalizedLandmark[], index: number): MotionPoint | null {
   const landmark = landmarks[index]
@@ -213,17 +185,20 @@ function jointAngle(frame: MotionFrame, joint: 'knee' | 'hip' | 'elbow'): { angl
   return { angle: angleAt(shoulder, elbow, wrist, frame.aspect), visibility: chosen.visibility }
 }
 
-/** 指定侧的主关节角；用于左右对称测量，不参与选侧 */
+function jointPoints(frame: MotionFrame, joint: 'knee' | 'hip' | 'elbow', side: 'left' | 'right') {
+  if (joint === 'knee') return [frame.points.hip[side], frame.points.knee[side], frame.points.ankle[side]] as const
+  if (joint === 'hip') return [frame.points.shoulder[side], frame.points.hip[side], frame.points.knee[side]] as const
+  return [frame.points.shoulder[side], frame.points.elbow?.[side], frame.points.wrist?.[side]] as const
+}
+
+function observable(...points: (MotionPoint | null | undefined)[]): boolean {
+  return points.every(point => point && point.visibility >= REP_MEASUREMENT_MIN_VISIBILITY)
+}
+
+/** 指定侧的主关节角，用于左右对称测量。 */
 function sideAngleAt(frame: MotionFrame, joint: 'knee' | 'hip' | 'elbow', side: 'left' | 'right'): number | null {
-  const shoulder = frame.points.shoulder[side]
-  const elbow = frame.points.elbow?.[side]
-  const wrist = frame.points.wrist?.[side]
-  const hip = frame.points.hip[side]
-  const knee = frame.points.knee[side]
-  const ankle = frame.points.ankle[side]
-  if (joint === 'knee') return hip && knee && ankle ? angleAt(hip, knee, ankle, frame.aspect) : null
-  if (joint === 'hip') return shoulder && hip && knee ? angleAt(shoulder, hip, knee, frame.aspect) : null
-  return shoulder && elbow && wrist ? angleAt(shoulder, elbow, wrist, frame.aspect) : null
+  const [a, b, c] = jointPoints(frame, joint, side)
+  return a && b && c ? angleAt(a, b, c, frame.aspect) : null
 }
 
 export function extractMotionFrame(landmarks: NormalizedLandmark[], timeMs: number, aspect?: number): MotionFrame {
@@ -514,14 +489,39 @@ export function analyzeRep(frames: MotionFrame[], interval: RepInterval, index: 
   // 主关节只由模板决定；未登记动作退回膝角，不再按动作名特判
   const joint: 'knee' | 'hip' | 'elbow' = template.segmentation?.joint ?? 'knee'
   const repFrames = frames.filter(frame => frame.timeMs >= interval.startMs && frame.timeMs <= interval.endMs)
+  const samples = repFrames.map(frame => jointAngle(frame, joint))
+  const frameStep = 1000 / Math.max(1, fps)
+  const primaryCoverage = samples.filter(sample =>
+    sample.angle !== null && sample.visibility >= REP_MEASUREMENT_MIN_VISIBILITY
+  ).length / Math.max(1, samples.length)
+  const maxSampleGapMs = Math.max(120, 3 * frameStep)
+  const hasSampleGap = repFrames.length < 2
+    || repFrames[0].timeMs - interval.startMs > maxSampleGapMs
+    || interval.endMs - repFrames[repFrames.length - 1].timeMs > maxSampleGapMs
+    || repFrames.some((frame, index) => index > 0 && frame.timeMs - repFrames[index - 1].timeMs > maxSampleGapMs)
+  const quality: NonNullable<RepAnalysis['quality']> = {
+    primaryCoverage: Math.round(primaryCoverage * 1000) / 1000,
+    hasSampleGap,
+    timingObservable: false,
+    withheld: []
+  }
+  const measure = (name: RepMeasurement, value: number | null, supported: boolean): number | null => {
+    if (value === null || !Number.isFinite(value)) return null
+    if (supported) return value
+    quality.withheld.push(name)
+    return null
+  }
   let bottomFrame: MotionFrame | null = null
   let bottomAngle: number | null = null
-  for (const frame of repFrames) {
-    const sample = jointAngle(frame, joint)
-    if (sample.angle === null) continue
-    if (bottomAngle === null || sample.angle < bottomAngle) {
-      bottomAngle = sample.angle
+  let bottomVisible = false
+  for (const [i, frame] of repFrames.entries()) {
+    const { angle, visibility } = samples[i]
+    if (angle === null) continue
+    const visible = visibility >= REP_MEASUREMENT_MIN_VISIBILITY
+    if (bottomAngle === null || angle < bottomAngle || (angle === bottomAngle && visible && !bottomVisible)) {
+      bottomAngle = angle
       bottomFrame = frame
+      bottomVisible = visible
     }
   }
   if (!bottomFrame) {
@@ -532,7 +532,7 @@ export function analyzeRep(frames: MotionFrame[], interval: RepInterval, index: 
       depthOffset: null, leftKneeAngle: null, rightKneeAngle: null, kneeAnkleRatio: null,
       shoulderHeightDiff: null, hipHeightDiff: null, eccentricMs: null, bottomHoldMs: null, visibilityMean: null,
       primaryJoint: joint, bottomPrimaryAngle: null, endPrimaryAngle: null, rangeOfMotion: null,
-      bodyAlignment: null, leftPrimaryAngle: null, rightPrimaryAngle: null
+      bodyAlignment: null, leftPrimaryAngle: null, rightPrimaryAngle: null, quality
     }
   }
   const visibilityMean = repFrames.length
@@ -543,10 +543,8 @@ export function analyzeRep(frames: MotionFrame[], interval: RepInterval, index: 
   const endHip = jointAngle(endFrame, 'hip')
   const endSide = sideJointPoint(endFrame, joint)?.side ?? 'left'
   const endTrunk = trunkAngle(endFrame.points.shoulder[endSide], endFrame.points.hip[endSide], endFrame.aspect)
-  const leftKnee = bottomFrame.points.hip.left && bottomFrame.points.knee.left && bottomFrame.points.ankle.left
-    ? angleAt(bottomFrame.points.hip.left, bottomFrame.points.knee.left, bottomFrame.points.ankle.left, bottomFrame.aspect) : null
-  const rightKnee = bottomFrame.points.hip.right && bottomFrame.points.knee.right && bottomFrame.points.ankle.right
-    ? angleAt(bottomFrame.points.hip.right, bottomFrame.points.knee.right, bottomFrame.points.ankle.right, bottomFrame.aspect) : null
+  const leftKnee = sideAngleAt(bottomFrame, 'knee', 'left')
+  const rightKnee = sideAngleAt(bottomFrame, 'knee', 'right')
   const knee = jointAngle(bottomFrame, 'knee')
   const hipJoint = jointAngle(bottomFrame, 'hip')
   const side = sideJointPoint(bottomFrame, joint)?.side ?? 'left'
@@ -569,47 +567,50 @@ export function analyzeRep(frames: MotionFrame[], interval: RepInterval, index: 
     ? Math.abs(bottomFrame.points.shoulder.left.y - bottomFrame.points.shoulder.right.y) : null
   const hipHeightDiff = bottomFrame.points.hip.left && bottomFrame.points.hip.right
     ? Math.abs(bottomFrame.points.hip.left.y - bottomFrame.points.hip.right.y) : null
-  const frameStep = 1000 / Math.max(1, fps)
   const holdWindow = 10
-  const holdFrames = repFrames.filter(frame => {
-    const sample = jointAngle(frame, joint)
-    return sample.angle !== null && bottomAngle !== null && sample.angle <= bottomAngle + holdWindow
-  })
+  const holdFrames = samples.filter(sample => sample.angle !== null && bottomAngle !== null
+    && sample.visibility >= REP_MEASUREMENT_MIN_VISIBILITY && sample.angle <= bottomAngle + holdWindow)
   const bottomHoldMs = holdFrames.length ? Math.max(0, (holdFrames.length - 1) * frameStep + frameStep) : null
-  const endPrimary = jointAngle(endFrame, joint)
+  const endPrimary = samples[samples.length - 1]
   const rangeOfMotion = bottomAngle !== null && endPrimary.angle !== null
     ? Math.abs(endPrimary.angle - bottomAngle) : null
   const bodyAlignment = shoulder && hipPoint && anklePoint
     ? angleAt(shoulder, hipPoint, anklePoint, bottomFrame.aspect) : null
+  const bottom = bottomFrame.points
+  const end = endFrame.points
+  const timingObservable = bottomVisible && !hasSampleGap && primaryCoverage >= REP_TIMING_MIN_COVERAGE
+  quality.timingObservable = timingObservable
+  const endVisible = endPrimary.visibility >= REP_MEASUREMENT_MIN_VISIBILITY
   return {
     index,
     startMs: interval.startMs,
     endMs: interval.endMs,
     bottomMs: bottomFrame.timeMs,
-    // 膝角只在主关节是膝时取主关节角；否则老实读膝角，读不到就留空。
-    // 这里绝不拿髋角去顶膝角：那会让"最低点膝角"显示成髋角数值。
-    bottomKneeAngle: joint === 'knee' ? bottomAngle : knee.angle,
-    bottomHipAngle: hipJoint.angle,
-    bottomTrunkAngle: trunk,
-    endKneeAngle: endKnee.angle,
-    endHipAngle: endHip.angle,
-    endTrunkAngle: endTrunk,
-    depthOffset,
-    leftKneeAngle: leftKnee,
-    rightKneeAngle: rightKnee,
-    kneeAnkleRatio,
-    shoulderHeightDiff,
-    hipHeightDiff,
-    eccentricMs: Math.max(0, bottomFrame.timeMs - interval.startMs),
-    bottomHoldMs,
+    bottomKneeAngle: measure('bottomKneeAngle', knee.angle, knee.visibility >= REP_MEASUREMENT_MIN_VISIBILITY),
+    bottomHipAngle: measure('bottomHipAngle', hipJoint.angle, hipJoint.visibility >= REP_MEASUREMENT_MIN_VISIBILITY),
+    bottomTrunkAngle: measure('bottomTrunkAngle', trunk, observable(shoulder, hipPoint)),
+    endKneeAngle: measure('endKneeAngle', endKnee.angle, endKnee.visibility >= REP_MEASUREMENT_MIN_VISIBILITY),
+    endHipAngle: measure('endHipAngle', endHip.angle, endHip.visibility >= REP_MEASUREMENT_MIN_VISIBILITY),
+    endTrunkAngle: measure('endTrunkAngle', endTrunk, observable(end.shoulder[endSide], end.hip[endSide])),
+    depthOffset: measure('depthOffset', depthOffset,
+      observable(shoulder, bottom.hip.left, bottom.hip.right, bottom.knee.left, bottom.knee.right)),
+    leftKneeAngle: measure('leftKneeAngle', leftKnee, observable(...jointPoints(bottomFrame, 'knee', 'left'))),
+    rightKneeAngle: measure('rightKneeAngle', rightKnee, observable(...jointPoints(bottomFrame, 'knee', 'right'))),
+    kneeAnkleRatio: measure('kneeAnkleRatio', kneeAnkleRatio,
+      observable(bottom.knee.left, bottom.knee.right, bottom.ankle.left, bottom.ankle.right)),
+    shoulderHeightDiff: measure('shoulderHeightDiff', shoulderHeightDiff, observable(bottom.shoulder.left, bottom.shoulder.right)),
+    hipHeightDiff: measure('hipHeightDiff', hipHeightDiff, observable(bottom.hip.left, bottom.hip.right)),
+    eccentricMs: measure('eccentricMs', Math.max(0, bottomFrame.timeMs - interval.startMs), timingObservable),
+    bottomHoldMs: measure('bottomHoldMs', bottomHoldMs, timingObservable),
     visibilityMean,
     primaryJoint: joint,
-    bottomPrimaryAngle: bottomAngle,
-    endPrimaryAngle: endPrimary.angle,
-    rangeOfMotion,
-    bodyAlignment,
-    leftPrimaryAngle,
-    rightPrimaryAngle
+    bottomPrimaryAngle: measure('bottomPrimaryAngle', bottomAngle, bottomVisible),
+    endPrimaryAngle: measure('endPrimaryAngle', endPrimary.angle, endVisible),
+    rangeOfMotion: measure('rangeOfMotion', rangeOfMotion, bottomVisible && endVisible && side === endSide),
+    bodyAlignment: measure('bodyAlignment', bodyAlignment, observable(shoulder, hipPoint, anklePoint)),
+    leftPrimaryAngle: measure('leftPrimaryAngle', leftPrimaryAngle, observable(...jointPoints(bottomFrame, joint, 'left'))),
+    rightPrimaryAngle: measure('rightPrimaryAngle', rightPrimaryAngle, observable(...jointPoints(bottomFrame, joint, 'right'))),
+    quality
   }
 }
 

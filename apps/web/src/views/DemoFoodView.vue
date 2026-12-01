@@ -1,6 +1,6 @@
 <template>
   <div class="food-page">
-    <PageHeader pole="nutrition" title="拍照识别" subtitle="拍一张食物照片，或从相册选择一张。模型会列出可能的食材。" flush />
+    <PageHeader pole="nutrition" title="拍照识别" flush />
     <BaseCard class="food-card">
       <div class="photo-picker">
         <div class="food-preview">
@@ -24,7 +24,7 @@
 
     <BaseCard v-if="result" class="food-card" aria-live="polite">
       <h2>识别结果</h2>
-      <p v-if="result.unknown">模型无法可靠识别这张照片。可以补光或靠近食物后再拍一张。</p>
+      <p v-if="result.unknown">模型没有找到可靠的食材候选。可以裁掉背景，保留餐盘后重试。</p>
       <p v-else-if="!result.ingredients.length">这张照片中没有达到识别阈值的食材。</p>
       <ul v-else class="ingredient-list">
         <li v-for="item in result.ingredients" :key="item.source_class">
@@ -58,6 +58,7 @@ interface FoodRecognition {
   unknown: boolean
 }
 
+const originalImageTypes = new Set(['image/jpeg', 'image/png', 'image/webp'])
 const fileInput = ref<HTMLInputElement | null>(null)
 const cameraInput = ref<HTMLInputElement | null>(null)
 const pendingPhoto = ref<File | null>(null)
@@ -72,6 +73,21 @@ function selectPhoto(event: Event) {
   const photo = input.files?.[0]
   input.value = ''
   if (photo) void recognize(photo)
+}
+
+async function submitImage(image: Blob, signal: AbortSignal): Promise<FoodRecognition> {
+  const response = await fetch('/api/food/recognize', {
+    method: 'POST',
+    headers: { 'Content-Type': image.type },
+    body: image,
+    signal
+  })
+  if (!response.headers.get('content-type')?.includes('application/json')) {
+    throw new Error('食物模型服务未响应，请确认本机服务已启动。')
+  }
+  const data = await response.json()
+  if (!response.ok) throw new Error(data.error || '食物识别失败，请重试。')
+  return data
 }
 
 async function recognize(photo: File) {
@@ -89,17 +105,15 @@ async function recognize(photo: File) {
     preview.value = image
     pendingPhoto.value = photo
     const jpeg = await (await fetch(image, { signal: current.signal })).blob()
-    const response = await fetch('/api/food/recognize', {
-      method: 'POST',
-      headers: { 'Content-Type': 'image/jpeg' },
-      body: jpeg,
-      signal: current.signal
-    })
-    if (!response.headers.get('content-type')?.includes('application/json')) {
-      throw new Error('食物模型服务未响应，请确认本机服务已启动。')
+    let data = await submitImage(jpeg, current.signal)
+    if (data.unknown && originalImageTypes.has(photo.type) && !current.signal.aborted) {
+      try {
+        const original = await submitImage(photo, current.signal)
+        if (!original.unknown && original.ingredients.length) data = original
+      } catch {
+        // Keep the first result if the optional retry fails, for example when the original exceeds the pixel limit.
+      }
     }
-    const data = await response.json()
-    if (!response.ok) throw new Error(data.error || '食物识别失败，请重试。')
     if (!current.signal.aborted) result.value = data
   } catch (cause) {
     if (!current.signal.aborted) {

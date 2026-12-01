@@ -1,6 +1,6 @@
 <template>
   <div class="follow-page">
-    <PageHeader pole="movement" title="跟练" subtitle="选择动作，打开摄像头。完成一个完整往返记一次。" flush />
+    <PageHeader pole="movement" title="跟练" flush />
     <BaseCard class="follow-card">
       <div class="controls">
         <label for="follow-exercise">动作</label>
@@ -22,6 +22,7 @@
           <span>完成次数</span>
           <strong class="count"><output for="follow-exercise" aria-live="polite">{{ count }}</output> <small>次</small></strong>
           <p role="status">{{ movementHint }}</p>
+          <p v-if="repMeasurementHint" class="hint">{{ repMeasurementHint }}</p>
           <div class="controls">
             <BaseButton size="sm" variant="secondary" :disabled="status !== 'live' || calibrating" @click="calibrate">校准起始姿势</BaseButton>
             <BaseButton size="sm" variant="ghost" @click="resetCounter">清零</BaseButton>
@@ -46,10 +47,15 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import BaseButton from '@/components/common/BaseButton.vue'
 import BaseCard from '@/components/common/BaseCard.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
-import { usePoseCamera, type PoseSample } from '@/composables/usePoseCamera'
+import { usePoseCamera } from '@/composables/usePoseCamera'
 import { useRepCounter } from '@/composables/useRepCounter'
+import { createLiveJointTracker } from '@/composables/liveJointTracker'
 import { demoVideos } from '@/services/demoVideos'
 import { MOTION_CONFIGS, repRuleFor } from '@/services/motionConfig'
+import { analyzeRep, extractMotionFrame } from '@/services/motionAnalysis'
+import { createFrameBuffer } from '@/services/motionEvents'
+import { visibleTemplates } from '@/services/motionTemplates'
+import type { RepAnalysisRecord } from '@/types/domain'
 
 const cues: Record<string, string> = {
   'ex-squat': '从侧面拍全身，站稳后开始下蹲。',
@@ -57,16 +63,30 @@ const cues: Record<string, string> = {
   'ex-stand-curl': '从侧面拍，确保肩、肘、手腕同侧入镜。'
 }
 const exercises = MOTION_CONFIGS.filter(item => item.exerciseId in cues)
+const templates = visibleTemplates()
 const exerciseId = ref('ex-squat')
 const exercise = computed(() => exercises.find(item => item.exerciseId === exerciseId.value)!)
 const example = computed(() => demoVideos[exercise.value.name])
 const counter = shallowRef(useRepCounter(repRuleFor(exercise.value, 'realtime')))
+const trackerForExercise = () => createLiveJointTracker(exercise.value.joint, exercise.value.minVisibility)
+let jointTracker = trackerForExercise()
+let latestJointSample: { angle: number | null; visibility: number; timestamp: number } | null = null
 const count = computed(() => counter.value.count.value)
 const pose = usePoseCamera()
 const { status, errorMessage, startingStage } = pose
 const video = ref<HTMLVideoElement | null>(null)
 const canvas = ref<HTMLCanvasElement | null>(null)
 const calibrating = ref(false)
+const frames = createFrameBuffer()
+const latestRep = shallowRef<RepAnalysisRecord>()
+const repMeasurementHint = computed(() => {
+  const rep = latestRep.value
+  if (!rep) return ''
+  if (rep.bottomPrimaryAngle == null) return '最近一次已计数，最低点关节角不可测。'
+  const jointLabel = rep.primaryJoint === 'elbow' ? '肘角' : '膝角'
+  const timing = rep.quality?.timingObservable === false ? ' · 节奏不可测' : ''
+  return `最近一次最小${jointLabel} ${rep.bottomPrimaryAngle}°${timing}`
+})
 const active = computed(() => status.value === 'starting' || status.value === 'live')
 const cameraHint = computed(() => {
   if (status.value !== 'starting') return '打开摄像头后在这里查看实时画面'
@@ -75,44 +95,62 @@ const cameraHint = computed(() => {
 const movementHint = computed(() => {
   if (status.value !== 'live') return '计数已停止'
   const current = counter.value
+  if (current.phase.value === 'occluded') {
+    const joints = exercise.value.joint === 'elbow' ? '肩、肘和手腕' : '髋、膝和脚踝'
+    return `暂未稳定识别同侧的${joints}。请调整到侧面，避免关节被遮挡。`
+  }
   if (current.gate.value) return current.gate.value
   const instruction = exercise.value.phaseText
   return current.phase.value === 'down' ? instruction.up : instruction.down
 })
-let side: PoseSample['kneeSide'] = null
 let calibrationRun = 0
-
-function readJoint(sample: PoseSample) {
-  const joint = exercise.value.joint
-  return { angle: sample[`${joint}Angle`], visibility: sample[`${joint}Visibility`], side: sample[`${joint}Side`] }
-}
 
 function resetCounter() {
   calibrationRun++
   calibrating.value = false
-  side = null
+  frames.clear()
+  latestRep.value = undefined
   counter.value.reset()
 }
 
 watch(exerciseId, () => {
   resetCounter()
+  jointTracker = trackerForExercise()
+  latestJointSample = null
   counter.value = useRepCounter(repRuleFor(exercise.value, 'realtime'))
 })
 
 watch(pose.sample, sample => {
-  if (!sample || status.value !== 'live' || calibrating.value) return
-  const joint = readJoint(sample)
-  if (side && joint.side && joint.side !== side) counter.value.interrupt('识别侧发生变化，请回到起始姿势')
-  if (joint.side) side = joint.side
-  counter.value.feed(joint.angle, joint.visibility, sample.timestamp)
+  if (!sample || status.value !== 'live') return
+  const element = video.value
+  const aspect = element?.videoHeight ? element.videoWidth / element.videoHeight : undefined
+  const landmarks = pose.landmarks.value ?? []
+  const { angle, visibility, switched } = jointTracker.read(landmarks, sample.timestamp, aspect)
+  latestJointSample = { angle, visibility, timestamp: sample.timestamp }
+  const current = counter.value
+  if (switched) {
+    frames.clear()
+    current.interrupt('已切换到更清楚的一侧，请回到起始姿势', { clearCalibration: true })
+  }
+  if (calibrating.value) return
+  frames.push(extractMotionFrame(landmarks, sample.timestamp, aspect))
+  const { counted } = current.feed(angle, visibility, sample.timestamp)
+  const interval = current.lastRep.value
+  if (!counted || !interval) return
+  const action = templates.find(template => template.exerciseId === exerciseId.value)?.id
+  if (action) {
+    latestRep.value = analyzeRep(frames.since(interval.startMs), interval, current.count.value, pose.fps.value || 15, action)
+  }
 }, { flush: 'sync' })
 
 watch(status, (next, previous) => {
   if (previous !== 'live' || next === 'live') return
   calibrationRun++
   calibrating.value = false
-  side = null
-  counter.value.interrupt()
+  jointTracker = trackerForExercise()
+  latestJointSample = null
+  frames.clear()
+  counter.value.interrupt(null, { clearCalibration: true })
 })
 
 async function startCamera() {
@@ -126,12 +164,11 @@ function stopCamera() {
 async function calibrate() {
   const run = ++calibrationRun
   calibrating.value = true
+  frames.clear()
   try {
     await counter.value.calibrate(() => {
-      const frame = pose.sample.value
-      if (!frame) return null
-      const joint = readJoint(frame)
-      return joint.angle === null ? null : { angle: joint.angle, visibility: joint.visibility, timestamp: frame.timestamp }
+      const joint = latestJointSample
+      return joint && joint.angle !== null ? { ...joint, angle: joint.angle } : null
     })
   } finally {
     if (run === calibrationRun) calibrating.value = false

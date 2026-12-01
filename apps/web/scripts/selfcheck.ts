@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { evaluateAnalysis, evaluatePrecheck, motionTraceVersions, parseMotionTrace, type MotionTrace } from '@/services/motion-engine/pipeline/trace'
 import { resolve } from 'node:path'
 import { useRepCounter } from '@/composables/useRepCounter'
+import { createLiveJointTracker } from '@/composables/liveJointTracker'
 import { createRepMachine } from '@/composables/repMachine'
 import { configForName, repRuleFor } from '@/services/motionConfig'
 import { consistencyRulesFor, findingConfidence } from '@/services/motionConsistency'
@@ -122,6 +123,30 @@ ok('选侧看顶点可见度而非三点最小值', (() => {
   return computeMetrics(bothDim).kneeSide === 'left'
 })())
 ok('对外可见度仍取三点最小值', computeMetrics(vertexDim).kneeVisibility === 0.4)
+const bothLegs = body({
+  23: { x: 0.3, y: 0.3, visibility: 0.96 }, 25: { x: 0.3, y: 0.5, visibility: 0.98 },
+  27: { x: 0.3, y: 0.7, visibility: 0.96 },
+  24: { x: 0.6, y: 0.3 }, 26: { x: 0.6, y: 0.5 }, 28: { x: 0.8, y: 0.5 }
+})
+const weakLeftAnkle = bothLegs.map((point, index) => index === 27 ? { ...point, visibility: 0.38 } : point)
+const alternativeSide = createLiveJointTracker('knee', 0.5).read(weakLeftAnkle, 100)
+ok('实时跟练用完整可测的另一条腿，避免清晰膝盖掩盖低置信脚踝',
+  computeMetrics(weakLeftAnkle).kneeVisibility === 0.38 && alternativeSide.angle === 90 && alternativeSide.visibility === 0.9)
+const stableLeft = createLiveJointTracker('knee', 0.5)
+stableLeft.read(bothLegs, 100)
+const strongerRight = bothLegs.map((point, index) => index === 26 || index === 24 || index === 28
+  ? { ...point, visibility: 0.99 } : point)
+const steadySample = stableLeft.read(strongerRight, 167)
+ok('两侧都可测时实时保留当前侧，避免置信分数细微波动打断完整动作',
+  steadySample.angle === 180 && !steadySample.switched)
+const dip = stableLeft.read(weakLeftAnkle, 234)
+const recovery = stableLeft.read(strongerRight, 301)
+ok('当前侧短时遮挡且恢复时不切侧', dip.visibility < 0.5 && !dip.switched && recovery.angle === 180 && !recovery.switched)
+stableLeft.read(weakLeftAnkle, 368)
+stableLeft.read(weakLeftAnkle, 435)
+const sustained = stableLeft.read(weakLeftAnkle, 535)
+ok('当前侧持续不可测后才切到另一侧，明确通知计数器重新确认起始位',
+  sustained.angle === 90 && sustained.switched)
 ok('三点重合时不给角度', angleAt({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }) === null)
 ok('重复帧时间戳被跳过', nextTimestamp(100, 100) === null)
 ok('新帧时间戳单调放行', nextTimestamp(120, 100) === 120)
@@ -163,6 +188,17 @@ ok('暂停后可继续累计次数', pauseCounter.counter.count.value === 2)
 const gapCounter = counterFixture()
 gapCounter.stage(170); gapCounter.stage(50); gapCounter.jump(2000); gapCounter.stage(170)
 ok('摄像头断帧不能跨越缺失画面补计次数', gapCounter.counter.count.value === 0)
+const recoveringCounter = counterFixture()
+recoveringCounter.stage(170); recoveringCounter.stage(50); recoveringCounter.stage(50, 1, 0.4)
+ok('短时遮挡显示暂停', recoveringCounter.counter.phase.value === 'occluded')
+recoveringCounter.stage(50, 1)
+ok('可靠画面恢复时立即清除旧的不可见提示', recoveringCounter.counter.gate.value === null)
+recoveringCounter.stage(170)
+ok('短时遮挡恢复后完整往返仍可计数', recoveringCounter.counter.count.value === 1)
+const gapThenOcclusion = counterFixture()
+gapThenOcclusion.stage(170); gapThenOcclusion.stage(50); gapThenOcclusion.jump(2000)
+gapThenOcclusion.stage(50, 1, 0.4); gapThenOcclusion.stage(170)
+ok('推理断帧后的首帧低置信也必须中断旧的行程', gapThenOcclusion.counter.count.value === 0)
 const invalidCounter = counterFixture()
 invalidCounter.stage(170); invalidCounter.stage(50); invalidCounter.stage(NaN, 1); invalidCounter.stage(170)
 ok('非有限角度中断行程且不污染平滑窗口', invalidCounter.counter.count.value === 0)
@@ -360,6 +396,31 @@ ok('两次完整深蹲计数为 2', goodResult.repCount === 2, String(goodResult
 ok('标准动作不产生关注项', goodResult.findings.length === 0, goodResult.findings.map(f => f.ruleId).join(','))
 ok('节奏测量值随结果输出', goodResult.metrics.some(m => m.id === 'metric-rep-count' && m.value === 2)
   && goodResult.metrics.some(m => m.id === 'metric-eccentric' && m.value !== '—'))
+const firstSquatRep = goodResult.reps![0]
+const obscuredShoulders = goodSquat.frames.map(frame => {
+  if (frame.timeMs < firstSquatRep.startMs || frame.timeMs > firstSquatRep.endMs) return frame
+  const hide = (point: MotionFrame['points']['shoulder']['left']) => point && { ...point, visibility: 0.2 }
+  return { ...frame, points: {
+    ...frame.points,
+    shoulder: { left: hide(frame.points.shoulder.left), right: hide(frame.points.shoulder.right) }
+  } }
+})
+const localizedQuality = analyzeMotion({ ...goodSquat, frames: obscuredShoulders, view: 'side' })
+ok('一次肩部遮挡保留两次计数，仅撤下对应动作的躯干角',
+  localizedQuality.repCount === 2 && localizedQuality.reps?.[0].bottomTrunkAngle === null
+  && localizedQuality.reps?.[0].bottomKneeAngle !== null
+  && localizedQuality.reps?.[0].quality?.withheld.includes('bottomTrunkAngle') === true
+  && localizedQuality.reps?.[1].bottomTrunkAngle != null)
+const gappedRepFrames = goodSquat.frames.filter(frame => frame.timeMs <= firstSquatRep.bottomMs
+  || frame.timeMs >= firstSquatRep.bottomMs + 350)
+const gappedRep = analyzeRep(gappedRepFrames, firstSquatRep, 1, goodSquat.fps, 'squat')
+ok('一次采样断裂仅撤下节奏，最低点和回位角仍可测',
+  gappedRep.quality?.hasSampleGap === true && gappedRep.quality.timingObservable === false
+  && gappedRep.eccentricMs === null && gappedRep.bottomHoldMs === null
+  && gappedRep.bottomPrimaryAngle !== null && gappedRep.endPrimaryAngle !== null)
+const gappedKinematics = computeKinematics({ ...goodSquat, frames: gappedRepFrames, reps: [gappedRep] })
+ok('逐次角速度峰值不从采样有缺口的重复中计算',
+  gappedKinematics?.reps.length === 1 && gappedKinematics.reps[0].peakExtensionVelocity === null)
 const shallowSquat = analyzeMotion({ ...buildSquatSeries({ reps: 1, hipBelow: false }), view: 'side' })
 ok('浅蹲产生深度关注项', shallowSquat.findings.some(f => f.ruleId === 'SQ-SE-01'))
 const bentSquat = analyzeMotion({ ...buildSquatSeries({ reps: 1, bottomKnee: 55 }), view: 'side' })

@@ -1,0 +1,394 @@
+{
+  "mixed_manifest_sha256": "df694e3057da5e750da32d561fbb3e998abd1457c3bbb849ef133510aed4627b",
+  "control_manifest_sha256": "a76091b9375d14c0c131d6ce12fa5f470556b47e517ab3cb4e621d541bee868a",
+  "checkpoint_sha256": "e4d41e543a9d61dfceb4ba2cd9d80cddeeef246d3e89b83a2f8204953fd9eaa9",
+  "input_mode": "browser JPEG",
+  "targets": {
+    "max_known_reject": 0.2,
+    "max_mixed_reject": 0.2,
+    "min_reject_per_negative_group": 0.7
+  },
+  "calibration": {
+    "checkpoint": {
+      "ingredient_threshold": 0.7000000000000001,
+      "known_threshold": 0.5851344466209412,
+      "precision": 0.330769,
+      "recall": 0.413462,
+      "f1": 0.367521,
+      "ingredient_head_f1_on_known": 0.43038,
+      "top3_any_hit_on_known": 0.714286,
+      "known_false_reject_rate": 0.232143,
+      "unknown_detection_rate": 0.105263,
+      "counts": {
+        "tp": 43,
+        "fp": 87,
+        "fn": 61,
+        "raw_tp": 51,
+        "raw_fp": 82,
+        "raw_fn": 53,
+        "top3": 40,
+        "known": 56,
+        "known_rejected": 13,
+        "unknown": 19,
+        "unknown_rejected": 2
+      },
+      "by_status": {
+        "known": {
+          "images": 56,
+          "rejected": 13
+        },
+        "unknown-food": {
+          "images": 10,
+          "rejected": 2
+        },
+        "non-food": {
+          "images": 9,
+          "rejected": 0
+        }
+      },
+      "rescue_threshold": null,
+      "fresh_mixed_f1": 0.228571,
+      "by_condition": {
+        "known": {
+          "images": 56,
+          "rejected": 13
+        },
+        "unknown-food": {
+          "images": 10,
+          "rejected": 2
+        },
+        "non-food": {
+          "images": 9,
+          "rejected": 0
+        },
+        "fresh_mixed": {
+          "images": 21,
+          "rejected": 5
+        },
+        "prior_known": {
+          "images": 35,
+          "rejected": 8
+        }
+      },
+      "meets_targets": false
+    },
+    "mixed_calibration": {
+      "ingredient_threshold": 0.7000000000000001,
+      "known_threshold": 0.007487940769932977,
+      "precision": 0.328947,
+      "recall": 0.480769,
+      "f1": 0.390625,
+      "ingredient_head_f1_on_known": 0.43038,
+      "top3_any_hit_on_known": 0.714286,
+      "known_false_reject_rate": 0.071429,
+      "unknown_detection_rate": 0.105263,
+      "counts": {
+        "tp": 50,
+        "fp": 102,
+        "fn": 54,
+        "raw_tp": 51,
+        "raw_fp": 82,
+        "raw_fn": 53,
+        "top3": 40,
+        "known": 56,
+        "known_rejected": 4,
+        "unknown": 19,
+        "unknown_rejected": 2
+      },
+      "by_status": {
+        "known": {
+          "images": 56,
+          "rejected": 4
+        },
+        "unknown-food": {
+          "images": 10,
+          "rejected": 2
+        },
+        "non-food": {
+          "images": 9,
+          "rejected": 0
+        }
+      },
+      "rescue_threshold": null,
+      "fresh_mixed_f1": 0.222222,
+      "by_condition": {
+        "known": {
+          "images": 56,
+          "rejected": 4
+        },
+        "unknown-food": {
+          "images": 10,
+          "rejected": 2
+        },
+        "non-food": {
+          "images": 9,
+          "rejected": 0
+        },
+        "fresh_mixed": {
+          "images": 21,
+          "rejected": 3
+        },
+        "prior_known": {
+          "images": 35,
+          "rejected": 1
+        }
+      },
+      "meets_targets": false
+    },
+    "mixed_calibration_with_rescue": {
+      "ingredient_threshold": 0.7000000000000001,
+      "known_threshold": 0.9999948516603588,
+      "precision": 0.337748,
+      "recall": 0.490385,
+      "f1": 0.4,
+      "ingredient_head_f1_on_known": 0.43038,
+      "top3_any_hit_on_known": 0.714286,
+      "known_false_reject_rate": 0.107143,
+      "unknown_detection_rate": 0.421053,
+      "counts": {
+        "tp": 51,
+        "fp": 100,
+        "fn": 53,
+        "raw_tp": 51,
+        "raw_fp": 82,
+        "raw_fn": 53,
+        "top3": 40,
+        "known": 56,
+        "known_rejected": 6,
+        "unknown": 19,
+        "unknown_rejected": 8
+      },
+      "by_status": {
+        "known": {
+          "images": 56,
+          "rejected": 6
+        },
+        "unknown-food": {
+          "images": 10,
+          "rejected": 2
+        },
+        "non-food": {
+          "images": 9,
+          "rejected": 6
+        }
+      },
+      "rescue_threshold": 0.9,
+      "fresh_mixed_f1": 0.222222,
+      "by_condition": {
+        "known": {
+          "images": 56,
+          "rejected": 6
+        },
+        "unknown-food": {
+          "images": 10,
+          "rejected": 2
+        },
+        "non-food": {
+          "images": 9,
+          "rejected": 6
+        },
+        "fresh_mixed": {
+          "images": 21,
+          "rejected": 3
+        },
+        "prior_known": {
+          "images": 35,
+          "rejected": 3
+        }
+      },
+      "meets_targets": false
+    }
+  },
+  "test": {
+    "checkpoint": {
+      "ingredient_threshold": 0.7000000000000001,
+      "known_threshold": 0.5851344466209412,
+      "precision": 0.37037,
+      "recall": 0.416667,
+      "f1": 0.392157,
+      "ingredient_head_f1_on_known": 0.416667,
+      "top3_any_hit_on_known": 0.781818,
+      "known_false_reject_rate": 0.163636,
+      "unknown_detection_rate": 0.56,
+      "counts": {
+        "tp": 40,
+        "fp": 68,
+        "fn": 56,
+        "raw_tp": 45,
+        "raw_fp": 75,
+        "raw_fn": 51,
+        "top3": 43,
+        "known": 55,
+        "known_rejected": 9,
+        "unknown": 25,
+        "unknown_rejected": 14
+      },
+      "by_status": {
+        "known": {
+          "images": 55,
+          "rejected": 9
+        },
+        "unknown-food": {
+          "images": 13,
+          "rejected": 9
+        },
+        "non-food": {
+          "images": 12,
+          "rejected": 5
+        }
+      },
+      "rescue_threshold": null,
+      "fresh_mixed_f1": 0.329897,
+      "by_condition": {
+        "known": {
+          "images": 55,
+          "rejected": 9
+        },
+        "unknown-food": {
+          "images": 13,
+          "rejected": 9
+        },
+        "non-food": {
+          "images": 12,
+          "rejected": 5
+        },
+        "fresh_mixed": {
+          "images": 20,
+          "rejected": 4
+        },
+        "prior_known": {
+          "images": 35,
+          "rejected": 5
+        }
+      },
+      "meets_targets": false
+    },
+    "mixed_calibration": {
+      "ingredient_threshold": 0.7000000000000001,
+      "known_threshold": 0.007487940769932977,
+      "precision": 0.34375,
+      "recall": 0.458333,
+      "f1": 0.392857,
+      "ingredient_head_f1_on_known": 0.416667,
+      "top3_any_hit_on_known": 0.781818,
+      "known_false_reject_rate": 0.054545,
+      "unknown_detection_rate": 0.24,
+      "counts": {
+        "tp": 44,
+        "fp": 84,
+        "fn": 52,
+        "raw_tp": 45,
+        "raw_fp": 75,
+        "raw_fn": 51,
+        "top3": 43,
+        "known": 55,
+        "known_rejected": 3,
+        "unknown": 25,
+        "unknown_rejected": 6
+      },
+      "by_status": {
+        "known": {
+          "images": 55,
+          "rejected": 3
+        },
+        "unknown-food": {
+          "images": 13,
+          "rejected": 4
+        },
+        "non-food": {
+          "images": 12,
+          "rejected": 2
+        }
+      },
+      "rescue_threshold": null,
+      "fresh_mixed_f1": 0.336634,
+      "by_condition": {
+        "known": {
+          "images": 55,
+          "rejected": 3
+        },
+        "unknown-food": {
+          "images": 13,
+          "rejected": 4
+        },
+        "non-food": {
+          "images": 12,
+          "rejected": 2
+        },
+        "fresh_mixed": {
+          "images": 20,
+          "rejected": 2
+        },
+        "prior_known": {
+          "images": 35,
+          "rejected": 1
+        }
+      },
+      "meets_targets": false
+    },
+    "mixed_calibration_with_rescue": {
+      "ingredient_threshold": 0.7000000000000001,
+      "known_threshold": 0.9999948516603588,
+      "precision": 0.346457,
+      "recall": 0.458333,
+      "f1": 0.394619,
+      "ingredient_head_f1_on_known": 0.416667,
+      "top3_any_hit_on_known": 0.781818,
+      "known_false_reject_rate": 0.109091,
+      "unknown_detection_rate": 0.56,
+      "counts": {
+        "tp": 44,
+        "fp": 83,
+        "fn": 52,
+        "raw_tp": 45,
+        "raw_fp": 75,
+        "raw_fn": 51,
+        "top3": 43,
+        "known": 55,
+        "known_rejected": 6,
+        "unknown": 25,
+        "unknown_rejected": 14
+      },
+      "by_status": {
+        "known": {
+          "images": 55,
+          "rejected": 6
+        },
+        "unknown-food": {
+          "images": 13,
+          "rejected": 4
+        },
+        "non-food": {
+          "images": 12,
+          "rejected": 10
+        }
+      },
+      "rescue_threshold": 0.9,
+      "fresh_mixed_f1": 0.316832,
+      "by_condition": {
+        "known": {
+          "images": 55,
+          "rejected": 6
+        },
+        "unknown-food": {
+          "images": 13,
+          "rejected": 4
+        },
+        "non-food": {
+          "images": 12,
+          "rejected": 10
+        },
+        "fresh_mixed": {
+          "images": 20,
+          "rejected": 4
+        },
+        "prior_known": {
+          "images": 35,
+          "rejected": 2
+        }
+      },
+      "meets_targets": false
+    }
+  },
+  "qualifying_candidates": []
+}

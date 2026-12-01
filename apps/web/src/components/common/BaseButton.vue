@@ -7,7 +7,7 @@
 .base-button:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(15,118,110,.32)}
 /* 主操作走深墨：全站的青色只留给"记录 / 进度 / 已达成"，按钮不再抢语义 */
 .primary{color:var(--color-card);background:var(--color-ink)}
-.primary:hover:not(:disabled){background:#000}
+.primary:hover:not(:disabled){background:var(--color-text-secondary)}
 .secondary{color:var(--color-ink);background:var(--color-card);border:1px solid var(--hair-strong)}
 .secondary:hover:not(:disabled){border-color:var(--color-ink)}
 .ghost{color:var(--color-text-secondary);background:var(--color-neutral-soft);border:1px solid transparent}

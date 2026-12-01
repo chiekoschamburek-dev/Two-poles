@@ -117,6 +117,10 @@ export function createRepMachine(rule: RepRule): RepMachine {
     if (!Number.isFinite(ts) || (lastTs !== null && ts <= lastTs)) return snapshot()
     const gap = lastTs !== null && ts - lastTs > (rule.maxGapMs ?? 1000)
     lastTs = ts
+    if (gap) {
+      clearMovement()
+      gate = '画面中断，请回到起始姿势后继续'
+    }
     // 算不出角 = 测量失败（关键点缺失），硬中断，保住「丢点不得补计残留半次」的保证
     if (angle === null || !Number.isFinite(angle) || angle < 0 || angle > 180) {
       clearMovement()
@@ -136,11 +140,8 @@ export function createRepMachine(rule: RepRule): RepMachine {
       phase = 'occluded'
       return snapshot()
     }
+    if (phase === 'occluded' && !gap) gate = null
     occludedSince = null
-    if (gap) {
-      clearMovement()
-      gate = '画面中断，请回到起始姿势后继续'
-    }
     samples.push(angle)
     if (samples.length > 3) samples.shift()
     const smooth = samples.reduce((sum, value) => sum + value, 0) / samples.length

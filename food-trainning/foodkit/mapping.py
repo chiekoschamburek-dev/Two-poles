@@ -46,6 +46,7 @@ CLASS_MAP: dict[str, tuple[str, str]] = {
     "seaweed": ("紫菜", "蔬菜类"),
     "spring onion": ("小葱", "蔬菜类"),
     "rape": ("油菜", "蔬菜类"),
+    "leafy greens": ("绿叶菜", "蔬菜类"),
     "ginger": ("姜", "蔬菜类"),
     "okra": ("秋葵", "蔬菜类"),
     "lettuce": ("生菜", "蔬菜类"),

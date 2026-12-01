@@ -19,10 +19,13 @@ from PIL import Image, ImageOps
 from torch import nn
 from torchvision import transforms
 
+from .mapping import category_of
+
 DINOV2_BACKBONE = "vit_base_patch14_dinov2.lvd142m"
 DINOV2_SIZE = 336
 DINOV2_MEAN = (0.485, 0.456, 0.406)
 DINOV2_STD = (0.229, 0.224, 0.225)
+MEAT_CONFIRMATION_THRESHOLD = 0.20
 
 
 class MLPHead(nn.Module):
@@ -125,7 +128,8 @@ class DINOv2Predictor:
         self.mean = np.asarray(self.state["scaler_mean"], dtype=np.float64)
         self.scale = np.asarray(self.state["scaler_scale"], dtype=np.float64)
 
-    def predict(self, image: Image.Image, threshold: float | None = None, topk: int = 8, *, transform=None):
+    def predict(self, image: Image.Image, threshold: float | None = None, topk: int = 8, *, transform=None,
+                confirm_meat: bool = False):
         """返回 (state, selected[(source_class, prob)], known_probabilities, unknown_probability)。"""
         state = self.state
         preprocess = self.transform if transform is None else transform
@@ -159,10 +163,19 @@ class DINOv2Predictor:
         order = np.argsort(-known_probabilities)
         default_threshold = float(state.get("threshold", 0.5))
         use_threshold = default_threshold if threshold is None else float(threshold)
-        selected = [
-            (state["source_classes"][index].strip(), float(known_probabilities[index]))
-            for index in order[:topk] if known_probabilities[index] >= use_threshold
-        ]
+        meat_evidence = None
+        if confirm_meat and is_hybrid:
+            # The hybrid checkpoint aligns the first 103 outputs of both heads.
+            meat_evidence = 1.0 / (1.0 + np.exp(-unknown_values[:known_count].astype(np.float64)))
+        selected = []
+        for index in order[:topk]:
+            score = float(known_probabilities[index])
+            if not score >= use_threshold:
+                continue
+            name = state["source_classes"][index].strip()
+            if meat_evidence is not None and category_of(name) == "肉类" and meat_evidence[index] < MEAT_CONFIRMATION_THRESHOLD:
+                continue
+            selected.append((name, score))
         return state, selected, known_probabilities, unknown_probability
 
 

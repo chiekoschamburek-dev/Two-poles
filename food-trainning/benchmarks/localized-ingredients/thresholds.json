@@ -1,0 +1,6 @@
+{
+  "tomato": { "strong": 0.96, "repeated": 0.90 },
+  "egg": { "refine_from": 0.80, "refined": 0.92 },
+  "potato": { "strong": 0.98, "repeated": 0.95 },
+  "leafy greens": { "repeated": 0.97 }
+}

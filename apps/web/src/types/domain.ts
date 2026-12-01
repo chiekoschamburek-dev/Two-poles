@@ -137,7 +137,21 @@ export interface MotionEvidenceJson {
   [key: string]: unknown
 }
 
-/** 与 motionAnalysis.RepAnalysis 同形，放这里避免 types 反向依赖 services */
+export type RepMeasurement = 'bottomKneeAngle' | 'bottomHipAngle' | 'bottomTrunkAngle'
+  | 'endKneeAngle' | 'endHipAngle' | 'endTrunkAngle' | 'depthOffset'
+  | 'leftKneeAngle' | 'rightKneeAngle' | 'kneeAnkleRatio' | 'shoulderHeightDiff' | 'hipHeightDiff'
+  | 'eccentricMs' | 'bottomHoldMs' | 'bottomPrimaryAngle' | 'endPrimaryAngle'
+  | 'rangeOfMotion' | 'bodyAlignment' | 'leftPrimaryAngle' | 'rightPrimaryAngle'
+
+export interface RepMeasurementQuality {
+  /** 该次主关节满足测量要求的采样帧占比。 */
+  primaryCoverage: number
+  hasSampleGap: boolean
+  timingObservable: boolean
+  /** 有原始数值但证据不够的指标。缺失值仍以 null 表示。 */
+  withheld: RepMeasurement[]
+}
+
 export interface RepAnalysisRecord {
   index: number
   startMs: number
@@ -166,6 +180,8 @@ export interface RepAnalysisRecord {
   bodyAlignment?: number | null
   leftPrimaryAngle?: number | null
   rightPrimaryAngle?: number | null
+  /** 旧记录可省略。质量字段仅约束测量，完整重复计数独立确定。 */
+  quality?: RepMeasurementQuality
 }
 
 export interface MotionAngleSample {

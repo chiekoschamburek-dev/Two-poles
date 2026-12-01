@@ -13,12 +13,14 @@ import torch
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from .dinov2_head import DINOv2Predictor
+from .localized_ingredients import LocalizedIngredients, merge_localized
 from .mapping import describe
 
 MAX_BYTES = 12 * 1024 * 1024
 MAX_PIXELS = 24_000_000
 TRAINING_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CHECKPOINT = TRAINING_ROOT / "runs" / "ing_dinov2_hybrid" / "best.pt"
+LOCALIZED_CHECKPOINT = TRAINING_ROOT / "runs" / "ing_dinov2_localized" / "best.pt"
 
 
 class InvalidImage(ValueError):
@@ -40,13 +42,20 @@ class FoodServer(HTTPServer):
         self.checkpoint = checkpoint
         self.device = device
         self.predictor: DINOv2Predictor | None = None
+        self.localized: LocalizedIngredients | None = None
         super().__init__(address, FoodHandler)
 
     def recognize(self, image: Image.Image) -> dict:
         if self.predictor is None:
-            self.predictor = DINOv2Predictor(self.checkpoint, self.device)
-        state, selected, _, unknown_probability = self.predictor.predict(image)
+            predictor = DINOv2Predictor(self.checkpoint, self.device)
+            if LOCALIZED_CHECKPOINT.is_file():
+                self.localized = LocalizedIngredients(LOCALIZED_CHECKPOINT, predictor.backbone, self.device)
+            self.predictor = predictor
+        state, selected, probabilities, unknown_probability = self.predictor.predict(image, confirm_meat=True)
         unknown = unknown_probability is not None and 1 - unknown_probability < float(state.get("unknown_threshold", 0.5))
+        if not unknown and self.localized is not None:
+            whole_scores = {name.strip().lower(): float(score) for name, score in zip(state["source_classes"], probabilities)}
+            selected = merge_localized(selected, self.localized.predict(image, self.predictor), whole_scores)
         return {"ingredients": [] if unknown else describe(selected)["items"], "unknown": unknown}
 
 

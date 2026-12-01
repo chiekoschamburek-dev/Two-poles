@@ -350,7 +350,7 @@ function buildReps(reps: RepAnalysis[], samples: MotionKinematicsSample[]): Moti
     let peakExtension: number | null = null
     let peakAcceleration: number | null = null
     let peakAccelerationTime: number | null = null
-    for (const sample of samples) {
+    for (const sample of rep.quality?.timingObservable === false ? [] : samples) {
       if (sample.timeMs < rep.startMs || sample.timeMs > rep.endMs) continue
       const velocity = sample.angularVelocity
       if (velocity !== null) {

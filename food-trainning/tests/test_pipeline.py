@@ -308,6 +308,28 @@ def test_food_acceptance_checks_each_unknown_group():
     assert not feasible
 
 
+def test_mixed_plate_calibration_enforces_group_reject_cap():
+    from tools.calibrate_mixed_food import Decision, buckets, fit
+    from tools.eval_demo_framing import Photo, Prediction
+
+    mixed = Path("mixed.jpg")
+    rows = [
+        Prediction(Photo(mixed, "mixed-session", frozenset({"米饭"}), "known"), [("米饭", 0.9)], 0.2),
+        Prediction(Photo(Path("known.jpg"), "known-session", frozenset({"米饭"}), "known"), [("米饭", 0.9)], 0.8),
+        Prediction(Photo(Path("unknown.jpg"), "unknown-session", frozenset(), "unknown-food"), [], 0.3),
+        Prediction(Photo(Path("non-food.jpg"), "non-food-session", frozenset(), "non-food"), [], 0.4),
+    ]
+    threshold_only = fit(rows, {mixed}, Decision(0.5), 0.7, (None,))
+    group = buckets(rows, threshold_only.known_threshold, {mixed})
+    assert group["fresh_mixed"]["rejected"] == 0
+    assert group["unknown-food"]["rejected"] == 0
+
+    rescued = fit(rows, {mixed}, Decision(0.5), 0.7, (0.9,))
+    group = buckets(rescued.scores(rows), rescued.known_threshold, {mixed})
+    assert group["fresh_mixed"]["rejected"] == 0
+    assert group["unknown-food"]["rejected"] == group["non-food"]["rejected"] == 1
+
+
 def test_rejection_candidate_replaces_only_last_unknown_output(workdir):
     from tools.train_food_rejection import save_candidate
 
@@ -336,3 +358,69 @@ def test_rejection_candidate_replaces_only_last_unknown_output(workdir):
     assert torch.equal(candidate["unknown_model"]["net.8.bias"][-1:], probe.bias)
     assert candidate["unknown_threshold"] == 0.4
     assert candidate["metrics"] == {"ingredient_test_map": 0.7}
+
+
+def test_demo_meat_candidates_require_support_from_both_heads():
+    from PIL import Image
+
+    from foodkit.demo_server import FoodServer
+    from foodkit.dinov2_head import DINOv2Predictor
+
+    def fixed_scores(probabilities):
+        logits = torch.logit(torch.tensor([probabilities]))
+        return lambda _: logits
+
+    predictor = DINOv2Predictor.__new__(DINOv2Predictor)
+    predictor.device = torch.device("cpu")
+    predictor.state = {
+        "kind": "dinov2_hybrid", "known_count": 3, "threshold": 0.7, "unknown_threshold": 0.585,
+        "class_names": ["rice", "chicken duck", "pork"], "source_classes": ["rice", "chicken duck", "pork"],
+    }
+    predictor.transform = lambda _: torch.zeros(3, 8, 8)
+    predictor.backbone = lambda _: torch.zeros(1, 4)
+    predictor.mean = predictor.scale = torch.ones(4).numpy()
+    predictor.ingredient_head = fixed_scores([0.96, 0.86, 0.78])
+    predictor.unknown_head = fixed_scores([0.08, 0.08, 0.32, 0.15])
+    server = FoodServer.__new__(FoodServer)
+    server.predictor = predictor
+    server.localized = None
+
+    image = Image.new("RGB", (8, 8))
+    result = server.recognize(image)
+    assert not result["unknown"]
+    assert [item["source_class"] for item in result["ingredients"]] == ["rice", "pork"]
+
+
+def test_demo_combines_local_ingredients_after_the_image_passes_rejection():
+    from PIL import Image
+
+    from foodkit.demo_server import FoodServer
+
+    class WholeImagePredictor:
+        unknown_probability = 0.1
+        tomato_score = 0.3
+
+        def predict(self, image, *, confirm_meat):
+            return ({"unknown_threshold": 0.58, "source_classes": ["tomato"]},
+                    [("rice", 0.95), ("rape", 0.82)], [self.tomato_score], self.unknown_probability)
+
+    class LocalPredictor:
+        calls = 0
+
+        def predict(self, image, whole_image):
+            self.calls += 1
+            return [("tomato", 0.85), ("leafy greens", 0.88)]
+
+    server = FoodServer.__new__(FoodServer)
+    server.predictor = WholeImagePredictor()
+    server.localized = LocalPredictor()
+    image = Image.new("RGB", (8, 8))
+
+    result = server.recognize(image)
+    assert [item["source_class"] for item in result["ingredients"]] == ["rice", "tomato", "rape"]
+    server.predictor.tomato_score = 0.1
+    result = server.recognize(image)
+    assert [item["source_class"] for item in result["ingredients"]] == ["rice", "rape"]
+    server.predictor.unknown_probability = 0.9
+    assert server.recognize(image) == {"unknown": True, "ingredients": []}
+    assert server.localized.calls == 2
