@@ -16,6 +16,7 @@ import { rulesFor } from '@/services/motionRules'
 import { MOTION_TEMPLATES, findingsTemplates, motionTemplateProblems, repRuleForTemplate, templateFor, visibleTemplates } from '@/services/motionTemplates'
 import { angleAt, angleAtExact, trunkAngleAt, computeMetrics, nextTimestamp } from '@/composables/poseMath'
 import { computeKinematics, savitzkyGolay, kinematicsMetrics, isKinematicsMetric, MOTION_KINEMATICS_VERSION, KINEMATICS_CONFIG } from '@/services/motionKinematics'
+import { measureRunningSpeed, runningMarkerDirection } from '@/services/motion-engine/temporal/runningSpeed'
 import { buildMotionFeatureSeries, assessPoseQuality, findPeaks, pearson, laggedAlternation, detectActiveWindows, sliceFeatureSeries, planAnalysisWindow, coarseGridTimes, fineGridTimes, estimateView, estimateGaitEvents, recognizeAction, extractRecognitionFeatures, decideFamily } from '@/services/motion-engine'
 import type { MotionAnalysisFinding, MotionAnalysisMetric, MotionKinematicsSample, ExercisePhase } from '@/types/domain'
 
@@ -25,6 +26,37 @@ function ok(name: string, cond: boolean, extra = '') {
   if (cond) { passed++; console.log(`  ok  ${name}`) }
   else { failed++; console.log(`FAIL  ${name}${extra ? ' — ' + extra : ''}`) }
 }
+
+console.log('\n跑步三标记测速')
+const runningMarkers = [0.2, 0.5, 0.8] as const
+const runningTrack = Array.from({ length: 226 }, (_, index) => {
+  const timeMs = index * 20
+  const x = timeMs <= 2500 ? 0.2 + 0.3 * (timeMs - 500) / 2000 : 0.5 + 0.3 * (timeMs - 2500) / 1500
+  return { timeMs, points: { hip: {
+    left: { x: x - 0.01, y: 0.5, visibility: 0.9 }, right: { x: x + 0.01, y: 0.5, visibility: 0.9 }
+  } } }
+})
+const running = measureRunningSpeed(runningTrack, runningMarkers, 5)
+ok('三标记测速以相邻采样帧插值，按两段中点的时间差估计加速度', running !== null
+  && running.crossingsMs.every((time, index) => Math.abs(time - [500, 2500, 4000][index]) < 0.01)
+  && Math.abs(running.segmentSpeedMps[0] - 2.5) < 1e-6
+  && Math.abs(running.segmentSpeedMps[1] - 10 / 3) < 1e-6
+  && Math.abs(running.accelerationMps2 - 10 / 21) < 1e-6)
+const reverseRunningTrack = runningTrack.map(frame => ({ ...frame, points: { hip: {
+  left: { ...frame.points.hip.left, x: 1 - frame.points.hip.left.x },
+  right: { ...frame.points.hip.right, x: 1 - frame.points.hip.right.x }
+} } }))
+const reverseRunning = measureRunningSpeed(reverseRunningTrack, [0.8, 0.5, 0.2], 5)
+ok('从画面右侧跑向左侧时仍得到同一前向速度和加速度', reverseRunning !== null && running !== null
+  && Math.abs(reverseRunning.accelerationMps2 - running.accelerationMps2) < 1e-6)
+ok('从第一条标记内侧才开始录像时不给出速度', measureRunningSpeed(runningTrack.slice(33), runningMarkers, 5) === null)
+ok('采样中断时不拼接三次过线', measureRunningSpeed(runningTrack.filter(frame => frame.timeMs <= 1800 || frame.timeMs >= 2000), runningMarkers, 5) === null)
+const obscuredRunningTrack = runningTrack.map(frame => frame.timeMs >= 2440 && frame.timeMs <= 2560
+  ? { ...frame, points: { hip: { ...frame.points.hip, right: { ...frame.points.hip.right, visibility: 0.1 } } } }
+  : frame)
+ok('某侧髋被遮挡过久时不跨缺口插值', measureRunningSpeed(obscuredRunningTrack, runningMarkers, 5) === null)
+ok('重合标记、逆序标记和无效距离不会产生测量值', runningMarkerDirection([0.2, 0.2, 0.8]) === null
+  && runningMarkerDirection([0.2, 0.8, 0.5]) === null && measureRunningSpeed(runningTrack, runningMarkers, 0) === null)
 
 console.log('\n5. F05 计数状态机')
 const c = useRepCounter({ neutral: 170, bottom: 55, hysteresis: 8, minStageMs: 100, minRepMs: 700, maxStageMs: 6000, minVisibility: 0.5 })

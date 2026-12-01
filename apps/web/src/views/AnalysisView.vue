@@ -2,7 +2,9 @@
   <div class="analysis-page">
     <PageHeader pole="movement" title="动作分析" flush />
 
-    <template v-if="step === 'pick' || step === 'error'">
+    <RunningSpeedPanel v-if="showRunningSpeed" :initial-file="step === 'result' ? selectedFile : null" @back="showRunningSpeed = false" />
+
+    <template v-else-if="step === 'pick' || step === 'error'">
       <BaseCard>
         <div class="video-picker">
           <div class="video-preview">
@@ -13,6 +15,7 @@
               <BaseButton :icon="Video" :disabled="busy" aria-describedby="video-constraints" @click="pickFile">
                 {{ fileName ? '重新选择' : '选择视频' }}
               </BaseButton>
+              <BaseButton variant="secondary" :disabled="busy" @click="showRunningSpeed = true">跑步测速</BaseButton>
               <input
                 ref="fileInput"
                 type="file"
@@ -176,6 +179,7 @@
         <p>{{ resultSummary }}</p>
         <p v-if="analyzedRangeLabel" class="muted">分析区间 {{ analyzedRangeLabel }}{{ analyzedRangeNote }}</p>
         <p v-if="!supportsFindings && actionTemplate.note" class="muted">{{ actionTemplate.note }}</p>
+        <BaseButton v-if="action === 'running' && selectedFile" size="sm" variant="secondary" @click="showRunningSpeed = true">用这段视频测速</BaseButton>
         <details v-if="result.reps?.some(rep => rep.quality)" class="an-guide">
           <summary>逐次测量</summary>
           <ol class="rep-measurements">
@@ -320,6 +324,7 @@ import PageHeader from '@/components/common/PageHeader.vue'
 import { useVideoAnalysis, VideoAnalysisError } from '@/composables/useVideoAnalysis'
 import KinematicsPanel from '@/components/analysis/KinematicsPanel.vue'
 import MotionGlmCard from '@/components/analysis/MotionGlmCard.vue'
+import RunningSpeedPanel from '@/components/analysis/RunningSpeedPanel.vue'
 import { templateFor, visibleTemplates } from '@/services/motionTemplates'
 import { isKinematicsMetric } from '@/services/motionKinematics'
 import type { MotionAngleSample } from '@/types/domain'
@@ -343,6 +348,7 @@ const disclaimer = '规则参考各关注项所列文献，阈值由本项目自
 const { phase, progress, statusText, duration, prepare, precheck, analyze, captureKeyframes, cancel, dispose, capturedTrace } = useVideoAnalysis()
 
 const step = ref<Step>('pick')
+const showRunningSpeed = ref(false)
 const action = ref<AnalysisAction>('squat')
 /** 自动识别不可信时，必须由用户明确选一个动作才能开始分析 */
 const actionConfirmed = ref(false)

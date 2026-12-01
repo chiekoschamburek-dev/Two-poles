@@ -169,7 +169,7 @@ export function useVideoAnalysis() {
   async function prepare(file: File): Promise<VideoMeta> {
     validateFile(file)
     cancelled = true
-    runSeq++
+    const seq = ++runSeq
     releaseVideo()
     if (objectUrl) {
       URL.revokeObjectURL(objectUrl)
@@ -189,7 +189,9 @@ export function useVideoAnalysis() {
     element.src = objectUrl
     video = element
     await waitEvent(element, 'loadedmetadata', 15000, '视频元数据读取失败，请确认文件完整')
+    throwIfCancelled(seq)
     await waitEvent(element, 'loadeddata', 15000, '视频画面无法读取，请转码为 H.264 MP4 后重试')
+    throwIfCancelled(seq)
     const seconds = element.duration
     if (!Number.isFinite(seconds) || seconds <= 0) {
       throw new VideoAnalysisError('decode', '读不到视频时长，请换一个文件')
@@ -205,14 +207,20 @@ export function useVideoAnalysis() {
     return { duration: seconds, width: element.videoWidth, height: element.videoHeight }
   }
 
-  async function ensureEngine(): Promise<PoseEngine> {
+  async function ensureEngine(seq?: number): Promise<PoseEngine> {
     if (engine) return engine
+    let next: PoseEngine
     try {
-      engine = await createPoseEngine(MODEL_PATHS)
+      next = await createPoseEngine(MODEL_PATHS)
     } catch (err) {
       throw new VideoAnalysisError('model', `端侧姿态模型加载失败：${(err as Error)?.message || '未知错误'}。${POSE_ASSETS_HINT}后重试`)
     }
-    return engine
+    if (cancelled || (seq !== undefined && seq !== runSeq)) {
+      next.close()
+      throwIfCancelled(seq)
+    }
+    engine = next
+    return next
   }
 
   /**
@@ -333,7 +341,8 @@ export function useVideoAnalysis() {
     throwIfCancelled(seq)
     const aspect = video.videoWidth > 0 && video.videoHeight > 0
       ? video.videoWidth / video.videoHeight : undefined
-    const pose = await ensureEngine()
+    const pose = await ensureEngine(seq)
+    throwIfCancelled(seq)
     // 两个时钟刻意分开：engineClock 只喂 MediaPipe（趟内按真实帧间隔递增），
     // 帧记录用真实视频时间——状态机拿它判 minStageMs/minRepMs，绝不能是伪造时间。
     engineClock = Math.max(passBase + timeMs, engineClock + 1)
@@ -538,6 +547,29 @@ export function useVideoAnalysis() {
     return blobs
   }
 
+  /** Dedicated speed pass needs the full clip, including the frames before and after the gates. */
+  async function scanRunningTrack(): Promise<MotionFrame[]> {
+    if (!video || !duration.value) throw new VideoAnalysisError('decode', '请先选择视频')
+    const seq = beginRun()
+    phase.value = 'analyzing'
+    progress.value = 0
+    statusText.value = '正在读取髋部轨迹……'
+    beginPass()
+    resetPoseTracker()
+    try {
+      const times = fineGridTimes(0, Math.round(duration.value * 1000), GAIT_FPS)
+      const { frames } = await scanTimes(times, seq, (done, total) => { progress.value = done / total })
+      throwIfCancelled(seq)
+      return frames
+    } finally {
+      if (seq === runSeq) {
+        phase.value = 'idle'
+        progress.value = 0
+        statusText.value = ''
+      }
+    }
+  }
+
   function cancel() {
     cancelled = true
     runSeq++
@@ -566,7 +598,8 @@ export function useVideoAnalysis() {
   onUnmounted(dispose)
 
   return {
-    phase, progress, statusText, duration, prepare, precheck, analyze, captureKeyframes, cancel, dispose,
+    phase, progress, statusText, duration, prepare, precheck, analyze, captureKeyframes, scanRunningTrack, cancel, dispose,
+    previewUrl: () => objectUrl,
     capturedFrames: () => lastFrames,
     capturedFps: () => lastFps,
     capturedTrace: () => trace,
