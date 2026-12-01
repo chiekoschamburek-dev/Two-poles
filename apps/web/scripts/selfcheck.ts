@@ -32,7 +32,7 @@ import type { RepMachineSnapshot } from '@/composables/repMachine'
 import { analyzeMotion, analyzeGait, analyzeHold, classifyAction, classifyTemplate, summarizeMotionFeatures, detectView, precheckMotion, extractMotionFrame, analyzeRep, measureJointAngle, ruleRequirementFailure, applyRecurrenceGate, type MotionFrame, type MotionFrameSeries, type RepAnalysis } from '@/services/motionAnalysis'
 import { POSE_DETECT_TIMEOUT_MS, POSE_FIRST_DETECT_TIMEOUT_MS, POSE_INIT_TIMEOUT_MS, POSE_INPUT_MAX_WIDTH, PoseTimeoutError, isPoseTimeoutError, poseInputSize } from '@/services/analysisRuntime'
 import { rulesFor } from '@/services/motionRules'
-import { MOTION_TEMPLATES, findingsTemplates, motionTemplateProblems, repRuleForTemplate, requiresActionConfirmation, templateFor, visibleTemplates } from '@/services/motionTemplates'
+import { MOTION_TEMPLATES, findingsTemplates, motionTemplateProblems, repRuleForTemplate, templateFor, visibleTemplates } from '@/services/motionTemplates'
 import { angleAt, angleAtExact, trunkAngleAt, computeMetrics, nextTimestamp } from '@/composables/poseMath'
 import { computeKinematics, savitzkyGolay, kinematicsMetrics, isKinematicsMetric, MOTION_KINEMATICS_VERSION, KINEMATICS_CONFIG } from '@/services/motionKinematics'
 import { buildMotionFeatureSeries, assessPoseQuality, findPeaks, pearson, laggedAlternation, detectActiveWindows, sliceFeatureSeries, planAnalysisWindow, coarseGridTimes, fineGridTimes, estimateView, estimateGaitEvents, recognizeAction, extractRecognitionFeatures, decideFamily } from '@/services/motion-engine'
@@ -1831,8 +1831,8 @@ ok('无步态的静止视频不判为跑姿，走力量/未知降级', noGaitPre
   && ['squat', 'unknown'].includes(noGaitPrecheck.action ?? '') && noGaitPrecheck.actionConfident === false,
   JSON.stringify(noGaitPrecheck))
 const runningVideoPrecheck = precheckMotion({ fps: 30, frames: runningFrames })
-ok('跑步视频自动路由为跑姿而不是拒绝', runningVideoPrecheck.action === 'running'
-  && runningVideoPrecheck.actionConfident === true && runningVideoPrecheck.verdict !== 'rejected')
+ok('步态预检给出跑步建议并要求确认', runningVideoPrecheck.action === 'running'
+  && !runningVideoPrecheck.actionConfident && runningVideoPrecheck.verdict === 'degraded')
 const stillStrengthPrecheck = precheckMotion({ fps: 15, frames: stillFrames.frames })
 ok('双脚不交替的动作不误判为跑姿', stillStrengthPrecheck.action !== 'running'
   && stillStrengthPrecheck.verdict !== 'rejected')
@@ -1879,6 +1879,51 @@ ok('步频回退按触地步数计算（3 步 / 1.8s = 100，不再乘 2）',
   JSON.stringify({ cadence: probeGait.cadence, strikes: probeGait.footStrikes }))
 ok('步频/周期与触地指标共用同一套事件', probeGait.footStrikes === probeEvents.strikes.length,
   JSON.stringify({ footStrikes: probeGait.footStrikes, estimated: probeEvents.strikes.length }))
+ok('单侧落地事件不能组成完整步态周期', probeGait.cycles === 0)
+
+const oneSideGait = analyzeGait(gaitProbeFrames.map(frame => ({
+  ...frame,
+  points: {
+    ...frame.points,
+    knee: { left: { ...pointAt(0.55, 0.52), visibility: 0.65 }, right: frame.points.knee.right }
+  }
+})), 15)
+ok('触地膝角取实际触地的左侧而不是更可见的右侧',
+  oneSideGait.contactKneeAngle !== null && oneSideGait.contactKneeAngle < 145,
+  String(oneSideGait.contactKneeAngle))
+const mismatchedView = analyzeMotion({ action: 'running', view: 'side', fps: 30, frames: frontRunFrames })
+ok('正面片段切到侧面口径时暂停侧面关注项',
+  mismatchedView.viewEstimate?.category === 'front'
+  && mismatchedView.findings.length === 0
+  && !!mismatchedView.skippedRules?.some(rule => rule.ruleId === 'RUN-SE-02' && rule.reason.includes('冲突')))
+
+const hiddenAnkles = runningFrames.map(frame => ({
+  ...frame,
+  points: {
+    ...frame.points,
+    ankle: { left: { ...frame.points.ankle.left!, visibility: 0 }, right: { ...frame.points.ankle.right!, visibility: 0 } }
+  }
+}))
+const hiddenGait = estimateGaitEvents(hiddenAnkles, 30)
+ok('低可见度踝点不贡献触地、周期或抬升幅度',
+  hiddenGait.strikes.length === 0 && hiddenGait.cycles === 0
+  && hiddenGait.cadence === null && hiddenGait.liftAmplitude === null)
+const pausedGaitFrames = Array.from({ length: 301 }, (_, index) => {
+  const timeMs = index * (1000 / 30)
+  const frame = runningFrame(timeMs >= 3000 && timeMs < 7000 ? timeMs : 0)
+  return { ...frame, timeMs }
+})
+const pausedGait = estimateGaitEvents(pausedGaitFrames, 30)
+ok('前后静止不被外推成步态周期',
+  pausedGait.cycles >= 5 && pausedGait.cycles <= 7,
+  String(pausedGait.cycles))
+const planted = Array.from({ length: 61 }, (_, index) =>
+  gaitProbeFrame(index * (1000 / 30), index >= 9 && index <= 21 ? 0.8 : 0.64))
+const flatStrike = estimateGaitEvents(planted, 30).strikes
+ok('平坦支撑段可检测，持续时间使用连续边界',
+  flatStrike.length === 1 && flatStrike[0].side === 'left'
+  && flatStrike[0].contactTimeMs !== null && Math.abs(flatStrike[0].contactTimeMs - 400) <= 40,
+  JSON.stringify(flatStrike))
 
 console.log('\n33A. 动作模板：弯举与平板只测量')
 
@@ -1936,6 +1981,8 @@ ok('预检可指定弯举模板', curlPrecheck.action === 'curl' && curlPrecheck
 
 function plankFrame(timeMs: number): MotionFrame {
   const shoulder = pointAt(0.39, 0.5)
+  const elbow = pointAt(0.39, 0.62)
+  const wrist = pointAt(0.31, 0.62)
   const hip = pointAt(0.5, 0.55)
   const knee = pointAt(0.545, 0.575)
   const ankle = pointAt(0.6, 0.6)
@@ -1944,6 +1991,8 @@ function plankFrame(timeMs: number): MotionFrame {
     visibility: 0.95,
     points: {
       shoulder: { left: shoulder, right: shoulder },
+      elbow: { left: elbow, right: elbow },
+      wrist: { left: wrist, right: wrist },
       hip: { left: hip, right: hip },
       knee: { left: knee, right: knee },
       ankle: { left: ankle, right: ankle },
@@ -1962,6 +2011,12 @@ ok('平板结果没有重复次数', plankResult.repCount === null)
 ok('平板保持时长写入结果', plankResult.holdSeconds !== undefined && plankResult.holdSeconds > 4.8, String(plankResult.holdSeconds))
 ok('平板只出测量值', plankResult.findings.length === 0
   && plankResult.metrics.some(metric => metric.id === 'metric-hold-duration'))
+const lyingFrames = plankFrames.map(frame => ({
+  ...frame,
+  points: { ...frame.points, elbow: frame.points.hip, wrist: frame.points.knee }
+}))
+ok('仅身体近水平且双臂贴身时不确认平板支撑',
+  classifyTemplate(lyingFrames, 15).action !== 'plank' && analyzeHold(lyingFrames, 15).durationSec === 0)
 
 function standingFrame(timeMs: number): MotionFrame {
   const shoulder = pointAt(0.5, 0.3)
@@ -2005,10 +2060,8 @@ ok('平板可自动识别', plankAuto.action === 'plank' && plankAuto.confident,
 const squatAuto = classifyTemplate(goodSquat.frames, 15)
 ok('深蹲不被弯举/平板覆盖', squatAuto.action === 'squat' && squatAuto.confident, JSON.stringify(squatAuto))
 const runningAuto = classifyTemplate(runningFrames, 30)
-ok('跑姿自动识别保持', runningAuto.action === 'running', JSON.stringify(runningAuto))
-ok('跑姿存疑也能开始分析', requiresActionConfirmation('running', false) === false)
-ok('其他动作未确认必须先选动作', requiresActionConfirmation('curl', false) === true
-  && requiresActionConfirmation('plank', false) === true)
+ok('仅凭步频保留跑姿建议，不给出已确认的动作',
+  runningAuto.action === 'running' && !runningAuto.confident, JSON.stringify(runningAuto))
 const plankPrecheck = precheckMotion({ fps: 15, frames: plankFrames, templateId: 'plank' })
 ok('平板预检识别保持区间', plankPrecheck.action === 'plank' && plankPrecheck.holdSeconds !== null,
   JSON.stringify(plankPrecheck))
@@ -3302,7 +3355,7 @@ ok('deadlift-home 手腕坐标存在但可见度为 0 时不得当证据',
     wristBelowKneeMax: homeInvisibleWrist.features.wristBelowKneeMax }))
 const runRecognition = recognizeAction(runningFrames, 30)
 ok('跑步：交替步态进 locomotion，不被力量候选截胡', runRecognition.family === 'locomotion'
-  && runRecognition.action === 'running' && runRecognition.confident, JSON.stringify(runRecognition.candidates))
+  && runRecognition.action === 'running' && !runRecognition.confident, JSON.stringify(runRecognition.candidates))
 ok('步态候选不会被判成力量动作（步频只影响跑/走细分）', runRecognition.family === 'locomotion'
   && ['running', 'walk'].includes(runRecognition.action))
 const curlRecognition = recognizeAction(curlFrames, 15)
@@ -3347,7 +3400,10 @@ ok('椅子起坐只出测量不出关注项', chairResult.findings.length === 0)
 const walkTemplate = templateFor('walk')
 ok('步行是隐藏模板：不新增可见入口', walkTemplate.id === 'walk' && walkTemplate.visible === false
   && walkTemplate.findingsReady === false)
-ok('步行不需要用户先确认动作', requiresActionConfirmation('walk', false) === false)
+const walkSeries = fixtureFrames('brisk-walk')
+const fastWalk = recognizeAction(walkSeries.map(frame => ({ ...frame, timeMs: Math.round(frame.timeMs / 1.25) })), 37.5)
+ok('快放步行可给出跑步建议，仍须用户确认',
+  fastWalk.family === 'locomotion' && !fastWalk.confident, JSON.stringify(fastWalk.candidates))
 const walkResult = analyzeMotion({ action: 'walk', view: 'front', fps: 30, frames: runningFrames })
 ok('步行分析只给节律测量', walkResult.findings.length === 0
   && walkResult.gaitCycles !== null && walkResult.gaitCycles > 0
@@ -3476,7 +3532,7 @@ ok('结果带六层证据 JSON', !!evidenceResult.evidence
   && evidenceResult.evidence.event?.count === 2
   && evidenceResult.evidence.view?.category === 'side',
   JSON.stringify(evidenceResult.evidence))
-ok('引擎版本为 V2 口径', MOTION_ENGINE_VERSION === 'motion-engine-v2')
+ok('步态口径与旧记录分版本', MOTION_ENGINE_VERSION === 'motion-engine-v2.1')
 const holeEvidence = compactEvidence({
   ...evidenceResult.evidence!,
   finding: {

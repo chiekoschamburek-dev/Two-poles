@@ -258,15 +258,6 @@ export function motionTemplateProblems(): string[] {
   return problems
 }
 
-/**
- * 动作未确认时是否必须先选一个动作。
- * 跑姿没有动作选择器，存疑档也允许按跑姿分析；其他动作必须由用户确认。
- */
-export function requiresActionConfirmation(action: string, confirmed: boolean): boolean {
-  // 跑姿/步行由步态特征判定且没有动作选择器，存疑档也允许按识别结果分析
-  return !confirmed && action !== 'running' && action !== 'walk'
-}
-
 /** 离线分段规则：优先复用实时配置的同一份阈值 */
 export function repRuleForTemplate(template: MotionActionTemplate): RepRule | null {
   if (!template.segmentation) return null

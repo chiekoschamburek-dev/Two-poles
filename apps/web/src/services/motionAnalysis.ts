@@ -11,6 +11,7 @@ import type {
 import { createRepMachine } from '@/composables/repMachine'
 import type { RepInterval, RepRule } from '@/composables/repMachine'
 import { angleAt, clampVisibility, frameVisibility, jointScore, jointVisibility, trunkAngleAt, LANDMARK_INDEX } from '@/composables/poseMath'
+import { hasPlankSupport } from '@/services/motion-engine/pose/support'
 import { templateFor, repRuleForTemplate, type MotionActionTemplate } from '@/services/motionTemplates'
 import { OFFLINE_TIMING } from '@/services/motionConfig'
 import { rulesFor } from '@/services/motionRules'
@@ -638,22 +639,10 @@ function capMetrics(metrics: MotionAnalysisMetric[]): MotionAnalysisMetric[] {
 }
 
 export function analyzeGait(frames: MotionFrame[], fps: number): GaitAnalysis {
-  const frameStep = 1000 / Math.max(1, fps)
   const durationSec = frames.length > 1 ? Math.max(0, (frames[frames.length - 1].timeMs - frames[0].timeMs) / 1000) : 0
-  // 触地、周期、步频共用 estimateGaitEvents 的一套事件；不再另外用原始踝 y 极小值
-  // 定义第二套触地，否则同一段轨迹会出现步频和触地膝角/接触时间相位不一致。
   const gaitEstimate = estimateGaitEvents(frames, fps)
-  const sideSeries = {
-    left: frames
-      .map(frame => ({ frame, ankle: frame.points.ankle.left }))
-      .filter((row): row is { frame: MotionFrame; ankle: MotionPoint } => !!row.ankle && row.ankle.visibility >= MIN_FRAME_VISIBILITY)
-      .map(row => ({ timeMs: row.frame.timeMs, y: row.ankle.y, frame: row.frame })),
-    right: frames
-      .map(frame => ({ frame, ankle: frame.points.ankle.right }))
-      .filter((row): row is { frame: MotionFrame; ankle: MotionPoint } => !!row.ankle && row.ankle.visibility >= MIN_FRAME_VISIBILITY)
-      .map(row => ({ timeMs: row.frame.timeMs, y: row.ankle.y, frame: row.frame }))
-  }
-  const strikeRecords = [...gaitEstimate.strikes].sort((a, b) => a.timeMs - b.timeMs)
+  const strikeRecords = gaitEstimate.strikes
+  const framesByTime = new Map(frames.map(frame => [frame.timeMs, frame]))
   const contactDurations: number[] = []
   const contactBySide: { left: number[]; right: number[] } = { left: [], right: [] }
   const contactKnees: number[] = []
@@ -661,27 +650,28 @@ export function analyzeGait(frames: MotionFrame[], fps: number): GaitAnalysis {
   const shoulderDiffs: number[] = []
   const hipDiffs: number[] = []
   for (const strike of strikeRecords) {
-    const series = sideSeries[strike.side]
-    const window = series.filter(point => Math.abs(point.timeMs - strike.timeMs) <= 120)
-    if (!window.length) continue
-    const lowest = Math.min(...window.map(point => point.y))
-    const contact = window.filter(point => point.y <= lowest + 0.012)
-    const contactMs = Math.max(frameStep, contact.length * frameStep)
-    contactDurations.push(contactMs)
-    contactBySide[strike.side].push(contactMs)
-    const strikePoint = window.find(point => point.timeMs === strike.timeMs)
-    if (strikePoint) {
-      const knee = jointAngle(strikePoint.frame, 'knee')
-      if (knee.angle !== null) contactKnees.push(knee.angle)
-      const { knee: knees, ankle: ankles, shoulder: shoulders, hip: hips } = strikePoint.frame.points
-      if (knees.left && knees.right && ankles.left && ankles.right) {
-        const kneeSep = Math.abs(knees.left.x - knees.right.x)
-        const ankleSep = Math.abs(ankles.left.x - ankles.right.x)
-        if (ankleSep > 0.01) contactRatios.push(kneeSep / ankleSep)
-      }
-      if (shoulders.left && shoulders.right) shoulderDiffs.push(Math.abs(shoulders.left.y - shoulders.right.y))
-      if (hips.left && hips.right) hipDiffs.push(Math.abs(hips.left.y - hips.right.y))
+    if (strike.contactTimeMs !== null) {
+      contactDurations.push(strike.contactTimeMs)
+      contactBySide[strike.side].push(strike.contactTimeMs)
     }
+    const frame = framesByTime.get(strike.timeMs)
+    if (!frame) continue
+    const { knee: knees, ankle: ankles, shoulder: shoulders, hip: hips } = frame.points
+    const { side } = strike
+    const kneePoints = [hips[side], knees[side], ankles[side]]
+    if (strike.contactTimeMs !== null
+      && kneePoints.every(point => point && point.visibility >= MIN_FRAME_VISIBILITY)) {
+      const knee = sideAngleAt(frame, 'knee', side)
+      if (knee !== null) contactKnees.push(knee)
+    }
+    if (knees.left && knees.right && ankles.left && ankles.right
+      && jointVisibility([knees.left, knees.right, ankles.left, ankles.right]) >= MIN_FRAME_VISIBILITY) {
+      const kneeSep = Math.abs(knees.left.x - knees.right.x)
+      const ankleSep = Math.abs(ankles.left.x - ankles.right.x)
+      if (ankleSep > 0.01) contactRatios.push(kneeSep / ankleSep)
+    }
+    if (shoulders.left && shoulders.right) shoulderDiffs.push(Math.abs(shoulders.left.y - shoulders.right.y))
+    if (hips.left && hips.right) hipDiffs.push(Math.abs(hips.left.y - hips.right.y))
   }
   const footStrikes = strikeRecords.length
   const average = (values: number[]) => values.length
@@ -689,7 +679,8 @@ export function analyzeGait(frames: MotionFrame[], fps: number): GaitAnalysis {
   const leftContact = average(contactBySide.left)
   const rightContact = average(contactBySide.right)
   let alternating = strikeRecords.length >= 4
-    && contactBySide.left.length >= 2 && contactBySide.right.length >= 2
+    && strikeRecords.filter(strike => strike.side === 'left').length >= 2
+    && strikeRecords.filter(strike => strike.side === 'right').length >= 2
   for (let index = 1; index < strikeRecords.length; index++) {
     const previous = strikeRecords[index - 1]
     const current = strikeRecords[index]
@@ -766,7 +757,7 @@ export function analyzeHold(frames: MotionFrame[], fps: number): HoldAnalysis {
   const usableRatio = frames.length ? usable.length / frames.length : 0
   const frameStep = 1000 / Math.max(1, fps)
   const isHoldFrame = (frame: MotionFrame): boolean => {
-    if (frame.visibility < MIN_FRAME_VISIBILITY) return false
+    if (frame.visibility < MIN_FRAME_VISIBILITY || !hasPlankSupport(frame)) return false
     const side = bodySide(frame)
     const shoulder = frame.points.shoulder[side]
     const hip = frame.points.hip[side]
@@ -947,6 +938,8 @@ export function analyzeMotion(series: MotionFrameSeries): MotionAnalysisResult {
   const gait = template.kind === 'gait' ? analyzeGait(series.frames, series.fps) : undefined
   const hold = template.kind === 'hold' ? analyzeHold(series.frames, series.fps) : undefined
   const viewConfidence = viewEstimate.reliability
+  const estimatedView = viewToAnalysisView(viewEstimate.category)
+  const viewConflict = estimatedView !== null && estimatedView !== series.view && viewConfidence >= 0.6
   const context = {
     action: series.action,
     view: series.view,
@@ -963,6 +956,10 @@ export function analyzeMotion(series: MotionFrameSeries): MotionAnalysisResult {
   // 斜侧：只保留通用/相对测量。组内一致性依赖矢状面角度，斜侧下不成立，直接不跑
   const consistencyRules = series.view === 'oblique' ? [] : consistencyRulesFor(series.action)
   for (const rule of [...rulesFor(series.action, series.view), ...consistencyRules]) {
+    if (viewConflict && rule.output === 'finding') {
+      skippedRules.push({ ruleId: rule.id, reason: '正式分析的视角与选定视角冲突' })
+      continue
+    }
     const failure = ruleRequirementFailure(rule, series.view, viewConfidence, usableRatio)
     if (failure) {
       if (rule.output === 'finding') skippedRules.push({ ruleId: rule.id, reason: failure })
@@ -1441,9 +1438,10 @@ export function precheckMotion(input: {
     } else if (gait.cycles < 5) {
       degraded = true
       reasons.push(`步态周期不足（识别到 ${gait.cycles} 个，至少 5 个），结果置信度低`)
-    } else if (!classification.confident) {
+    }
+    if (!classification.confident) {
       degraded = true
-      reasons.push('跑步步态特征不够明显：结果按跑姿分析，如这不是跑步视频请重新拍摄')
+      reasons.push('已检测到步态，请确认视频中是跑步还是步行')
     }
   } else if (template.kind === 'hold') {
     const hold = analyzeHold(input.frames, input.fps)

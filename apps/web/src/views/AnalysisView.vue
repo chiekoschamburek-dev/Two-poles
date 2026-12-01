@@ -113,17 +113,17 @@
           <div>
             <dt>动作</dt>
             <dd>
-              <template v-if="action === 'running' || action === 'walk'">自动识别：{{ actionLabel }}<span v-if="!actionConfirmed">（存疑，可按识别结果继续）</span></template>
-              <template v-else-if="actionConfirmed">自动识别：{{ actionLabel }}</template>
+              <template v-if="actionConfirmed">已确认：{{ actionLabel }}</template>
+              <template v-else-if="actionTemplate.kind === 'gait'">检测到步态，建议{{ actionLabel }}</template>
               <template v-else>自动识别不确定：请选择实际动作</template>
-              <span v-if="canSwitchAction" class="switch-group" role="group" aria-label="切换动作">
+              <span class="switch-group" role="group" aria-label="切换动作">
                 <button
-                  v-for="item in templates"
+                  v-for="item in actionChoices"
                   :key="item.id"
                   type="button"
                   class="switch-chip"
-                  :class="{ on: action === item.id }"
-                  :aria-pressed="action === item.id"
+                  :class="{ on: actionConfirmed && action === item.id }"
+                  :aria-pressed="actionConfirmed && action === item.id"
                   @click="chooseAction(item.id)"
                 >{{ item.label }}<small v-if="!item.findingsReady" class="chip-note">只测量</small></button>
               </span>
@@ -148,18 +148,18 @@
 
     <BaseCard v-else-if="step === 'view-pick' && precheckResult" class="panel">
       <h2>先确认拍摄视角</h2>
-      <p class="muted">将按「{{ actionLabel }}」分析。人体和动作都识别到了，只是机位判不准；请按这条视频的实际拍摄方向选一个，规则会随视角切换。</p>
+      <p class="muted">请按视频的实际拍摄方向选择视角。动作未确认时，也请选择视频中的动作。</p>
       <p v-if="precheckResult.suggestedView" class="muted">
         看起来更接近{{ viewLabel(precheckResult.suggestedView) }}（只是建议，以实际机位为准）；选择后结果按低置信度标注。
       </p>
-      <div v-if="canSwitchAction" class="switch-group" role="group" aria-label="切换动作">
+      <div class="switch-group" role="group" aria-label="切换动作">
         <button
-          v-for="item in templates"
+          v-for="item in actionChoices"
           :key="item.id"
           type="button"
           class="switch-chip"
-          :class="{ on: action === item.id }"
-          :aria-pressed="action === item.id"
+          :class="{ on: actionConfirmed && action === item.id }"
+          :aria-pressed="actionConfirmed && action === item.id"
           @click="chooseAction(item.id)"
         >{{ item.label }}</button>
       </div>
@@ -200,10 +200,10 @@
       <div class="actions">
         <BaseButton variant="secondary" @click="resetAll">重新选择视频</BaseButton>
       </div>
-      <div v-if="canSwitchAction" class="actions">
+      <div class="actions">
         <span class="muted">或换一个动作重新检查：</span>
         <button
-          v-for="item in templates"
+          v-for="item in actionChoices"
           :key="item.id"
           type="button"
           class="switch-chip"
@@ -341,11 +341,11 @@
 
       <p class="disclaimer">{{ disclaimer }}</p>
       <div class="actions">
-        <details v-if="canSwitchAction" class="rerun-picker">
+        <details class="rerun-picker">
           <summary class="switch-chip">识别错了？换一个动作重新分析</summary>
           <div class="switch-group">
             <button
-              v-for="item in templates"
+              v-for="item in actionChoices"
               :key="item.id"
               type="button"
               class="switch-chip"
@@ -380,7 +380,7 @@ import { buildAllTrends } from '@/services/motionTrends'
 import { useMotionExplanation } from '@/composables/useMotionExplanation'
 import { buildSeriesRecord, saveMotionSeries } from '@/services/motionSeries'
 import { eventsFromFrames } from '@/services/motionEvents'
-import { repRuleForTemplate, requiresActionConfirmation, templateFor, visibleTemplates } from '@/services/motionTemplates'
+import { repRuleForTemplate, templateFor, visibleTemplates } from '@/services/motionTemplates'
 import { isKinematicsMetric } from '@/services/motionKinematics'
 import type { MotionAngleSample } from '@/types/domain'
 import { newId } from '@/utils/id'
@@ -397,6 +397,7 @@ import type {
 type Step = 'pick' | 'prechecked' | 'view-pick' | 'analyzing' | 'result' | 'rejected' | 'error'
 
 const templates = visibleTemplates()
+const actionChoices = [...templates, templateFor('walk')]
 
 const disclaimer = '规则参考各关注项所列文献，阈值由本项目自行翻译，未经运动医学或体能专业人士审核；结果仅供复盘参考，不构成诊断或训练处方。'
 
@@ -417,7 +418,7 @@ const fileInput = ref<HTMLInputElement | null>(null)
 const selectedFile = ref<File | null>(null)
 const saving = ref(false)
 const keyframeUrls = ref<Record<string, string>>({})
-/** 本次分析已保存的记录 id；改判重跑时先删掉它，避免同一段视频留两条结果 */
+/** 本次分析已保存的记录 id；重跑成功后替换它。 */
 const savedRecordId = ref<string | null>(null)
 /** 取消/换文件/改判都会递增；推理返回后据此判断这次运行是否已被作废 */
 let analysisRun = 0
@@ -466,10 +467,7 @@ const busy = computed(() => phase.value === 'precheck')
 const actionTemplate = computed(() => templateFor(action.value))
 const actionLabel = computed(() => actionTemplate.value.label)
 const supportsFindings = computed(() => actionTemplate.value.findingsReady)
-/** 跑姿由步态特征判定，特征强，不提供改判；其余模板可在预检/结果页换 */
-const canSwitchAction = computed(() => !!precheckResult.value && action.value !== 'running')
-/** 自动识别不可信时，必须由用户选一个动作；跑姿没有动作选择器，允许按跑姿分析 */
-const needsActionConfirmation = computed(() => requiresActionConfirmation(action.value, actionConfirmed.value))
+const needsActionConfirmation = computed(() => !actionConfirmed.value)
 const canStartAnalysis = computed(() => !needsActionConfirmation.value && !rechecking.value)
 const countLabel = computed(() =>
   actionTemplate.value.kind === 'gait' ? '步态周期' : actionTemplate.value.kind === 'hold' ? '保持区间' : '完整重复'
@@ -534,10 +532,24 @@ function chooseView(view: AnalysisView) {
 
 /**
  * 选动作：预检阶段重新预检，保证次数/步态/保持区间与所选模板一致；
- * 结果页换动作则直接按当前视角重跑，旧记录与关键帧先删掉，避免一段视频留两条结果。
+ * 结果页换动作则按当前视角重跑，新结果保存后替换旧记录。
  */
 async function chooseAction(next: AnalysisAction, rerun = false) {
   if (next === action.value && actionConfirmed.value) return
+  const current = precheckResult.value
+  const nextTemplate = templateFor(next)
+  // 跑走共用同一份步态预检，确认时可以直接保留已有帧和计数。
+  if (!rerun && current && current.verdict !== 'rejected'
+    && actionTemplate.value.kind === 'gait' && nextTemplate.kind === 'gait') {
+    action.value = next
+    actionConfirmed.value = true
+    const reasons = current.reasons.filter(reason => !reason.includes('请确认视频中是跑步还是步行'))
+    precheckResult.value = {
+      ...current, action: next, actionConfident: true, reasons,
+      verdict: current.view ? (reasons.length ? 'degraded' : 'ok') : 'view-unclear'
+    }
+    return
+  }
   // 不在这里删旧记录：改判/重跑可能被取消或失败，先删会把唯一一份结果丢掉。
   // 新结果 persistResult 成功后再在 startAnalysis 里替换旧记录。
   analysisRun++
@@ -546,7 +558,6 @@ async function chooseAction(next: AnalysisAction, rerun = false) {
   action.value = next
   actionConfirmed.value = true
   if (!selectedFile.value || !precheckResult.value) return
-  const nextTemplate = templateFor(next)
   if (rerun && precheckResult.value.view && nextTemplate.views.includes(precheckResult.value.view)) {
     const carried = carryOverReasons(precheckResult.value.reasons)
     precheckResult.value = {

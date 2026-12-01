@@ -11,6 +11,7 @@ import { angleAtExact, trunkAngleAt } from '@/composables/poseMath'
 import { pearson } from '@/services/motion-engine/temporal/correlation'
 import { findPeaks } from '@/services/motion-engine/temporal/peaks'
 import { estimateGaitEvents } from '@/services/motion-engine/temporal/gait'
+import { hasPlankSupport } from '@/services/motion-engine/pose/support'
 
 export interface GaitEvidence {
   footStrikes: number
@@ -64,6 +65,7 @@ export interface RecognitionFeatures {
   oneWayTrip: boolean
   /** 踝部相对髋的抬升幅度（左右平均，躯干长），步态/高抬腿会偏高 */
   ankleLiftAmp: number | null
+  plankSupportRatio: number
   gait: GaitEvidence
   /** 兼容旧摘要字段：全程最小膝角 / 最大躯干前倾 */
   minKneeAngle: number | null
@@ -280,29 +282,7 @@ export function extractRecognitionFeatures(frames: MotionFrame[], fps: number): 
       ? endHipHeight <= startHipHeight - 0.25
       : endHipHeight >= startHipHeight + 0.25)
 
-  // 步态证据：左右踝各自相对髋的抬升周期；交替性好才可能判步态
-  const ankleLiftLeft: (number | null)[] = []
-  const ankleLiftRight: (number | null)[] = []
-  for (const frame of usable) {
-    const shoulderMid = midpointY(frame.points.shoulder.left, frame.points.shoulder.right)
-    const hipMid = midpointY(frame.points.hip.left, frame.points.hip.right)
-    const torso = shoulderMid !== null && hipMid !== null ? Math.abs(hipMid - shoulderMid) : null
-    const read = (point: MotionPoint | null) => torso !== null && torso > 0.02 && finite(point?.y)
-      ? (hipMid! - point!.y) / torso : null
-    ankleLiftLeft.push(read(frame.points.ankle.left))
-    ankleLiftRight.push(read(frame.points.ankle.right))
-  }
-  const liftAmpOf = (values: (number | null)[]) => {
-    const valid = values.filter((value): value is number => value !== null)
-    const lo = percentile(valid, 0.1)
-    const hi = percentile(valid, 0.9)
-    return lo === null || hi === null ? null : hi - lo
-  }
-  const liftAmps = [liftAmpOf(ankleLiftLeft), liftAmpOf(ankleLiftRight)].filter((value): value is number => value !== null)
-  const ankleLiftAmp = liftAmps.length ? liftAmps.reduce((sum, value) => sum + value, 0) / liftAmps.length : null
-
-  // 步态证据与 analyzeGait 共用同一套事件估计（归一化踝抬升 + 步幅自相关），
-// 不再各写一份原始踝 y 极小值检测——两份口径会在真实素材上给出不同步频。
+  // 识别和正式分析使用同样的可见踝点、步态事件和周期。
   const gaitEstimate = estimateGaitEvents(frames, fps)
   const gaitCycles = gaitEstimate.cycles
   const cadence = gaitEstimate.cadence
@@ -344,7 +324,8 @@ export function extractRecognitionFeatures(frames: MotionFrame[], fps: number): 
     cycleCount,
     seatedEnd,
     oneWayTrip,
-    ankleLiftAmp: ankleLiftAmp === null ? null : Math.round(ankleLiftAmp * 100) / 100,
+    ankleLiftAmp: gaitEstimate.liftAmplitude === null ? null : Math.round(gaitEstimate.liftAmplitude * 100) / 100,
+    plankSupportRatio: usable.length ? usable.filter(hasPlankSupport).length / usable.length : 0,
     gait: {
       footStrikes: strikeCount,
       cycles: gaitCycles,

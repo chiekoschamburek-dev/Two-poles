@@ -5,7 +5,7 @@
 //   底部膝角与躯干前倾；
 // - 深蹲 vs 椅子起坐：起始站姿 + 末段坐姿（或单向下降未起身）+ 底部平台；
 // - 弯举：肘角主导、膝/髋几乎不动；
-// - 跑步 vs 步行：步态大类内用步频/触地手感做连续打分（步频仍然不是大类硬门槛）。
+// - 跑步 vs 步行：步频只用于给出建议，具体动作由用户确认。
 
 import { extractRecognitionFeatures, type RecognitionFeatures } from './features'
 import { decideFamily, type MotionFamily } from './family'
@@ -131,7 +131,7 @@ function scoreStrength(features: RecognitionFeatures): ActionCandidate[] {
   ].map(candidate => ({ ...candidate, evidence })) as ActionCandidate[]
 }
 
-/** 步态大类内：跑步 vs 步行。步频/触地时间是连续特征，不用来做大类硬门槛 */
+/** 步频给出跑走建议，画面中缺少足够的支撑/腾空证据时交给用户确认。 */
 function scoreLocomotion(features: RecognitionFeatures): ActionCandidate[] {
   const cadence = features.gait.cadence
   const cadence01 = cadence === null
@@ -170,9 +170,7 @@ export function recognizeAction(frames: Parameters<typeof extractRecognitionFeat
     candidates = attachMargins(scoreLocomotion(features))
     const top = [...candidates].sort((a, b) => b.score - a.score)[0]
     action = top.action
-    confident = features.gait.cycles >= ACTION_CONFIDENCE.gaitMinCycles
-      && top.score >= ACTION_CONFIDENCE.minScore
-      && (top.margin ?? 0) >= ACTION_CONFIDENCE.minMargin
+    reasons.push('已检测到步态，跑步或步行需要确认')
     if (features.gait.cycles < ACTION_CONFIDENCE.gaitMinCycles) {
       reasons.push(`步态周期不足（${features.gait.cycles} 个）`)
     }
