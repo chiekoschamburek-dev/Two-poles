@@ -12,15 +12,20 @@ from pathlib import Path
 import torch
 from PIL import Image, ImageOps, UnidentifiedImageError
 
+from .coarse_ingredients import CoarseIngredients
 from .dinov2_head import DINOv2Predictor
 from .localized_ingredients import LocalizedIngredients, merge_localized
 from .mapping import describe
+from .mixed_head import MixedPredictor
+from .tta_inference import tta_recognize
 
 MAX_BYTES = 12 * 1024 * 1024
 MAX_PIXELS = 24_000_000
 TRAINING_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CHECKPOINT = TRAINING_ROOT / "runs" / "ing_dinov2_hybrid" / "best.pt"
 LOCALIZED_CHECKPOINT = TRAINING_ROOT / "runs" / "ing_dinov2_localized" / "best.pt"
+COARSE_CHECKPOINT = TRAINING_ROOT / "runs" / "ing_coarse_localized" / "best.pt"
+MIXED_CHECKPOINT = TRAINING_ROOT / "runs" / "ing_dinov2_mixed_cls_mean_325" / "best.pt"
 
 
 class InvalidImage(ValueError):
@@ -43,6 +48,9 @@ class FoodServer(HTTPServer):
         self.device = device
         self.predictor: DINOv2Predictor | None = None
         self.localized: LocalizedIngredients | None = None
+        self.coarse: CoarseIngredients | None = None
+        self.mixed: MixedPredictor | None = None
+        self.use_tta = True
         super().__init__(address, FoodHandler)
 
     def recognize(self, image: Image.Image) -> dict:
@@ -50,7 +58,19 @@ class FoodServer(HTTPServer):
             predictor = DINOv2Predictor(self.checkpoint, self.device)
             if LOCALIZED_CHECKPOINT.is_file():
                 self.localized = LocalizedIngredients(LOCALIZED_CHECKPOINT, predictor.backbone, self.device)
+            if COARSE_CHECKPOINT.is_file():
+                self.coarse = CoarseIngredients(COARSE_CHECKPOINT, predictor.backbone, self.device)
+            if MIXED_CHECKPOINT.is_file():
+                try:
+                    self.mixed = MixedPredictor(MIXED_CHECKPOINT, predictor.backbone, predictor, self.device)
+                except Exception as exc:  # keep the hybrid path usable if the experimental head is missing/broken
+                    print(f"mixed checkpoint load failed, fallback to hybrid: {exc}", flush=True)
+                    self.mixed = None
             self.predictor = predictor
+        if getattr(self, "use_tta", False):
+            probability_predictor = self.mixed or self.predictor
+            selected, unknown = tta_recognize(probability_predictor, self.coarse, image, self.localized)
+            return {"ingredients": [] if unknown else describe(selected)["items"], "unknown": unknown}
         state, selected, probabilities, unknown_probability = self.predictor.predict(image, confirm_meat=True)
         unknown = unknown_probability is not None and 1 - unknown_probability < float(state.get("unknown_threshold", 0.5))
         if not unknown and self.localized is not None:
