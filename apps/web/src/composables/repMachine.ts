@@ -188,7 +188,7 @@ export function createRepMachine(rule: RepRule): RepMachine {
     } else if (zone === 'start' && stable) {
       if (reachedEnd && repStartedAt !== null) {
         const band = rule.returnBand ?? 0
-        const atReturn = increasing() ? smooth >= neutral() - band : smooth <= neutral() + band
+        const atReturn = band === 0 || (increasing() ? smooth <= neutral() + band : smooth >= neutral() - band)
         if (atReturn) {
           const duration = ts - repStartedAt
           const interval = { startMs: repStartedAt, endMs: ts }

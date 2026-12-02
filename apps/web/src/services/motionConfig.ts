@@ -10,6 +10,7 @@ export type JointName = 'knee' | 'hip' | 'elbow'
 /** 剪影/相位文案类别；hip 是本次新增，此前硬拉借用 knee 导致文案说「下蹲/起身」 */
 export type MotionFigureKind = 'knee' | 'elbow' | 'shoulder' | 'calf' | 'hip'
 export type MotionMode = 'realtime' | 'offline'
+export const REP_MEASUREMENT_MIN_VISIBILITY = 0.5
 
 export interface RepTiming {
   minStageMs: number

@@ -17,6 +17,7 @@ export interface GaitStrike {
   side: 'left' | 'right'
   /** 可观测的低位支撑时间代理；任一边界不清楚时留空。 */
   contactTimeMs: number | null
+  support?: { startMs: number; endMs: number }
 }
 
 export interface GaitEventEstimate {
@@ -78,7 +79,7 @@ function supportAt(lift: (number | null)[], times: number[], peak: Peak, maxGapM
     || times[first] - times[first - 1] > maxGapMs || times[last + 1] - times[last] > maxGapMs) return null
   const start = times[first] - (times[first] - times[first - 1]) * (limit - lift[first]!) / (before - lift[first]!)
   const end = times[last] + (times[last + 1] - times[last]) * (limit - lift[last]!) / (after - lift[last]!)
-  return { timeMs: times[first], contactTimeMs: end - start }
+  return { timeMs: times[first], contactTimeMs: end - start, support: { startMs: start, endMs: end } }
 }
 
 function detectStrikes(lift: (number | null)[], times: number[], side: 'left' | 'right', maxGapMs: number): GaitStrike[] {

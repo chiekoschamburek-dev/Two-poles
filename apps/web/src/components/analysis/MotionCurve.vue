@@ -2,7 +2,6 @@
   <div class="curve">
     <svg
       class="plot"
-      :class="{ interactive }"
       :viewBox="`0 0 ${W} ${H}`"
       role="img"
       :aria-label="ariaLabel"
@@ -21,7 +20,7 @@
       <polyline v-for="seg in segments" :key="seg.key" class="line" :points="seg.points" />
 
       <g v-for="marker in markers" :key="marker.key">
-        <line class="marker-line" :x1="x(marker.timeMs)" :y1="PAD - 6" :x2="x(marker.timeMs)" :y2="H - AXIS" />
+        <line class="marker-line" :x1="x(marker.timeMs)" :y1="TOP" :x2="x(marker.timeMs)" :y2="H - AXIS" />
         <circle
           v-if="marker.value !== null"
           class="marker-dot"
@@ -31,18 +30,41 @@
         />
       </g>
 
-      <circle v-if="hover" class="hover-dot" :cx="x(hover.timeMs)" :cy="y(hover.value)" r="3.6" />
-      <text v-if="hover" class="dot-label" :x="x(hover.timeMs)" :y="y(hover.value) - 8" text-anchor="middle">
-        {{ formatValue(hover.value) }}{{ unit }}
+      <line class="cursor-line" :x1="x(activeTime)" :x2="x(activeTime)" :y1="TOP" :y2="H - AXIS" />
+      <circle v-if="reading !== null" class="cursor-dot" :cx="x(activeTime)" :cy="y(reading)" r="4" />
+      <text v-for="(time, index) in timeTicks" :key="time"
+        class="axis-label" :x="x(time)" :y="H - 8"
+        :text-anchor="index === 0 ? 'start' : index === timeTicks.length - 1 ? 'end' : 'middle'">
+        {{ formatSeconds(time) }} 秒
       </text>
     </svg>
 
-    <p class="axis-note">{{ note }}</p>
+    <label class="timeline">
+      <span>拖动时间查看这一刻</span>
+      <input
+        type="range"
+        :min="span.start"
+        :max="span.end"
+        :value="activeTime"
+        :step="Math.max(1, Math.round(1000 / fps))"
+        :aria-valuetext="formatSeconds(activeTime) + ' 秒'"
+        @input="onTimeInput"
+      />
+    </label>
+    <div class="curve-readout">
+      <output>
+        <span class="readout-time">{{ formatSeconds(activeTime) }} 秒</span>
+        <strong v-if="reading !== null">{{ formatValue(reading) }} {{ unit }}</strong>
+        <span class="readout-explanation">{{ reading === null ? '这一刻缺少可靠读数' : describe(reading) }}</span>
+      </output>
+      <BaseButton v-if="canReplay" variant="ghost" size="sm" @click="$emit('seek', activeTime)">看这一刻的原片</BaseButton>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import BaseButton from '@/components/common/BaseButton.vue'
 
 const props = withDefaults(defineProps<{
   points: { timeMs: number; value: number | null }[]
@@ -54,21 +76,23 @@ const props = withDefaults(defineProps<{
   domain?: [number, number] | null
   zeroLine?: boolean
   digits?: number
-  interactive?: boolean
+  describe: (value: number) => string
+  canReplay?: boolean
 }>(), {
   markerTimes: () => [],
   domain: null,
   zeroLine: false,
   digits: 1,
-  interactive: true
+  canReplay: false
 })
 
-const emit = defineEmits<{ seek: [timeMs: number] }>()
+defineEmits<{ seek: [timeMs: number] }>()
 
 const W = 620
-const H = 170
-const PAD = 40
-const AXIS = 20
+const H = 185
+const PAD = 58
+const TOP = 16
+const AXIS = 26
 
 const validPoints = computed(() => props.points.filter(
   (point): point is { timeMs: number; value: number } => point.value !== null && Number.isFinite(point.value)
@@ -104,7 +128,7 @@ const span = computed(() => {
     if (point.timeMs < start) start = point.timeMs
     if (point.timeMs > end) end = point.timeMs
   }
-  return Number.isFinite(start) && Number.isFinite(end) && end > start ? { start, end } : { start: 0, end: 1 }
+  return Number.isFinite(start) && Number.isFinite(end) ? { start, end: Math.max(end, start + 1) } : { start: 0, end: 1 }
 })
 
 const x = (timeMs: number) => {
@@ -115,7 +139,7 @@ const x = (timeMs: number) => {
 const y = (value: number) => {
   const { min, max } = bounds.value
   const clamped = Math.max(min, Math.min(max, value))
-  return H - AXIS - ((clamped - min) / (max - min)) * (H - AXIS - PAD)
+  return H - AXIS - ((clamped - min) / (max - min)) * (H - AXIS - TOP)
 }
 
 const zeroY = computed(() => {
@@ -159,45 +183,67 @@ const markers = computed(() => props.markerTimes
     return { key: `m-${index}`, timeMs, value: nearest?.value ?? null }
   }))
 
-const hover = ref<{ timeMs: number; value: number } | null>(null)
-watch(() => props.points, () => { hover.value = null })
-
-const formatValue = (value: number) => value.toFixed(Math.max(0, props.digits))
-const formatAxis = (value: number) => value.toFixed(Math.max(0, props.digits))
-
-const ariaLabel = computed(() =>
-  `${props.title}，共 ${validPoints.value.length} 个有效采样，单位 ${props.unit}`)
-
-const note = computed(() => {
-  const base = `纵轴 ${props.unit}，横轴视频时间；缺失或遮挡区间断开不连线，不补 0。`
-  return props.interactive ? `${base}点击曲线可定位到对应时刻。` : base
+const timeTicks = computed(() => {
+  const { start, end } = span.value
+  return [start, (start + end) / 2, end]
 })
+const cursorTime = ref<number | null>(null)
+watch(() => props.points, () => { cursorTime.value = null })
+const activeTime = computed(() => cursorTime.value ?? validPoints.value[Math.floor(validPoints.value.length / 2)]?.timeMs ?? span.value.start)
+const reading = computed(() => {
+  let best = maxGapMs.value / 2
+  let value: number | null = null
+  for (const point of props.points) {
+    const distance = Math.abs(point.timeMs - activeTime.value)
+    if (!Number.isFinite(distance) || distance > best) continue
+    best = distance
+    value = point.value
+  }
+  return value !== null && Number.isFinite(value) ? value : null
+})
+function formatValue(value: number) {
+  const formatted = value.toFixed(props.digits)
+  return Number(formatted) === 0 ? (0).toFixed(props.digits) : formatted
+}
+const formatAxis = formatValue
+const formatSeconds = (milliseconds: number) => (milliseconds / 1000).toFixed(2).replace(/0$/, '')
+const ariaLabel = computed(() => props.title + '，横轴为视频时间，单位为秒。纵轴单位 ' + props.unit)
+
+function onTimeInput(event: Event) {
+  cursorTime.value = (event.target as HTMLInputElement).valueAsNumber
+}
 
 function onPlotClick(event: MouseEvent) {
-  if (!props.interactive || !validPoints.value.length) return
-  const target = event.currentTarget as SVGSVGElement
-  const rect = target.getBoundingClientRect()
+  const svg = event.currentTarget as SVGSVGElement
+  const rect = svg.getBoundingClientRect()
   if (!rect.width) return
   const svgX = ((event.clientX - rect.left) / rect.width) * W
-  const nearest = validPoints.value.reduce<{ timeMs: number; value: number } | null>((best, point) =>
-    Math.abs(x(point.timeMs) - svgX) < Math.abs(x(best?.timeMs ?? 0) - svgX) ? point : best, null)
-  if (!nearest) return
-  hover.value = nearest
-  emit('seek', nearest.timeMs)
+  const ratio = Math.max(0, Math.min(1, (svgX - PAD) / (W - 2 * PAD)))
+  cursorTime.value = Math.round(span.value.start + ratio * (span.value.end - span.value.start))
 }
 </script>
 
 <style scoped>
 .curve { padding: 2px 0 0; }
 .plot { display: block; width: 100%; height: auto; }
-.plot.interactive { cursor: crosshair; }
+.plot { cursor: crosshair; }
 .base { stroke: var(--hair-strong); stroke-width: 1; }
 .zero { stroke: var(--hair-strong); stroke-width: 1; stroke-dasharray: 3 3; opacity: .8; }
-.axis-label { font-family: var(--font-num); font-size: 8.5px; fill: var(--color-text-muted); }
+.axis-label { font-family: var(--font-num); font-size: 12px; fill: var(--color-text-muted); }
 .line { fill: none; stroke: var(--pole-movement); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .marker-line { stroke: var(--color-caution); stroke-width: 1; stroke-dasharray: 2 3; opacity: .7; }
 .marker-dot { fill: var(--color-caution); stroke: var(--color-card); stroke-width: 1.5; }
-.hover-dot { fill: var(--color-ink); stroke: var(--color-card); stroke-width: 1.5; }
-.dot-label { font-family: var(--font-num); font-size: 9.5px; font-weight: 600; fill: var(--color-ink); font-variant-numeric: tabular-nums; }
-.axis-note { margin: 8px 0 0; font-size: 10.5px; line-height: 1.7; color: var(--color-text-muted); }
+.cursor-line { stroke: var(--color-text-muted); stroke-width: 1; stroke-dasharray: 3 3; }
+.cursor-dot { fill: var(--pole-movement); stroke: var(--color-card); stroke-width: 1.5; }
+.timeline { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 10px; margin-block: 8px; }
+.timeline span { color: var(--color-text-secondary); font-size: .8rem; }
+.timeline input { display: block; width: 100%; margin: 0; accent-color: var(--pole-movement); }
+.curve-readout { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 10px 12px; border-radius: var(--radius-md); background: var(--color-neutral-soft); }
+.curve-readout output { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.readout-time, .readout-explanation { color: var(--color-text-secondary); font-size: .82rem; }
+.curve-readout strong { font-family: var(--font-num); font-size: 1rem; }
+@media (max-width: 600px) {
+  .axis-label { font-size: 16px; }
+  .timeline { grid-template-columns: 1fr; gap: 2px; }
+}
 </style>

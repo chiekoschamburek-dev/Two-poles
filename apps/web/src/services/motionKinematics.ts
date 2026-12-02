@@ -281,8 +281,8 @@ function exactAngle(frame: MotionFrame, joint: JointName, side: Side): number | 
   return triple.b ? angleAtExact(triple.a, triple.v, triple.b, frame.aspect) : null
 }
 
-function buildJoint(frames: MotionFrame[], joint: JointName, fps: number): MotionKinematicsJoint {
-  const side = chooseSide(frames, joint)
+function buildJoint(frames: MotionFrame[], joint: JointName, fps: number, fixedSide?: Side): MotionKinematicsJoint {
+  const side = fixedSide ?? chooseSide(frames, joint)
   const samples: MotionKinematicsSample[] = frames.map(frame => ({
     timeMs: frame.timeMs,
     angle: null,
@@ -344,21 +344,26 @@ function buildLinear(frames: MotionFrame[], fps: number): MotionKinematicsLinear
   }
 }
 
-function buildReps(reps: RepAnalysis[], samples: MotionKinematicsSample[]): MotionKinematicsRep[] {
+function buildReps(reps: RepAnalysis[], primary: MotionKinematicsJoint, alternate?: MotionKinematicsJoint): MotionKinematicsRep[] {
   return reps.map(rep => {
+    const { phases } = rep
+    const startMs = phases?.startMs ?? rep.startMs
+    const bottomMs = phases?.bottomMs ?? rep.bottomMs
+    const endMs = phases?.endMs ?? rep.endMs
+    const samples = phases?.side === alternate?.side && alternate ? alternate.samples : primary.samples
     let peakFlexion: number | null = null
     let peakExtension: number | null = null
     let peakAcceleration: number | null = null
     let peakAccelerationTime: number | null = null
     for (const sample of rep.quality?.timingObservable === false ? [] : samples) {
-      if (sample.timeMs < rep.startMs || sample.timeMs > rep.endMs) continue
+      if (sample.timeMs < startMs || sample.timeMs > endMs) continue
       const velocity = sample.angularVelocity
       if (velocity !== null) {
-        if (sample.timeMs <= rep.bottomMs && velocity < 0) {
+        if (sample.timeMs <= bottomMs && velocity < 0) {
           const magnitude = -velocity
           peakFlexion = peakFlexion === null ? magnitude : Math.max(peakFlexion, magnitude)
         }
-        if (sample.timeMs >= rep.bottomMs && velocity > 0) {
+        if (sample.timeMs >= bottomMs && velocity > 0) {
           peakExtension = peakExtension === null ? velocity : Math.max(peakExtension, velocity)
         }
       }
@@ -373,9 +378,9 @@ function buildReps(reps: RepAnalysis[], samples: MotionKinematicsSample[]): Moti
     }
     return {
       index: rep.index,
-      startMs: rep.startMs,
-      bottomMs: rep.bottomMs,
-      endMs: rep.endMs,
+      startMs,
+      bottomMs,
+      endMs,
       peakFlexionVelocity: peakFlexion,
       peakExtensionVelocity: peakExtension,
       peakAngularAcceleration: peakAcceleration,
@@ -399,7 +404,9 @@ export function computeKinematics(input: {
 
   const primaryJoint: 'knee' | 'hip' = action === 'deadlift' ? 'hip' : 'knee'
   const primary = joints.find(joint => joint.joint === primaryJoint)
-  const repKinematics = primary?.side ? buildReps(reps, primary.samples) : []
+  const otherSide = reps.find(rep => rep.phases?.side && rep.phases.side !== primary?.side)?.phases?.side
+  const alternate = otherSide ? buildJoint(frames, primaryJoint, fps, otherSide) : undefined
+  const repKinematics = primary?.side ? buildReps(reps, primary, alternate) : []
   return {
     version: MOTION_KINEMATICS_VERSION,
     primaryJoint,

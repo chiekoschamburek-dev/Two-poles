@@ -1,9 +1,9 @@
 <template>
   <BaseCard class="arms-panel">
     <h2>跑步摆臂</h2>
-    <p v-if="!cycles.length" class="muted">没有可靠的完整步态周期可用于摆臂测量。</p>
-    <template v-else>
-      <p class="muted">{{ measuredCount }} / {{ cycles.length }} 个周期可测。侧面看前后摆幅，正面看手腕跨中线。</p>
+    <p v-if="!measuredCount" class="muted">这段视频里没有清楚拍到可测的摆臂。</p>
+    <details v-else class="arms-details">
+      <summary>查看 {{ measuredCount }} 个可测周期</summary>
       <details v-for="(cycle, index) in cycles" :key="cycle.startMs" class="cycle">
         <summary>
           第 {{ index + 1 }} 个周期 <span>{{ seconds(cycle.startMs) }}–{{ seconds(cycle.endMs) }} 秒 · {{ viewLabel[cycle.view] }}</span>
@@ -49,7 +49,7 @@
         </template>
       </details>
       <p v-if="measuredCount" class="muted">摆幅取一周期内第 10 至 90 百分位的角度差。左右差基于双臂同时可测的帧。跨中线距离按画面中的肩宽换算。</p>
-    </template>
+    </details>
   </BaseCard>
 </template>
 
@@ -121,7 +121,8 @@ onUnmounted(() => {
 .arms-panel h2, .arms-panel p, .arm-figure { margin: 0; }
 .muted, .cycle summary span { color: var(--color-text-secondary); font-size: .875rem; }
 .cycle { padding: 10px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-md); }
-.cycle summary { cursor: pointer; }
+.arms-details > summary, .cycle summary { cursor: pointer; }
+.arms-details > :not(summary) { margin-top: 10px; }
 .cycle summary span { margin-inline-start: 6px; }
 .cycle[open] > :not(summary) { margin-top: 10px; }
 .arm-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 8px; }

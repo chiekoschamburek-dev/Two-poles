@@ -21,10 +21,10 @@ function summarizePrecheck(result: MotionPrecheckResult) {
 }
 
 function summarizeAnalysis(result: MotionAnalysisResult) {
-  const { repCount, gaitCycles, holdSeconds, usableRatio, analyzedRange, segmentation, partialRepetitions, repValidation, metrics } = result
+  const { repCount, gaitCycles, runningPace, holdSeconds, elbowMeasurementSide, usableRatio, analyzedRange, segmentation, partialRepetitions, repValidation, metrics } = result
   return {
-    repCount, gaitCycles, holdSeconds, usableRatio, analyzedRange, segmentation, partialRepetitions, repValidation, metrics,
-    reps: result.reps?.map(({ startMs, bottomMs, endMs, quality }) => ({ startMs, bottomMs, endMs, quality })),
+    repCount, gaitCycles, runningPace, holdSeconds, elbowMeasurementSide, usableRatio, analyzedRange, segmentation, partialRepetitions, repValidation, metrics,
+    reps: result.reps?.map(({ startMs, bottomMs, endMs, phases, measurementSide, quality }) => ({ startMs, bottomMs, endMs, phases, measurementSide, quality })),
     findings: result.findings.map(({ ruleId, timeMs, measured, level, confidence }) => ({ ruleId, timeMs, measured, level, confidence })),
     skippedRules: result.skippedRules
   }

@@ -12,6 +12,7 @@
 import type { MotionFrame, MotionPoint } from '@/services/motionAnalysis'
 import { angleAtExact, trunkAngleAt, jointScore } from '@/composables/poseMath'
 import { savitzkyGolay, KINEMATICS_CONFIG } from '@/services/motionKinematics'
+import { measurableElbowPoints } from './elbow'
 import { assessPoseQuality } from '@/services/motion-engine/pose/quality'
 import type { MotionFeatureFrame, MotionFeatureSeries } from '@/services/motion-engine/core/types'
 import { MOTION_FEATURE_VERSION } from '@/services/motion-engine/core/versions'
@@ -41,8 +42,6 @@ interface AngleSample {
 function jointAngleExact(frame: MotionFrame, joint: Joint): AngleSample {
   const read = (side: Side): { angle: number | null; score: number; visibility: number; side: Side } => {
     const shoulder = frame.points.shoulder[side]
-    const elbow = frame.points.elbow?.[side] ?? null
-    const wrist = frame.points.wrist?.[side] ?? null
     const hip = frame.points.hip[side]
     const knee = frame.points.knee[side]
     const ankle = frame.points.ankle[side]
@@ -50,7 +49,7 @@ function jointAngleExact(frame: MotionFrame, joint: Joint): AngleSample {
       ? (hip && knee && ankle ? [hip, knee, ankle] : null)
       : joint === 'hip'
         ? (shoulder && hip && knee ? [shoulder, hip, knee] : null)
-        : (shoulder && elbow && wrist ? [shoulder, elbow, wrist] : null)
+        : measurableElbowPoints(frame, side)
     if (!points) return { angle: null, score: 0, visibility: 0, side }
     const angle = angleAtExact(points[0], points[1], points[2], frame.aspect)
     return {

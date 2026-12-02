@@ -33,7 +33,7 @@ export const LANDMARK_INDEX = {
   toe: { left: 31, right: 32 }
 } as const
 
-const JOINT_POINTS = {
+export const JOINT_POINTS = {
   knee: ['hip', 'knee', 'ankle'],
   elbow: ['shoulder', 'elbow', 'wrist'],
   hip: ['shoulder', 'hip', 'knee']
@@ -124,6 +124,10 @@ export function jointScore(vertex: GeometryPoint & { visibility?: number }): num
   return clampVisibility(vertex.visibility)
 }
 
+export function pointInFrame(point: GeometryPoint): boolean {
+  return point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1
+}
+
 export function jointReadings(landmarks: NormalizedLandmark[], joint: PoseJoint, aspect?: number) {
   function read(side: PoseSide) {
     const points = JOINT_POINTS[joint].map(point => landmarks[LANDMARK_INDEX[point][side]])
@@ -133,7 +137,7 @@ export function jointReadings(landmarks: NormalizedLandmark[], joint: PoseJoint,
       angle,
       visibility: angle === null ? 0 : jointVisibility(points),
       vertexScore: angle === null ? 0 : jointScore(points[1]),
-      inFrame: angle !== null && points.every(point => point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1)
+      inFrame: angle !== null && points.every(pointInFrame)
     }
   }
   return { left: read('left'), right: read('right') }

@@ -51,35 +51,54 @@ interface AnalysisPlanState {
   energy: MotionEnergyFrame[]
 }
 
-function waitEvent(target: HTMLVideoElement, name: 'loadedmetadata' | 'loadeddata', timeoutMs: number, message: string): Promise<void> {
+function mediaReadError(element: HTMLVideoElement): VideoAnalysisError {
+  return new VideoAnalysisError('decode', element.error?.code === MediaError.MEDIA_ERR_DECODE
+    ? '视频已经打开，但有画面解码失败。请检查原文件，或尝试使用 H.264 MP4。'
+    : '浏览器无法打开这个视频。请确认文件完整，或尝试使用 H.264 MP4。')
+}
+
+function waitForMedia(
+  target: HTMLVideoElement, event: 'loadedmetadata' | 'loadeddata' | 'seeked',
+  timeoutMs: number, timeoutError: VideoAnalysisError, start?: () => void
+): Promise<void> {
+  if (target.error) return Promise.reject(mediaReadError(target))
+  if ((event === 'loadedmetadata' && target.readyState >= HTMLMediaElement.HAVE_METADATA)
+    || (event === 'loadeddata' && target.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA)) return Promise.resolve()
   return new Promise((resolve, reject) => {
-    let settled = false
     const timer = window.setTimeout(() => {
-      if (settled) return
-      settled = true
       cleanup()
-      reject(new VideoAnalysisError('decode', message))
+      reject(timeoutError)
     }, timeoutMs)
     const done = () => {
-      if (settled) return
-      settled = true
       cleanup()
       resolve()
     }
     const fail = () => {
-      if (settled) return
-      settled = true
       cleanup()
-      reject(new VideoAnalysisError('decode', '视频无法解码，请转码为 H.264 MP4 后重试'))
+      reject(mediaReadError(target))
     }
     function cleanup() {
       window.clearTimeout(timer)
-      target.removeEventListener(name, done)
+      target.removeEventListener(event, done)
       target.removeEventListener('error', fail)
     }
-    target.addEventListener(name, done)
+    target.addEventListener(event, done)
     target.addEventListener('error', fail)
+    try {
+      start?.()
+    } catch {
+      fail()
+    }
   })
+}
+
+function seekMedia(element: HTMLVideoElement, seconds: number, readingDuration = false): Promise<void> {
+  if (!element.seeking && Math.abs(element.currentTime - seconds) < 0.0005
+    && element.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) return Promise.resolve()
+  const message = readingDuration ? '这个 WebM 缺少时长信息，浏览器也无法定位到文件末尾。可尝试使用可拖动进度的版本。'
+    : '已经读到视频，但定位到目标画面超时，请重试。'
+  return waitForMedia(element, 'seeked', readingDuration ? 15000 : SEEK_TIMEOUT_MS,
+    new VideoAnalysisError('seek-timeout', message), () => { element.currentTime = seconds })
 }
 
 export function useVideoAnalysis() {
@@ -188,19 +207,36 @@ export function useVideoAnalysis() {
     objectUrl = URL.createObjectURL(file)
     element.src = objectUrl
     video = element
-    await waitEvent(element, 'loadedmetadata', 15000, '视频元数据读取失败，请确认文件完整')
+    await waitForMedia(element, 'loadedmetadata', 15000, new VideoAnalysisError('decode', '读取视频信息超时，请确认文件完整。'))
     throwIfCancelled(seq)
-    await waitEvent(element, 'loadeddata', 15000, '视频画面无法读取，请转码为 H.264 MP4 后重试')
-    throwIfCancelled(seq)
-    const seconds = element.duration
-    if (!Number.isFinite(seconds) || seconds <= 0) {
-      throw new VideoAnalysisError('decode', '读不到视频时长，请换一个文件')
+    if (!element.videoWidth || !element.videoHeight) {
+      throw new VideoAnalysisError('decode', '文件里没有可用的视频画面。')
     }
-    if (seconds > MAX_DURATION_SECONDS) {
-      throw new VideoAnalysisError('too-long', `视频时长 ${seconds.toFixed(0)} 秒，超过 60 秒上限，请裁剪后再试`)
+    await waitForMedia(element, 'loadeddata', 15000, new VideoAnalysisError('decode', '读取第一帧超时，请检查视频能否在当前浏览器播放。'))
+    throwIfCancelled(seq)
+
+    const isWebM = file.type.split(';')[0] === 'video/webm' || /\.webm$/i.test(file.name)
+    const probeDuration = isWebM && element.duration === Infinity
+    if (probeDuration) {
+      // 流式录制的 WebM 可能没写时长。对于本地文件，尝试定位到允许分析的片长之外，
+      // 支持未索引 WebM 的浏览器会在遇到文件末尾后更新时长。
+      statusText.value = '正在确定 WebM 的时长……'
+      await seekMedia(element, MAX_DURATION_SECONDS + 1, true)
+      throwIfCancelled(seq)
+    }
+    const seconds = element.duration
+    if (seconds > MAX_DURATION_SECONDS && (Number.isFinite(seconds) || (probeDuration && element.currentTime > MAX_DURATION_SECONDS))) {
+      throw new VideoAnalysisError('too-long', '视频超过 60 秒上限，请裁剪后再试。')
+    }
+    if (!Number.isFinite(seconds) || seconds <= 0) {
+      throw new VideoAnalysisError('decode', '读不到视频的完整时长，请使用可以拖动进度的视频文件。')
     }
     if (seconds < MIN_DURATION_SECONDS) {
       throw new VideoAnalysisError('too-short', '视频太短，请至少拍摄 1 秒')
+    }
+    if (probeDuration) {
+      await seekMedia(element, 0)
+      throwIfCancelled(seq)
     }
     duration.value = seconds
     statusText.value = ''
@@ -237,42 +273,8 @@ export function useVideoAnalysis() {
   function seekTo(target: number): Promise<void> {
     const element = video
     if (!element) return Promise.reject(new VideoAnalysisError('decode', '视频尚未准备好'))
-    const el = element
-    const clamped = Math.max(0, Math.min(target, Math.max(0, el.duration - 0.001)))
-    if (Math.abs(el.currentTime - clamped) < 0.0005 && el.readyState >= 2) return Promise.resolve()
-    return new Promise((resolve, reject) => {
-      let settled = false
-      const timer = window.setTimeout(() => {
-        if (settled) return
-        settled = true
-        cleanup()
-        reject(new VideoAnalysisError('seek-timeout', '视频定位超时，请重试'))
-      }, SEEK_TIMEOUT_MS)
-      const done = () => {
-        if (settled) return
-        settled = true
-        cleanup()
-        resolve()
-      }
-      const fail = () => {
-        if (settled) return
-        settled = true
-        cleanup()
-        reject(new VideoAnalysisError('decode', '视频解码失败，请转码为 H.264 MP4 后重试'))
-      }
-      function cleanup() {
-        window.clearTimeout(timer)
-        el.removeEventListener('seeked', done)
-        el.removeEventListener('error', fail)
-      }
-      el.addEventListener('seeked', done)
-      el.addEventListener('error', fail)
-      try {
-        el.currentTime = clamped
-      } catch {
-        fail()
-      }
-    })
+    const clamped = Math.max(0, Math.min(target, Math.max(0, duration.value - 0.001)))
+    return seekMedia(element, clamped)
   }
 
   /**
@@ -418,7 +420,7 @@ export function useVideoAnalysis() {
       const coarseTimes = coarseGridTimes(durationMs, COARSE_FPS)
       const coarse = await scanTimes(coarseTimes, seq, (done, total) => {
         progress.value = total ? 0.35 * done / total : 0.35
-        statusText.value = `正在粗扫全片 ${done} / ${total} 帧`
+        statusText.value = `正在寻找动作片段 ${done} / ${total} 帧`
       })
       const { range, fps: fineFps, energy, sampling } = planPrecheckSampling(coarse.frames, COARSE_FPS, durationMs, templateId)
       // 粗扫的 5fps 跳帧会让 tracker 状态和精扫完全脱节；精扫必须从干净 tracker 开始。
@@ -431,14 +433,14 @@ export function useVideoAnalysis() {
       const fineTimes = fineGridTimes(range.startMs, range.endMs, fineFps, coarseTimes)
       const fine = await scanTimes(fineTimes, seq, (done, total) => {
         progress.value = total ? 0.35 + 0.6 * done / total : 0.95
-        statusText.value = `正在精扫 ${(range.startMs / 1000).toFixed(1)}–${(range.endMs / 1000).toFixed(1)} 秒 ${done} / ${total} 帧`
+        statusText.value = `正在识别动作和拍摄角度 ${(range.startMs / 1000).toFixed(1)}–${(range.endMs / 1000).toFixed(1)} 秒 ${done} / ${total} 帧`
       })
       throwIfCancelled(seq)
       lastPlan = { range, coarseTimes, energy }
       lastFrames = fine.frames
       lastFps = fineFps
       progress.value = 1
-      statusText.value = '正在判定动作与视角'
+      statusText.value = '正在确认动作和拍摄角度'
       const sequence = { ...fine, fps: fineFps, range }
       const { result: precheckResult, expected } = evaluatePrecheck(sequence, templateId)
       const outcome: MotionPrecheckResult = { ...precheckResult, sampling }
@@ -493,16 +495,17 @@ export function useVideoAnalysis() {
         if (startMs !== range.startMs || endMs !== range.endMs) range = { ...range, startMs, endMs }
       }
       const times = fineGridTimes(range.startMs, range.endMs, fps, lastPlan?.coarseTimes ?? [])
-      statusText.value = `正在分析 ${(range.startMs / 1000).toFixed(1)}–${(range.endMs / 1000).toFixed(1)} 秒`
+      statusText.value = `正在跟踪关节 ${(range.startMs / 1000).toFixed(1)}–${(range.endMs / 1000).toFixed(1)} 秒`
       const sampled = await scanTimes(times, seq, (done, total) => {
         progress.value = total ? done / total : 1
-        statusText.value = `正在分析 ${(range.startMs / 1000).toFixed(1)}–${(range.endMs / 1000).toFixed(1)} 秒 ${done} / ${total} 帧`
+        statusText.value = `正在跟踪关节 ${(range.startMs / 1000).toFixed(1)}–${(range.endMs / 1000).toFixed(1)} 秒 ${done} / ${total} 帧`
       })
       // 最后一帧推理返回时用户可能已经点了取消；scanTimes 的循环入口检查不到
       // “等待最后一帧期间”的取消，所以返回结果前必须再确认一次。
       throwIfCancelled(seq)
       lastFrames = sampled.frames
       lastFps = fps
+      statusText.value = '正在计算动作测量结果……'
       const sequence = { ...sampled, fps, range }
       const { result, expected } = evaluateAnalysis(sequence, action, view)
       if (trace) trace = { ...trace, analysis: { sequence, action, view, expected } }
@@ -547,29 +550,6 @@ export function useVideoAnalysis() {
     return blobs
   }
 
-  /** Dedicated speed pass needs the full clip, including the frames before and after the gates. */
-  async function scanRunningTrack(): Promise<MotionFrame[]> {
-    if (!video || !duration.value) throw new VideoAnalysisError('decode', '请先选择视频')
-    const seq = beginRun()
-    phase.value = 'analyzing'
-    progress.value = 0
-    statusText.value = '正在读取髋部轨迹……'
-    beginPass()
-    resetPoseTracker()
-    try {
-      const times = fineGridTimes(0, Math.round(duration.value * 1000), GAIT_FPS)
-      const { frames } = await scanTimes(times, seq, (done, total) => { progress.value = done / total })
-      throwIfCancelled(seq)
-      return frames
-    } finally {
-      if (seq === runSeq) {
-        phase.value = 'idle'
-        progress.value = 0
-        statusText.value = ''
-      }
-    }
-  }
-
   function cancel() {
     cancelled = true
     runSeq++
@@ -598,8 +578,7 @@ export function useVideoAnalysis() {
   onUnmounted(dispose)
 
   return {
-    phase, progress, statusText, duration, prepare, precheck, analyze, captureKeyframes, scanRunningTrack, cancel, dispose,
-    previewUrl: () => objectUrl,
+    phase, progress, statusText, duration, prepare, precheck, analyze, captureKeyframes, cancel, dispose,
     capturedFrames: () => lastFrames,
     capturedFps: () => lastFps,
     capturedTrace: () => trace,
