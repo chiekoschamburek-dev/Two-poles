@@ -42,11 +42,11 @@ def patch_features(backbone: nn.Module, images: torch.Tensor) -> torch.Tensor:
     return backbone.forward_features(images)[:, backbone.num_prefix_tokens:, :].float()
 
 
-def patch_support(logits: torch.Tensor) -> torch.Tensor:
+def patch_support(logits: torch.Tensor, num_classes: int = len(LABELS)) -> torch.Tensor:
     """Require agreement in a neighborhood of visual patches within each view."""
     side = INPUT_SIZE // PATCH_SIZE
-    probabilities = logits.softmax(-1).reshape(-1, side, side, len(LABELS))
-    winners = F.one_hot(probabilities.argmax(-1), len(LABELS))
+    probabilities = logits.softmax(-1).reshape(-1, side, side, num_classes)
+    winners = F.one_hot(probabilities.argmax(-1), num_classes)
     heat = (probabilities * winners).permute(0, 3, 1, 2)
     return F.avg_pool2d(heat, kernel_size=2, stride=1)
 
