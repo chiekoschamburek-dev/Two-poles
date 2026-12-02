@@ -11,6 +11,7 @@
   "action": "sit-to-stand",
   "movementFamily": "strength",
   "view": "oblique",
+  "uploadReview": { "screenThird": 0 },
   "viewNote": "团体课正面机位，但流水线跟踪到的是画面左侧橙衣学员（约 60° 背向/斜侧，肩宽/躯干比 0.56，正面应约 0.8+）。按被跟踪主体的实际朝向记为斜侧。",
   "activeIntervals": [
     {

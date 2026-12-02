@@ -16,8 +16,10 @@ import { rulesFor } from '@/services/motionRules'
 import { MOTION_TEMPLATES, findingsTemplates, motionTemplateProblems, repRuleForTemplate, templateFor, visibleTemplates } from '@/services/motionTemplates'
 import { angleAt, angleAtExact, trunkAngleAt, computeMetrics, nextTimestamp } from '@/composables/poseMath'
 import { computeKinematics, savitzkyGolay, kinematicsMetrics, isKinematicsMetric, MOTION_KINEMATICS_VERSION, KINEMATICS_CONFIG } from '@/services/motionKinematics'
-import { measureRunningSpeed, runningMarkerDirection, runningSplits } from '@/services/motion-engine/temporal/runningSpeed'
+import { estimateRunningPace } from '@/services/motion-engine/temporal/runningPace'
 import { analyzeRunningArms } from '@/services/motion-engine/temporal/runningArms'
+import { measureSquatPhases } from '@/services/motion-engine/segmentation/squatPhases'
+import { measurementAt, replayFrameAt, replayRange, repetitionRange, type ReplayMeasurement } from '@/services/motion-engine/evidence/measurementReplay'
 import { buildMotionFeatureSeries, assessPoseQuality, findPeaks, pearson, laggedAlternation, detectActiveWindows, sliceFeatureSeries, planAnalysisWindow, coarseGridTimes, fineGridTimes, estimateView, estimateGaitEvents, recognizeAction, extractRecognitionFeatures, decideFamily } from '@/services/motion-engine'
 import type { MotionAnalysisFinding, MotionAnalysisMetric, MotionKinematicsSample, ExercisePhase } from '@/types/domain'
 
@@ -28,45 +30,72 @@ function ok(name: string, cond: boolean, extra = '') {
   else { failed++; console.log(`FAIL  ${name}${extra ? ' — ' + extra : ''}`) }
 }
 
-console.log('\n跑步三标记测速')
-const runningMarkers = [0.2, 0.5, 0.8] as const
-const runningTrack = Array.from({ length: 226 }, (_, index) => {
-  const timeMs = index * 20
-  const x = timeMs <= 2500 ? 0.2 + 0.3 * (timeMs - 500) / 2000 : 0.5 + 0.3 * (timeMs - 2500) / 1500
-  return { timeMs, points: { hip: {
-    left: { x: x - 0.01, y: 0.5, visibility: 0.9 }, right: { x: x + 0.01, y: 0.5, visibility: 0.9 }
-  } } }
-})
-const running = measureRunningSpeed(runningTrack, runningMarkers, 5)
-ok('三标记测速以相邻采样帧插值，按两段中点的时间差估计加速度', running !== null
-  && running.crossingsMs.every((time, index) => Math.abs(time - [500, 2500, 4000][index]) < 0.01)
-  && Math.abs(running.segmentSpeedMps[0] - 2.5) < 1e-6
-  && Math.abs(running.segmentSpeedMps[1] - 10 / 3) < 1e-6
-  && Math.abs(running.accelerationMps2 - 10 / 21) < 1e-6)
-const reverseRunningTrack = runningTrack.map(frame => ({ ...frame, points: { hip: {
-  left: { ...frame.points.hip.left, x: 1 - frame.points.hip.left.x },
-  right: { ...frame.points.hip.right, x: 1 - frame.points.hip.right.x }
-} } }))
-const reverseRunning = measureRunningSpeed(reverseRunningTrack, [0.8, 0.5, 0.2], 5)
-ok('从画面右侧跑向左侧时仍得到同一前向速度和加速度', reverseRunning !== null && running !== null
-  && Math.abs(reverseRunning.accelerationMps2 - running.accelerationMps2) < 1e-6)
-ok('从第一条标记内侧才开始录像时不给出速度', measureRunningSpeed(runningTrack.slice(33), runningMarkers, 5) === null)
-ok('采样中断时不拼接三次过线', measureRunningSpeed(runningTrack.filter(frame => frame.timeMs <= 1800 || frame.timeMs >= 2000), runningMarkers, 5) === null)
-const obscuredRunningTrack = runningTrack.map(frame => frame.timeMs >= 2440 && frame.timeMs <= 2560
-  ? { ...frame, points: { hip: { ...frame.points.hip, right: { ...frame.points.hip.right, visibility: 0.1 } } } }
-  : frame)
-ok('某侧髋被遮挡过久时不跨缺口插值', measureRunningSpeed(obscuredRunningTrack, runningMarkers, 5) === null)
-ok('重合标记、逆序标记和无效距离不会产生测量值', runningMarkerDirection([0.2, 0.2, 0.8]) === null
-  && runningMarkerDirection([0.2, 0.8, 0.5]) === null && measureRunningSpeed(runningTrack, runningMarkers, 0) === null)
-const panning = runningSplits([500, 2500, 4000], 5)
-ok('跟拍三次手动过线与固定侧拍复用同一分段速度和加速度', panning !== null && running !== null
-  && panning.accelerationMps2 !== null && Math.abs(panning.accelerationMps2 - running.accelerationMps2) < 1e-6
-  && panning.segments.every((s, i) => Math.abs(s.speedMps - running.segmentSpeedMps[i]) < 1e-6))
-const partialPanning = runningSplits([500, null, 4500], 5)
-ok('缺少中间过线时可报告 0–10 米平均速度', partialPanning?.accelerationMps2 === null
-  && partialPanning.segments[0].speedMps === 2.5 && partialPanning.segments[0].to === 2)
-ok('同一时刻或顺序颠倒的过线记录不生成结果', runningSplits([500, 2500, 2000], 5) === null
-  && runningSplits([500, 500, 2500], 5) === null)
+console.log('\n跑步相对速度')
+{
+  const fps = 30
+  const strikes = Array.from({ length: 8 }, (_, i) => ({
+    side: i % 2 ? 'right' as const : 'left' as const,
+    timeMs: i * 400,
+    contactTimeMs: 134,
+    support: { startMs: i * 400, endMs: i * 400 + 134 }
+  }))
+  const viewFrames = (view: 'side' | 'front', options: { follows?: boolean; reverse?: boolean; steady?: boolean } = {}) =>
+    strikes.flatMap((strike, index) => Array.from({ length: 5 }, (_, i): MotionFrame => {
+      const offsetMs = Math.round(i * 1000 / fps)
+      const timeMs = strike.timeMs + offsetMs
+      const drift = options.follows ? Math.sin(timeMs / 325) * 0.13 : 0
+      const speed = index < 4 || options.steady ? 0.4 : 0.6
+      const hipX = 0.51 + drift + offsetMs / 1000 * speed
+      const footX = 0.53 + drift
+      const point = (x: number, y: number) => ({ x: options.reverse ? 1 - x : x, y, visibility: 0.98 })
+      const pair = (x: number, y: number, width: number) => ({ left: point(x - width, y), right: point(x + width, y) })
+      const width = view === 'side' ? 0.005 : 0.10
+      return { timeMs, aspect: 16 / 9, visibility: 0.98, points: {
+        hip: pair(hipX, 0.55, width),
+        shoulder: pair(hipX, 0.35, width),
+        knee: pair(hipX, 0.69, width),
+        ankle: pair(footX, 0.84, 0),
+        heel: { left: null, right: null },
+        toe: { left: null, right: null }
+      } }
+    }))
+  const rates = [viewFrames('side'), viewFrames('side', { follows: true }), viewFrames('side', { reverse: true })]
+    .map(frames => estimateRunningPace(frames, strikes, fps))
+  ok('侧拍根据支撑脚测到 50% 的变化，共同的画面平移和反向跑保留同样结果',
+    rates.every(rate => rate.status === 'measured' && rate.changePercent === 50), JSON.stringify(rates))
+  ok('分段速度用连续左右脚落地，各段可定位且正常腾空不标成缺测',
+    rates.every(rate => {
+      const [first, second] = rate.intervalGroups?.[0] ?? []
+      return first?.speedIndex === 100 && first.stepCount === 4 && first.startMs === 0 && first.sampleTimeMs === 0
+        && second?.speedIndex === 150 && second.stepCount === 4 && second.sampleTimeMs === 1600
+        && first.endMs === second.startMs && second.endMs === 2934
+    }), JSON.stringify(rates[0].intervalGroups))
+  const steady = estimateRunningPace(viewFrames('side', { steady: true }), strikes, fps)
+  ok('匀速跑各段保持在基准附近', steady.status === 'measured' && steady.changePercent === 0
+    && steady.intervalGroups?.[0]?.every(interval => interval.speedIndex === 100))
+  const frontal = estimateRunningPace(viewFrames('front'), strikes, fps)
+  ok('前后机位没有可靠的水平速度变化', frontal.status === 'unavailable' && frontal.reason === 'view')
+  const hidden = viewFrames('side').map(frame => frame.timeMs >= 1200 && frame.timeMs <= 1334
+    ? { ...frame, points: { ...frame.points, ankle: { left: null, right: null } } } : frame)
+  const interrupted = estimateRunningPace(hidden, strikes, fps)
+  const [beforeGap, afterGap] = interrupted.intervalGroups ?? []
+  ok('遮挡两边保留各自的速度区间，中间缺测且重新设基准',
+    interrupted.status === 'unavailable' && interrupted.intervalGroups?.length === 2
+    && beforeGap[0]?.endMs === 934 && afterGap[0]?.startMs === 1600
+    && afterGap.every(interval => interval.speedIndex === 100), JSON.stringify(interrupted))
+  const short = estimateRunningPace(viewFrames('side'), strikes.slice(0, 4), fps)
+  ok('四步可估计两个短区间，无需等到有足够步数计算前后总览',
+    short.status === 'unavailable' && short.intervalGroups?.[0]?.length === 2
+    && short.intervalGroups[0].every(interval => interval.stepCount === 2))
+  const odd = estimateRunningPace(viewFrames('side'), strikes.slice(0, 7), fps)
+  const tail = odd.intervalGroups?.[0]?.at(-1)
+  ok('奇数步时使用最后一次有证据的落地，且两脚都参与估计',
+    tail?.stepCount === 3 && tail.endMs === 2534 && tail.speedIndex === 150)
+  ok('没有成对落地证据或不是侧拍时保留速度缺测',
+    !frontal.intervalGroups?.length
+    && !estimateRunningPace(viewFrames('side'), strikes.slice(0, 1), fps).intervalGroups?.length
+    && !estimateRunningPace(viewFrames('side'), strikes.map(({ support, ...strike }) => strike), fps).intervalGroups?.length)
+}
 
 console.log('\n跑步摆臂测量')
 {
@@ -129,6 +158,25 @@ stage(172); stage(170)                     // 起始位稳定
 stage(50); stage(48)                       // 弯举到顶并停留
 stage(170); stage(172)                     // 回到起始 → 计一次
 ok('一个完整行程计一次', c.count.value === 1, String(c.count.value))
+for (const mirrored of [false, true]) {
+  const lift = (angle: number) => mirrored ? 180 - angle : angle
+  const cycle = createRepMachine({
+    neutral: lift(170), bottom: lift(60), hysteresis: 8, minStageMs: 120,
+    minRepMs: 500, maxStageMs: 8000, minVisibility: 0.5, returnBand: 10, armOnFirstSample: true
+  })
+  let timeMs = 0
+  const hold = (angle: number) => {
+    for (let i = 0; i < 6; i++) cycle.feed(lift(angle), 0.95, timeMs += 67)
+  }
+  hold(170)
+  hold(65)
+  hold(132)
+  const premature = cycle.snapshot().count
+  hold(63)
+  hold(169)
+  ok('未回位就再次屈伸不会拆成两次，' + (mirrored ? '朝增大方向' : '朝减小方向'),
+    premature === 0 && cycle.snapshot().count === 1)
+}
 stage(50); stage(170)
 ok('第二个完整行程计两次', c.count.value === 2, String(c.count.value))
 const occ = useRepCounter({ neutral: 170, bottom: 55, hysteresis: 8, minStageMs: 100, minRepMs: 700, maxStageMs: 6000, minVisibility: 0.5 })
@@ -487,6 +535,61 @@ ok('标准动作不产生关注项', goodResult.findings.length === 0, goodResul
 ok('节奏测量值随结果输出', goodResult.metrics.some(m => m.id === 'metric-rep-count' && m.value === 2)
   && goodResult.metrics.some(m => m.id === 'metric-eccentric' && m.value !== '—'))
 const firstSquatRep = goodResult.reps![0]
+const squatStep = 1000 / goodSquat.fps
+const firstPhases = firstSquatRep.phases!
+const closeToSample = (actual: number | null, frame: number) =>
+  actual !== null && Math.abs(actual - frame * squatStep) <= squatStep + 1
+ok('连续深蹲的阶段落在预设的起始、最低点和回位附近',
+  closeToSample(firstPhases.startMs, 6) && closeToSample(firstPhases.bottomMs, 13) && closeToSample(firstPhases.endMs, 26)
+  && firstSquatRep.quality?.timingObservable === true, JSON.stringify(firstPhases))
+ok('有底部停顿时只测连续的近底时间',
+  (firstSquatRep.bottomHoldMs ?? 0) >= 4 * squatStep - 1 && (firstSquatRep.bottomHoldMs ?? Infinity) < 7 * squatStep)
+const squatIntervals = goodResult.reps!
+const stationaryRight = legFrame(0, 170, 5, false).points
+const oneVisibleLeg = goodSquat.frames.map(frame => ({
+  ...frame,
+  points: {
+    ...frame.points,
+    hip: { ...frame.points.hip, right: stationaryRight.hip.right },
+    knee: { ...frame.points.knee, right: { ...stationaryRight.knee.right!, visibility: 1 } },
+    ankle: { ...frame.points.ankle, right: { ...stationaryRight.ankle.right!, visibility: 0.3 } }
+  }
+}))
+const visibleLegPhases = measureSquatPhases(oneVisibleLeg, squatIntervals, 0, goodSquat.fps)
+const visibleLegRep = analyzeRep(oneVisibleLeg, firstSquatRep, 1, goodSquat.fps, 'squat', visibleLegPhases)
+ok('整次固定三点可见的一侧，避开膝盖清楚但脚踝遮挡的另一侧',
+  visibleLegRep.phases?.side === 'left' && visibleLegRep.bottomPrimaryAngle === 100 && visibleLegRep.endPrimaryAngle! > 155)
+const hiddenBottom = goodSquat.frames.map(frame => {
+  if (frame.timeMs < 13 * squatStep - 1 || frame.timeMs > 18 * squatStep + 1) return frame
+  const hide = (point: MotionFrame['points']['ankle']['left']) => point && { ...point, visibility: 0.2 }
+  return { ...frame, points: { ...frame.points, ankle: {
+    left: hide(frame.points.ankle.left), right: hide(frame.points.ankle.right)
+  } } }
+})
+const hiddenPhases = measureSquatPhases(hiddenBottom, squatIntervals, 0, goodSquat.fps)
+const hiddenRep = analyzeRep(hiddenBottom, firstSquatRep, 1, goodSquat.fps, 'squat', hiddenPhases)
+ok('遮住最低区间时保留候选计数，底部角度和节奏留空',
+  hiddenRep.startMs === firstSquatRep.startMs && hiddenRep.endMs === firstSquatRep.endMs
+  && hiddenRep.phases?.bottomMs === null && hiddenRep.bottomKneeAngle === null && hiddenRep.eccentricMs === null
+  && hiddenRep.endPrimaryAngle !== null, JSON.stringify(hiddenRep.phases))
+const squatReplay: ReplayMeasurement = {
+  kind: 'joint', joint: 'knee', side: firstPhases.side, range: repetitionRange(firstSquatRep)
+}
+const replayBottom = replayFrameAt(goodSquat.frames, goodSquat.fps, firstPhases.bottomMs!, squatReplay.range)
+ok('回放最低点使用正式测量帧和同一侧，膝角与结果一致',
+  replayBottom?.timeMs === firstPhases.bottomMs && firstPhases.side !== null
+  && measurementAt(replayBottom!, squatReplay)?.angle === firstSquatRep.bottomKneeAngle)
+const replayGap = goodSquat.frames.filter(frame => Math.abs(frame.timeMs - firstPhases.bottomMs!) > squatStep)
+ok('回放跨过缺帧或滑到该次动作之外时不补画骨架',
+  replayFrameAt(replayGap, goodSquat.fps, firstPhases.bottomMs!, squatReplay.range) === null
+  && replayFrameAt(goodSquat.frames, goodSquat.fps, goodSquat.frames.at(-1)!.timeMs, squatReplay.range) === null)
+const lowVisibilityFrame = replayFrameAt(hiddenBottom, goodSquat.fps, 15 * squatStep, repetitionRange(hiddenRep))
+const hiddenEvidence = lowVisibilityFrame
+  ? measurementAt(lowVisibilityFrame, { ...squatReplay, side: hiddenRep.phases?.side }) : null
+ok('回放指出测量侧脚踝看不清，保留髋和膝的观察点',
+  hiddenEvidence?.angle === null && hiddenEvidence.points[2] === null
+  && hiddenEvidence.points[0] !== null && hiddenEvidence.points[1] !== null
+  && hiddenEvidence.missing.join(',') === 'ankle')
 const obscuredShoulders = goodSquat.frames.map(frame => {
   if (frame.timeMs < firstSquatRep.startMs || frame.timeMs > firstSquatRep.endMs) return frame
   const hide = (point: MotionFrame['points']['shoulder']['left']) => point && { ...point, visibility: 0.2 }
@@ -651,7 +754,22 @@ ok('跑姿检查自动路由且不拒绝', runningPrecheck.action === 'running' 
 const runningResult = analyzeMotion({ action: 'running', view: 'side', fps: 30, frames: runningFrames })
 ok('跑姿结果给步态周期而不是重复次数', runningResult.repCount === null && runningResult.gaitCycles === gait.cycles)
 ok('正常跑姿不误报触地膝过伸', !runningResult.findings.some(finding => finding.ruleId === 'RUN-SE-02'))
-ok('跑姿步频与代理指标进测量值', runningResult.metrics.some(metric => metric.id === 'metric-cadence')
+for (const action of ['running', 'walk']) {
+  const gaitResult = action === 'running' ? runningResult : analyzeMotion({ action, view: 'side', fps: 30, frames: runningFrames })
+  const estimated = estimateGaitEvents(runningFrames, 30)
+  const strike = gaitResult.gaitReplay?.strikes.find(item => item.support)
+  const measurement: ReplayMeasurement | null = strike ? { kind: 'strike', strike } : null
+  const frame = measurement && replayFrameAt(runningFrames, 30, strike!.timeMs, replayRange(measurement))
+  const reading = frame && measurement ? measurementAt(frame, measurement) : null
+  ok(action + ' 回放使用原步态事件、对应脚踝和实际支撑区间',
+    gaitResult.gaitReplay?.method === estimated.method
+    && JSON.stringify(gaitResult.gaitReplay?.strikes) === JSON.stringify(estimated.strikes)
+    && reading?.side === strike?.side && reading?.joints.join(',') === 'hip,ankle'
+    && reading.angle === null && !!measurement && replayFrameAt(runningFrames, 30, 0, replayRange(measurement)) === null)
+}
+const cadencePerSecond = Number((gait.cadence! / 60).toFixed(2))
+ok('跑姿按步/秒显示步频，保留其他测量', runningResult.metrics.some(metric =>
+  metric.id === 'metric-cadence' && metric.unit === '步/秒' && metric.value === cadencePerSecond)
   && runningResult.metrics.some(metric => metric.id === 'metric-contact-time')
   && runningResult.metrics.some(metric => metric.id === 'metric-contact-diff')
   && runningResult.metrics.some(metric => metric.id === 'metric-vertical'))
@@ -802,6 +920,48 @@ const curlResult = analyzeMotion({ action: 'curl', view: 'side', fps: 15, frames
 ok('弯举模板可分段计数', curlResult.repCount === 3, String(curlResult.repCount))
 ok('弯举逐次摘要用肘角主关节', curlResult.reps?.[0]?.primaryJoint === 'elbow'
   && (curlResult.reps?.[0]?.bottomPrimaryAngle ?? 999) < 70, JSON.stringify(curlResult.reps?.[0]))
+const oneClearArm = curlFrames.map(frame => ({
+  ...frame,
+  points: {
+    ...frame.points,
+    wrist: {
+      left: { ...frame.points.wrist!.left!, x: 1.1 },
+      right: { ...frame.points.wrist!.right!, visibility: 0.72 }
+    }
+  }
+}))
+const visibleCurl = analyzeMotion({ action: 'curl', view: 'side', fps: 15, frames: oneClearArm })
+ok('弯举用一只完整入镜的手臂贯穿计数和测量，忽略另一侧出画的关节',
+  visibleCurl.repCount === 3 && visibleCurl.elbowMeasurementSide === 'right'
+  && visibleCurl.reps?.every(rep => rep.measurementSide === 'right' && rep.quality?.primaryCoverage === 1))
+const clearElbowFrame = oneClearArm[0]
+const curlShoulder = clearElbowFrame.points.shoulder.right!
+const curlElbow = clearElbowFrame.points.elbow!.right!
+const ambiguousWristPositions = [
+  { ...curlElbow, x: curlElbow.x + 0.001 },
+  { ...curlElbow, x: (curlElbow.x + curlShoulder.x) / 2, y: (curlElbow.y + curlShoulder.y) / 2 }
+]
+ok('弯举画面手臂投影缩短或重叠时，计数与回放不能采用该帧角度',
+  ambiguousWristPositions.every(wrist => {
+    const frame = { ...clearElbowFrame, points: { ...clearElbowFrame.points, wrist: { left: null, right: wrist } } }
+    return measureJointAngle(frame, 'elbow').angle === null && measurementAt(frame, {
+      kind: 'joint', joint: 'elbow', side: 'right', range: { startMs: frame.timeMs, endMs: frame.timeMs }
+    })?.angle === null
+  }))
+const curlInterval = curlResult.reps![0]
+const clippedCurl = curlFrames.map(frame => {
+  const shift = (points: NonNullable<MotionFrame['points']['wrist']>) => ({
+    left: points.left && { ...points.left, x: points.left.x + 1 },
+    right: points.right && { ...points.right, x: points.right.x + 1 }
+  })
+  return { ...frame, points: {
+    ...frame.points, shoulder: shift(frame.points.shoulder), elbow: shift(frame.points.elbow!), wrist: shift(frame.points.wrist!)
+  } }
+})
+const clippedRep = analyzeRep(clippedCurl, curlInterval, 1, 15, 'curl')
+ok('弯举肘部出画仍可核对原片，逐次角度不采用画面外的推算点',
+  clippedRep.bottomPrimaryAngle === null && clippedRep.endPrimaryAngle === null
+  && clippedRep.quality?.primaryCoverage === 0)
 ok('弯举只出测量值不出关注项', curlResult.findings.length === 0
   && curlResult.metrics.some(metric => metric.id === 'metric-elbow-rom'))
 ok('弯举全程肘角范围可测', curlResult.metrics.some(metric =>
@@ -878,6 +1038,15 @@ const prepAndPlank = [
 ]
 const prepHold = analyzeHold(prepAndPlank, 15)
 ok('平板保持时长不含站立准备', prepHold.durationSec > 5.9 && prepHold.durationSec < 6.1, String(prepHold.durationSec))
+const prepHoldResult = analyzeMotion({ action: 'plank', view: 'side', fps: 15, frames: prepAndPlank })
+const holdRange = prepHoldResult.holdRange
+const holdFrame = holdRange && replayFrameAt(prepAndPlank, 15, holdRange.sampleTimeMs, holdRange)
+const holdReading = holdFrame && holdRange ? measurementAt(holdFrame, { kind: 'hold', range: holdRange }) : null
+ok('平板回放只用保持时长对应的实际支撑帧和肩髋踝',
+  holdRange?.startMs === prepAndPlank[60].timeMs
+  && holdRange.endMs === prepAndPlank.at(-1)?.timeMs
+  && holdReading?.joints.join(',') === 'shoulder,hip,ankle' && holdReading.angle === prepHold.meanAlignment
+  && replayFrameAt(prepAndPlank, 15, prepAndPlank[59].timeMs, holdRange) === null)
 const prepPrecheck = precheckMotion({ fps: 15, frames: prepAndPlank, templateId: 'plank' })
 ok('预检保持时长也只算支撑段', prepPrecheck.holdSeconds !== null
   && prepPrecheck.holdSeconds > 5.9 && prepPrecheck.holdSeconds < 6.1, JSON.stringify(prepPrecheck))
@@ -1125,7 +1294,7 @@ ok('事件流三区口径与状态机阈值一致', (() => {
   return Math.abs(t.low - snap.low) < 1e-9 && Math.abs(t.high - snap.high) < 1e-9 && t.increasing === snap.increasing
 })())
 
-console.log('\n49. 两模式摘要一致：实时按 rep 缓冲后与离线逐位相同')
+console.log('\n49. 同一序列的实时计数和离线测量')
 const paritySeries = buildSquatSeries({ reps: 4, bottomKnee: 95 })
 const parityOffline = analyzeMotion({ ...paritySeries, view: 'side' })
 const parityRule = repRuleFor(configForName('深蹲')!, 'offline')
@@ -1133,9 +1302,7 @@ const parityEvents = eventsFromFrames(paritySeries.frames, parityRule, 'knee',
   (frames, interval, index) => analyzeRep(frames, interval, index, paritySeries.fps, 'squat'))
 ok('离线摘要次数与 repCount 一致', (parityOffline.reps?.length ?? 0) === parityOffline.repCount)
 ok('事件流产出的摘要次数一致', parityEvents.intervals.length === (parityOffline.reps?.length ?? -1))
-// V2 起离线分段是自适应的，实时事件流仍按固定规则切段：两者允许边界差一帧，
-// 但计数必须一致，最低点角度/离心时长的口径必须可比（不是各算一套）
-ok('同一序列两路摘要口径一致（计数一致，角度/时长在容差内）', (() => {
+ok('同一合成序列两路计数和底部角度一致，离线节奏使用测量阶段', (() => {
   const complete = parityEvents.events.filter(event => event.type === 'rep-complete')
   if (complete.length !== (parityOffline.reps?.length ?? -1)) return false
   return complete.every((event, index) => {
@@ -1144,13 +1311,13 @@ ok('同一序列两路摘要口径一致（计数一致，角度/时长在容差
     const kneeClose = event.summary.bottomKneeAngle === null || offline.bottomKneeAngle === null
       ? event.summary.bottomKneeAngle === offline.bottomKneeAngle
       : Math.abs(event.summary.bottomKneeAngle - offline.bottomKneeAngle) <= 3
-    const tempoClose = event.summary.eccentricMs === null || offline.eccentricMs === null
-      ? event.summary.eccentricMs === offline.eccentricMs
-      : Math.abs(event.summary.eccentricMs - offline.eccentricMs) <= 120
+    const phases = offline.phases
+    const tempoFromPhases = phases?.startMs != null && phases.bottomMs != null
+      && offline.eccentricMs === phases.bottomMs - phases.startMs
     const visibilityClose = event.summary.visibilityMean === null || offline.visibilityMean === null
       ? event.summary.visibilityMean === offline.visibilityMean
       : Math.abs(event.summary.visibilityMean - offline.visibilityMean) <= 0.05
-    return kneeClose && tempoClose && visibilityClose
+    return kneeClose && tempoFromPhases && visibilityClose && event.summary.phases === undefined
   })
 })())
 ok('analyzeMotion 现在带回逐帧角度序列', (parityOffline.angles?.length ?? 0) === paritySeries.frames.length)
@@ -1690,6 +1857,21 @@ const chairFrames: MotionFrame[] = []
 const chairResult = analyzeMotion({ action: 'sit-to-stand', view: 'side', fps: 15, frames: chairFrames })
 ok('椅子起坐模板能计完整起坐', chairResult.repCount === 1, JSON.stringify(chairResult.reps?.map(rep => rep.startMs)))
 ok('椅子起坐只出测量不出关注项', chairResult.findings.length === 0)
+const hingeResult = analyzeMotion({ ...deadliftSeries, action: 'deadlift', view: 'side' })
+for (const { result, frames, fps, points } of [
+  { result: hingeResult, frames: deadliftSeries.frames, fps: deadliftSeries.fps, points: 'shoulder,hip,knee' },
+  { result: curlResult, frames: curlFrames, fps: 15, points: 'shoulder,elbow,wrist' },
+  { result: chairResult, frames: chairFrames, fps: 15, points: 'hip,knee,ankle' }
+]) {
+  const rep = result.reps?.find(item => item.bottomPrimaryAngle != null && item.endPrimaryAngle != null)
+  const range = rep && repetitionRange(rep)
+  const bottom = rep && range && replayFrameAt(frames, fps, rep.bottomMs, range)
+  const measurement: ReplayMeasurement | null = rep?.primaryJoint && range
+    ? { kind: 'joint', joint: rep.primaryJoint, range } : null
+  const reading = bottom && measurement ? measurementAt(bottom, measurement) : null
+  ok(points + ' 回放按计次测量的主关节取实际角度',
+    reading?.joints.join(',') === points && reading.angle === rep?.bottomPrimaryAngle)
+}
 
 // 步行：识别后给基础节律，不套跑姿规则
 const walkTemplate = templateFor('walk')
@@ -1702,7 +1884,8 @@ ok('快放步行可给出跑步建议，仍须用户确认',
 const walkResult = analyzeMotion({ action: 'walk', view: 'front', fps: 30, frames: runningFrames })
 ok('步行分析只给节律测量', walkResult.findings.length === 0
   && walkResult.gaitCycles !== null && walkResult.gaitCycles > 0
-  && walkResult.metrics.some(metric => metric.id === 'metric-cadence'),
+  && walkResult.metrics.some(metric =>
+    metric.id === 'metric-cadence' && metric.unit === '步/秒' && metric.value === cadencePerSecond),
   JSON.stringify({ cycles: walkResult.gaitCycles, metrics: walkResult.metrics.map(metric => metric.id) }))
 ok('步行不改跑姿模板的可见性', visibleTemplates().every(template => template.id !== 'walk'))
 

@@ -7,12 +7,14 @@
 //   npm run eval:replay -- --oracle
 //   npm run eval:replay -- --gate
 //   npm run eval:replay -- --features            # 导出 M1 共享特征/质量/活跃区间（真实素材可复查）
+//   npm run eval:replay -- --phases              # 对照初标评估逐次阶段和半程
 //   npm run eval:replay -- --freeze scripts/motion-eval/baseline/v1-frozen.json
 import { readdirSync, readFileSync, existsSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
 import {
   analyzeMotion,
+  analyzeRep,
   classifyTemplate,
   detectView,
   type MotionFrame
@@ -21,7 +23,7 @@ import { buildMotionFeatureSeries, detectActiveWindows, planAnalysisWindow } fro
 import { estimateView, viewToAnalysisView } from '@/services/motion-engine/view/estimate'
 import { recognizeAction } from '@/services/motion-engine/recognition/actions'
 import { coarseGridTimes } from '@/services/motion-engine/pipeline/precheck'
-import type { AnalysisAction, AnalysisView } from '@/types/domain'
+import type { AnalysisAction, AnalysisView, SquatRepPhases } from '@/types/domain'
 
 // esbuild 把产物放到 apps/web 根，import.meta.url 会失真；npm 脚本的 cwd 就是 apps/web 根
 const BASELINE = resolve(process.cwd(), 'scripts/motion-eval/baseline')
@@ -42,6 +44,7 @@ const oracle = has('oracle')
 const gate = has('gate')
 const jsonOut = has('json')
 const featuresOut = has('features')
+const phasesOut = has('phases')
 const freezePath = flag('freeze', '')
 
 type TruthView = 'side' | 'front' | 'oblique'
@@ -92,6 +95,7 @@ interface ModeResult {
   findings: number
   /** 计数明细：自适应分段出来的每次重复起止与主信号参数 */
   intervals?: { startMs: number; endMs: number }[]
+  phases?: { legacy: TruthRep; measured: SquatRepPhases; timingObservable: boolean }[]
   partials?: { startMs: number; endMs: number; kind: string }[]
   segmentation?: { signal: string; neutral: number; bottom: number; amplitude: number; noise: number }
 }
@@ -169,12 +173,70 @@ function runMode(frames: MotionFrame[], fps: number, action: string, view: Truth
       startMs: Math.round(rep.startMs),
       endMs: Math.round(rep.endMs)
     })),
+    ...((phasesOut || jsonOut) && analysisAction === 'squat' ? {
+      phases: (result.reps ?? []).flatMap(rep => {
+        if (!rep.phases) return []
+        const { startMs, bottomMs, endMs } = analyzeRep(frames, rep, rep.index, fps, analysisAction)
+        return [{ legacy: { startMs, bottomMs, endMs }, measured: rep.phases, timingObservable: rep.quality?.timingObservable === true }]
+      })
+    } : {}),
     partials: (result.partialRepetitions ?? []).map(partial => ({
       startMs: Math.round(partial.startMs),
       endMs: Math.round(partial.endMs),
       kind: partial.kind
     })),
     ...(result.segmentation ? { segmentation: result.segmentation } : {})
+  }
+}
+
+function matchIntervals<T extends { startMs: number; endMs: number }>(
+  references: readonly T[], candidates: readonly T[], compatible: (reference: T, candidate: T) => boolean = () => true
+) {
+  const used = new Set<number>()
+  return references.flatMap((reference, referenceIndex) => {
+    let best = -1
+    let bestOverlap = 0.3
+    for (const [i, candidate] of candidates.entries()) {
+      if (used.has(i) || !compatible(reference, candidate)) continue
+      const intersection = Math.min(reference.endMs, candidate.endMs) - Math.max(reference.startMs, candidate.startMs)
+      const union = Math.max(reference.endMs, candidate.endMs) - Math.min(reference.startMs, candidate.startMs)
+      if (union > 0 && intersection / union > bestOverlap) {
+        best = i
+        bestOverlap = intersection / union
+      }
+    }
+    if (best < 0) return []
+    used.add(best)
+    return [{ referenceIndex, candidateIndex: best }]
+  })
+}
+
+function phaseAgreement(reference: readonly TruthRep[], phases: NonNullable<ModeResult['phases']>) {
+  const matched = matchIntervals(reference, phases.map(rep => rep.legacy))
+  const summarize = (errors: number[]) => {
+    if (!errors.length) return null
+    const round = (value: number) => Math.round(value * 10) / 10
+    const abs = errors.map(Math.abs).sort((a, b) => a - b)
+    return {
+      n: errors.length,
+      maeMs: round(abs.reduce((sum, error) => sum + error, 0) / errors.length),
+      p90Ms: round(abs[Math.ceil(abs.length * 0.9) - 1]),
+      biasMs: round(errors.reduce((sum, error) => sum + error, 0) / errors.length)
+    }
+  }
+  const report = (key: keyof TruthRep) => {
+    const pairs = matched.flatMap(({ referenceIndex, candidateIndex }) => {
+      const actual = phases[candidateIndex].measured[key]
+      if (actual === null) return []
+      const expected = reference[referenceIndex][key]
+      return [{ legacy: phases[candidateIndex].legacy[key] - expected, measured: actual - expected }]
+    })
+    return { legacy: summarize(pairs.map(pair => pair.legacy)), measured: summarize(pairs.map(pair => pair.measured)) }
+  }
+  return {
+    reference: reference.length, detected: phases.length, matched: matched.length,
+    timingObservable: phases.filter(rep => rep.timingObservable).length,
+    start: report('startMs'), bottom: report('bottomMs'), end: report('endMs')
   }
 }
 
@@ -231,7 +293,7 @@ if (!existsSync(fixtureSource)) {
   let failures = 0
 
   console.log('clip'.padEnd(18) + 'action T/A'.padEnd(22) + 'view T/A'.padEnd(18)
-    + 'reps T/E'.padEnd(11) + 'gait T/E'.padEnd(11) + 'partial'.padEnd(9) + 'result')
+    + 'reps T/E'.padEnd(11) + 'gait T/E'.padEnd(11) + 'part T/E'.padEnd(9) + 'result')
   console.log('-'.repeat(100))
 
   for (const file of files) {
@@ -292,7 +354,14 @@ if (!existsSync(fixtureSource)) {
       : countKind === 'gait'
         ? Math.abs((countMeasured ?? -Infinity) - countTruth) <= countTolerance
         : countTruth === countMeasured
-    const partials = clipTruth?.partialRepetitions?.length ?? null
+    const partialTruth = clipTruth?.partialRepetitions
+    const partialDetected = auto.partials ?? []
+    const partialAgreement = partialTruth ? {
+      reference: partialTruth.length,
+      detected: partialDetected.length,
+      matched: matchIntervals(partialTruth, partialDetected, (a, b) => a.kind === b.kind).length
+    } : null
+    const timing = auto.phases && clipTruth?.reps ? phaseAgreement(clipTruth.reps, auto.phases) : null
 
     const resultLabel = [actionMatch === false ? 'action' : '', viewMatch === false ? 'view' : '', countMatch === false ? 'count' : '',
       rangeCoversTruth === false ? 'range' : '']
@@ -305,9 +374,13 @@ if (!existsSync(fixtureSource)) {
       + `${truthView ?? '—'}/${autoView ?? '—'}`.padEnd(18)
       + `${truthReps ?? '—'}/${countKind === 'reps' ? pct(countMeasured) : '—'}`.padEnd(11)
       + `${truthGait ?? '—'}${countKind === 'gait' && countTolerance ? '±' + countTolerance : ''}/${countKind === 'gait' ? pct(countMeasured) : '—'}`.padEnd(11)
-      + pct(partials).padEnd(9)
+      + `${pct(partialAgreement?.reference ?? null)}/${partialDetected.length}`.padEnd(9)
       + `${resultLabel} ${mark(actionMatch)}${mark(viewMatch)}${mark(countMatch)}`
     )
+    if (phasesOut && timing) console.log('  阶段对照 ' + JSON.stringify(timing))
+    if (phasesOut && partialAgreement && (partialAgreement.reference || partialAgreement.detected)) {
+      console.log('  半程对照 ' + JSON.stringify(partialAgreement))
+    }
 
     if (oracle && clipTruth?.action) {
       console.log('  oracle: auto=' + JSON.stringify(auto)
@@ -391,6 +464,8 @@ if (!existsSync(fixtureSource)) {
         mode: auto
       },
       match: { action: actionMatch, view: viewMatch, count: countMatch, range: rangeCoversTruth },
+      ...(timing ? { phaseAgreement: timing } : {}),
+      partialAgreement,
       plan: {
         range: plan.range,
         windows: plan.windows,

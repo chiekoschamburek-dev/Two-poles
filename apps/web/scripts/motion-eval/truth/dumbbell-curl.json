@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 2,
+  "clip": "dumbbell-curl",
+  "annotationStatus": "provisional",
+  "annotator": "agent (reviewed source video frames)",
+  "reviewedBy": null,
+  "source": "apps/web/public/demo-videos/dumbbell-curl.mp4",
+  "durationSec": 10.01,
+  "action": "curl",
+  "movementFamily": "strength",
+  "view": "oblique",
+  "viewNote": "竖屏斜侧。分别举起双臂，右臂证据较完整，左臂常被裁掉。",
+  "uploadReview": {
+    "elbowSide": "right"
+  },
+  "reps": [
+    {
+      "startMs": 2000,
+      "bottomMs": 4300,
+      "endMs": 5400
+    }
+  ],
+  "partialRepetitions": [
+    {
+      "startMs": 8700,
+      "endMs": 10010,
+      "kind": "ascent-only",
+      "note": "片尾右臂再次举起，结束前没有回到手臂下垂的起始位。"
+    }
+  ],
+  "gaitCycles": null,
+  "issues": [],
+  "angleKeys": [],
+  "notes": "仅标可核对的右臂。约 2.0 秒从下垂位置抬起，中途再次弯曲而未完全还原，约 5.4 秒回到下垂。约 5.8–8.5 秒主要看到左臂动作，右臂阶段不完整可见，不对这些时段强行记次或贴角度标。阶段时间为初标。"
+}

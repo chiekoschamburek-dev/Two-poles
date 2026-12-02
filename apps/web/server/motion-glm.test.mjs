@@ -56,7 +56,7 @@ test('GLM receives only approved result fields, and malformed responses stay an 
   const endpoint = `${service}/api/motion/interpret`
   const body = {
     action: '步行', view: '斜侧', mode: 'with-rules', gaitCycles: 13,
-    metrics: [{ label: '步频', value: 126, unit: '步/分', keyframeRef: 'local-frame' }],
+    metrics: [{ label: '步频', value: 2.1, unit: '步/秒', keyframeRef: 'local-frame' }],
     findings: [{ level: 'official', title: '不适用的观察', detail: '不应发送' }],
     rawVideo: 'local-video', landmarks: [{ x: 0 }], fileName: 'local-filename.mp4'
   }
@@ -79,7 +79,7 @@ test('GLM receives only approved result fields, and malformed responses stay an 
   assert.deepEqual(JSON.parse(first.request.messages[1].content), {
     action: '步行', view: '斜侧', mode: 'measurement-only', lowConfidence: false,
     repetitions: null, gaitCycles: 13, holdSeconds: null,
-    metrics: [{ label: '步频', value: 126, unit: '步/分' }], findings: [], limitations: []
+    metrics: [{ label: '步频', value: 2.1, unit: '步/秒' }], findings: [], limitations: []
   })
   assert.equal((await post(body)).status, 502)
 })

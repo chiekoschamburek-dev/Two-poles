@@ -141,7 +141,8 @@ landmarks 会让 easy-run 被判成 deadlift（2026-11-27 实测），不要用 
 
 ## 各片重点
 
-- `sit-to-stand`: 只有坐下没有起身，`reps` 必须为空，另记 1 次 `descent-only`。
+- `sit-to-stand`: 跟踪画面左侧橙衣学员，可核对 1 次完整起坐，另标首尾两段 `descent-only`。
+- `dumbbell-curl`: 用于浏览器上传回归，逐次初标采用画面较清楚的右臂。片尾再次举起后未回位，另标 1 次 `ascent-only`。
 - `peso-muerto`: 第二次硬拉中段黑屏约 6 秒，记 `occluded-cycle`，不计完整次数。
 - `deadlift-demo`: 首尾各一次半程，中间才是完整 1 次；视角为背向 3/4。
 - `peso-muerto-sumo`: 实际是侧拍；相扑站距沿镜头轴展开，本片不可评估站距。
