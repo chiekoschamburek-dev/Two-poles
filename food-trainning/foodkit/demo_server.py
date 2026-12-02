@@ -77,7 +77,7 @@ class FoodServer(HTTPServer):
         if getattr(self, "use_tta", False):
             probability_predictor = self.mixed or self.predictor
             selected, unknown = tta_recognize(probability_predictor, self.coarse, image, self.localized)
-            return {"ingredients": [] if unknown else describe(selected)["items"], "unknown": unknown}
+            return {"ingredients": describe(selected)["items"], "unknown": unknown}
         state, selected, probabilities, unknown_probability = self.predictor.predict(image, confirm_meat=True)
         unknown = unknown_probability is not None and 1 - unknown_probability < float(state.get("unknown_threshold", 0.5))
         if not unknown and self.localized is not None:

@@ -24,9 +24,10 @@
 
     <BaseCard v-if="result" class="food-card" aria-live="polite">
       <h2>识别结果</h2>
-      <p v-if="result.unknown">模型没有找到可靠的食材候选。可以裁掉背景，保留餐盘后重试。</p>
+      <p v-if="result.unknown && !result.ingredients.length">模型没有找到可靠的食材候选。可以裁掉背景，保留餐盘后重试。</p>
       <p v-else-if="!result.ingredients.length">这张照片中没有达到识别阈值的食材。</p>
-      <ul v-else class="ingredient-list">
+      <p v-else-if="result.unknown" class="note">模型对这张照片的把握较低，以下食材仅供参考；可以裁掉背景后重试。</p>
+      <ul v-if="result.ingredients.length" class="ingredient-list">
         <li v-for="item in result.ingredients" :key="item.source_class">
           <strong>{{ item.name }}</strong>
           <span>{{ item.category }}</span>

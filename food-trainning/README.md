@@ -361,6 +361,7 @@ DINOv2 冻结特征 + 2 层 MLP 头，是目前真实场景候选召回最强的
 - `glm_negative` 的 13 张空标签图经人工查看都是食堂/餐柜食物场景，默认按「已知食物」参与训练（`--empty-label-policy known`），不再当负样本。
 - 真实 test 的食堂子集接受率 **30.4% → 95.7%**，gold100 误拒率 **62.4% → 0%**，unknown_eval 未知检出 **72.7% → 74.0%**（AUROC 0.941 → 0.938）；整体真实 test 接受率 49.1% → 88.7%（web 果汁/水果仍有误拒）。
 - checkpoint：`runs/ing_dinov2_hybrid_real_unknown/best.pt`；`demo_server.py` 默认优先加载，损坏时回退 `runs/ing_dinov2_hybrid/best.pt`。
+- 未收录头现在只作低置信度标记：TTA 后若前 3 个食材都 ≥0.90，即使 unknown 触发也返回候选，前端提示「仅供参考」；否则仍返回空结果。
 
 注意：
 - 0.283 是在 gold100 上重新选阈值得到的；直接用 FoodSeg103 val 的阈值迁移，gold F1 只有 0.189–0.266，**真实部署必须在真实照片上校准阈值**。

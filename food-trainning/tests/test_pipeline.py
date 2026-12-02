@@ -424,3 +424,32 @@ def test_demo_combines_local_ingredients_after_the_image_passes_rejection():
     server.predictor.unknown_probability = 0.9
     assert server.recognize(image) == {"unknown": True, "ingredients": []}
     assert server.localized.calls == 2
+
+
+def test_tta_keeps_strong_ingredients_when_unknown_is_triggered():
+    from PIL import Image
+
+    from foodkit.tta_inference import tta_recognize
+
+    class FakePredictor:
+        state = {"source_classes": ["rice", "egg", "pork"],
+                 "threshold": 0.55, "unknown_threshold": 0.5}
+        probabilities = np.array([0.95, 0.93, 0.91], dtype=np.float32)
+
+        def predict_batch(self, images, *, confirm_meat=False):
+            return {
+                "state": self.state,
+                "probabilities": np.tile(self.probabilities, (len(images), 1)),
+                "unknown": np.full(len(images), 0.9, dtype=np.float32),
+                "meat_evidence": None,
+            }
+
+    predictor = FakePredictor()
+    selected, unknown = tta_recognize(predictor, None, Image.new("RGB", (8, 8)))
+    assert unknown is True
+    assert [name for name, _ in selected] == ["rice", "egg", "pork"]
+
+    predictor.probabilities = np.array([0.95, 0.80, 0.70], dtype=np.float32)
+    selected, unknown = tta_recognize(predictor, None, Image.new("RGB", (8, 8)))
+    assert unknown is True
+    assert selected == []
