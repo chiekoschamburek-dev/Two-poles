@@ -19,7 +19,7 @@ npm run dev
 
 打开终端显示的本机网址。浏览器在本机处理摄像头和视频，照片通过本机的 Python 服务推理。手机局域网访问可用 `npm run dev -- --host 0.0.0.0`。手机浏览器实时跟练需要 HTTPS，并应让同源的 `/api/food` 代理到 Python 服务。
 
-食物服务默认从 `food-trainning/runs/ing_dinov2_hybrid/best.pt` 读项目自训权重。新签出时需要复制这份本地训练产物，或用 `DEMO_FOOD_CHECKPOINT` 指定路径。DINOv2 主干首次使用时需要已缓存的 timm 权重或联网下载。
+食物服务优先从 `food-trainning/runs/ing_dinov2_hybrid_real_unknown/best.pt` 读真实域重训的未收录头；文件不存在时回退 `runs/ing_dinov2_hybrid/best.pt`。新签出时需要复制对应的本地训练产物，或用 `DEMO_FOOD_CHECKPOINT` 指定路径。DINOv2 主干首次使用时需要已缓存的 timm 权重或联网下载。
 
 本机存在 `food-trainning/runs/ing_dinov2_localized/best.pt` 时，服务在整图通过拒识后补查番茄、鸡蛋、土豆和绿叶菜。局部头复用 DINOv2 主干，对相邻图像块和放大的局部重新打分。重新训练时，从 `food-trainning` 目录运行以下命令，并将数据路径替换为已有的 FoodSeg103 标注目录。
 
@@ -40,7 +40,7 @@ food-trainning/.venv/Scripts/python.exe -m pip install timm numpy pillow
 | 变量 | 用途 |
 | --- | --- |
 | `DEMO_PYTHON` | 指定其他虚拟环境中的 Python 可执行文件路径。 |
-| `DEMO_FOOD_CHECKPOINT` | 指定自训权重文件。 |
+| `DEMO_FOOD_CHECKPOINT` | 指定自训权重文件；默认优先真实域 unknown 头，缺失时回退 hybrid。 |
 | `DEMO_FOOD_DEVICE` | 默认使用 `cpu`，亦可指定已配置的设备，例如 `cuda:0`。 |
 | `DEMO_FOOD_PORT` | Python 服务端口，默认 `8789`，开发和预览共用。 |
 

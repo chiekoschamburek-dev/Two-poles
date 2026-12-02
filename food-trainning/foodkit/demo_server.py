@@ -23,6 +23,7 @@ MAX_BYTES = 12 * 1024 * 1024
 MAX_PIXELS = 24_000_000
 TRAINING_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CHECKPOINT = TRAINING_ROOT / "runs" / "ing_dinov2_hybrid" / "best.pt"
+REAL_UNKNOWN_CHECKPOINT = TRAINING_ROOT / "runs" / "ing_dinov2_hybrid_real_unknown" / "best.pt"
 LOCALIZED_CHECKPOINT = TRAINING_ROOT / "runs" / "ing_dinov2_localized" / "best.pt"
 COARSE_CHECKPOINT = TRAINING_ROOT / "runs" / "ing_coarse_localized" / "best.pt"
 MIXED_CHECKPOINT = TRAINING_ROOT / "runs" / "ing_dinov2_mixed_cls_mean_325" / "best.pt"
@@ -55,7 +56,13 @@ class FoodServer(HTTPServer):
 
     def recognize(self, image: Image.Image) -> dict:
         if self.predictor is None:
-            predictor = DINOv2Predictor(self.checkpoint, self.device)
+            try:
+                predictor = DINOv2Predictor(self.checkpoint, self.device)
+            except Exception as exc:
+                if self.checkpoint != REAL_UNKNOWN_CHECKPOINT:
+                    raise
+                print(f"real-domain unknown checkpoint failed, fallback to hybrid: {exc}", flush=True)
+                predictor = DINOv2Predictor(DEFAULT_CHECKPOINT, self.device)
             if LOCALIZED_CHECKPOINT.is_file():
                 self.localized = LocalizedIngredients(LOCALIZED_CHECKPOINT, predictor.backbone, self.device)
             if COARSE_CHECKPOINT.is_file():
@@ -140,7 +147,10 @@ class FoodHandler(BaseHTTPRequestHandler):
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=os.environ.get("DEMO_FOOD_PORT", "8789"))
-    parser.add_argument("--checkpoint", type=Path, default=os.environ.get("DEMO_FOOD_CHECKPOINT", DEFAULT_CHECKPOINT))
+    preferred = os.environ.get("DEMO_FOOD_CHECKPOINT")
+    if preferred is None:
+        preferred = REAL_UNKNOWN_CHECKPOINT if REAL_UNKNOWN_CHECKPOINT.is_file() else DEFAULT_CHECKPOINT
+    parser.add_argument("--checkpoint", type=Path, default=Path(preferred))
     parser.add_argument("--device", default=os.environ.get("DEMO_FOOD_DEVICE", "cpu"))
     args = parser.parse_args()
     # On CPU, keep a few cores free for browser-side pose inference.

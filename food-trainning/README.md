@@ -355,6 +355,13 @@ DINOv2 冻结特征 + 2 层 MLP 头，是目前真实场景候选召回最强的
 
 \* hybrid 的食材指标完全来自 103 类 checkpoint（seed 42，gold Top-3 62.4%）；三种子均值是 58.1%。
 
+真实域重训未收录头（2026-12-02，`tools/train_real_unknown.py`）：
+
+- 保留 `ing_dinov2_hybrid` 的 103 类食材头与 scaler，只重训 104 类头的未收录列：FoodSeg103 known train + 真实域 train（含增强）+ FoodSeg103 unknown_train；真实域 val 用于阈值，test/unknown_eval 只报告。
+- `glm_negative` 的 13 张空标签图经人工查看都是食堂/餐柜食物场景，默认按「已知食物」参与训练（`--empty-label-policy known`），不再当负样本。
+- 真实 test 的食堂子集接受率 **30.4% → 95.7%**，gold100 误拒率 **62.4% → 0%**，unknown_eval 未知检出 **72.7% → 74.0%**（AUROC 0.941 → 0.938）；整体真实 test 接受率 49.1% → 88.7%（web 果汁/水果仍有误拒）。
+- checkpoint：`runs/ing_dinov2_hybrid_real_unknown/best.pt`；`demo_server.py` 默认优先加载，损坏时回退 `runs/ing_dinov2_hybrid/best.pt`。
+
 注意：
 - 0.283 是在 gold100 上重新选阈值得到的；直接用 FoodSeg103 val 的阈值迁移，gold F1 只有 0.189–0.266，**真实部署必须在真实照片上校准阈值**。
 - Top-k 是阈值无关的，更适合候选 UI：Top-3 58.1%、Top-5 72.0%、Top-10 87.3%（B0 微调是 32.3%/37.6%/49.5%）。
