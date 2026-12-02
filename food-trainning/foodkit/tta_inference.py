@@ -68,13 +68,6 @@ def tta_recognize(predictor, coarse: CoarseIngredients | None, image: Image.Imag
     state, probabilities, unknown_probability, batch = average_global(predictor, image)
     unknown = (unknown_probability is not None
                and 1 - unknown_probability < float(state.get("unknown_threshold", 0.5)))
-    if unknown:
-        # The hybrid unknown head detects "outside the 103 FoodSeg103 classes", not "not food".
-        # A mixed dish with three strong known ingredients should still be shown as low confidence.
-        order = np.argsort(-probabilities)[:3]
-        if (len(order) < 3 or probabilities[order[0]] < 0.90
-                or probabilities[order[2]] < 0.90):
-            return [], True
 
     views = features = None
     if coarse is not None or localized is not None:
@@ -96,11 +89,8 @@ def tta_recognize(predictor, coarse: CoarseIngredients | None, image: Image.Imag
     selected = [(name, score) for name, score in selected
                 if coarse_of_class(name) != 1 or name in allowed_meat]
 
-    if unknown and not (len(selected) >= 3 and selected[0][1] >= 0.90
-                        and selected[2][1] >= 0.90):
-        return [], True
-
-    if localized is not None:
+    # unknown 只作为低置信度标记，不再清空食材头已经找到的候选。
+    if localized is not None and (selected or not unknown):
         whole_scores = {name.strip().lower(): float(score)
                         for name, score in zip(state["source_classes"], probabilities)}
         selected = merge_localized(

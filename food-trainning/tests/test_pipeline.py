@@ -426,7 +426,7 @@ def test_demo_combines_local_ingredients_after_the_image_passes_rejection():
     assert server.localized.calls == 2
 
 
-def test_tta_keeps_strong_ingredients_when_unknown_is_triggered():
+def test_tta_keeps_ingredients_when_unknown_is_triggered():
     from PIL import Image
 
     from foodkit.tta_inference import tta_recognize
@@ -449,7 +449,13 @@ def test_tta_keeps_strong_ingredients_when_unknown_is_triggered():
     assert unknown is True
     assert [name for name, _ in selected] == ["rice", "egg", "pork"]
 
+    # unknown 只标记低置信度，不应清空食材头已过阈值的候选。
     predictor.probabilities = np.array([0.95, 0.80, 0.70], dtype=np.float32)
+    selected, unknown = tta_recognize(predictor, None, Image.new("RGB", (8, 8)))
+    assert unknown is True
+    assert [name for name, _ in selected] == ["rice", "egg", "pork"]
+
+    predictor.probabilities = np.array([0.50, 0.40, 0.30], dtype=np.float32)
     selected, unknown = tta_recognize(predictor, None, Image.new("RGB", (8, 8)))
     assert unknown is True
     assert selected == []
