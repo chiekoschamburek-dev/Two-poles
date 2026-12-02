@@ -42,6 +42,18 @@ def patch_features(backbone: nn.Module, images: torch.Tensor) -> torch.Tensor:
     return backbone.forward_features(images)[:, backbone.num_prefix_tokens:, :].float()
 
 
+@torch.inference_mode()
+def view_patch_features(backbone: nn.Module, transform, image: Image.Image,
+                        views: list[tuple[int, int, int, int]], device: torch.device,
+                        batch_size: int = 6) -> torch.Tensor:
+    """Patch-token features for every crop, shared by the coarse and 9-class heads."""
+    features = []
+    for start in range(0, len(views), batch_size):
+        batch = torch.stack([transform(image.crop(box)) for box in views[start:start + batch_size]])
+        features.append(patch_features(backbone, batch.to(device)))
+    return torch.cat(features)
+
+
 def patch_support(logits: torch.Tensor, num_classes: int = len(LABELS)) -> torch.Tensor:
     """Require agreement in a neighborhood of visual patches within each view."""
     side = INPUT_SIZE // PATCH_SIZE
@@ -76,19 +88,26 @@ class LocalizedIngredients:
         self.thresholds = state["thresholds"]
         self.transform = build_transform(INPUT_SIZE, framing="letterbox")
 
-    def evidence(self, image: Image.Image, views: list[tuple[int, int, int, int]]) -> torch.Tensor:
-        scores = []
-        for start in range(0, len(views), 6):
-            batch = torch.stack([self.transform(image.crop(box)) for box in views[start:start + 6]])
-            scores.append(patch_support(self.head(patch_features(self.backbone, batch.to(self.device)))).cpu())
-        return torch.cat(scores)
+    def patch_feature_map(self, image: Image.Image, views: list[tuple[int, int, int, int]]) -> torch.Tensor:
+        return view_patch_features(self.backbone, self.transform, image, views, self.device)
 
     @torch.inference_mode()
-    def predict(self, image: Image.Image, whole_image: DINOv2Predictor) -> list[tuple[str, float]]:
+    def evidence_from_features(self, features: torch.Tensor) -> torch.Tensor:
+        return patch_support(self.head(features.to(self.device))).cpu()
+
+    def evidence(self, image: Image.Image, views: list[tuple[int, int, int, int]]) -> torch.Tensor:
+        return self.evidence_from_features(self.patch_feature_map(image, views))
+
+    @torch.inference_mode()
+    def predict(self, image: Image.Image, whole_image: DINOv2Predictor, *,
+                views: list[tuple[int, int, int, int]] | None = None,
+                features: torch.Tensor | None = None) -> list[tuple[str, float]]:
         if min(image.size) < 36:
             return []
-        views = ingredient_views(image)
-        evidence = self.evidence(image, views)
+        views = ingredient_views(image) if views is None else views
+        if features is None:
+            features = self.patch_feature_map(image, views)
+        evidence = self.evidence_from_features(features)
         peaks, positions = evidence.flatten(2).max(-1)
         selected: dict[str, float] = {}
         for label in TARGETS:

@@ -14,6 +14,7 @@ from PIL import Image, ImageOps
 import numpy as np
 
 from .coarse_ingredients import CoarseIngredients, coarse_of_class
+from .dinov2_head import allowed_meat_candidates
 from .localized_ingredients import LocalizedIngredients, ingredient_views, merge_localized
 
 
@@ -26,22 +27,20 @@ def center_crop(image: Image.Image, ratio: float = 0.8) -> Image.Image:
 
 def average_global(predictor, image: Image.Image):
     variants = [image, ImageOps.mirror(image), center_crop(image), ImageOps.mirror(center_crop(image))]
-    probabilities = []
-    unknowns = []
-    state = None
-    for variant in variants:
-        current_state, _, values, unknown = predictor.predict(variant, confirm_meat=False)
-        state = current_state
-        probabilities.append(values)
-        if unknown is not None:
-            unknowns.append(float(unknown))
-    return state, np.mean(probabilities, axis=0), (float(np.mean(unknowns)) if unknowns else None)
+    batch = predictor.predict_batch(variants, confirm_meat=True)
+    probabilities = np.mean(batch["probabilities"], axis=0)
+    unknowns = batch["unknown"]
+    return (batch["state"], probabilities,
+            (float(np.mean(unknowns)) if unknowns is not None else None), batch)
 
 
-def coarse_support(coarse: CoarseIngredients | None, image: Image.Image) -> np.ndarray | None:
+def coarse_support(coarse: CoarseIngredients | None, image: Image.Image,
+                   views: list[tuple[int, int, int, int]] | None = None,
+                   features=None) -> np.ndarray | None:
     if coarse is None:
         return None
-    top1, top2 = coarse.peaks(image, ingredient_views(image))
+    views = ingredient_views(image) if views is None else views
+    top1, top2 = coarse.peaks(image, views, features=features)
     return top2.cpu().numpy()
 
 
@@ -66,24 +65,37 @@ def select(probabilities: np.ndarray, state: dict, source_classes: list[str]):
 
 def tta_recognize(predictor, coarse: CoarseIngredients | None, image: Image.Image,
                   localized: LocalizedIngredients | None = None):
-    state, probabilities, unknown_probability = average_global(predictor, image)
+    state, probabilities, unknown_probability, batch = average_global(predictor, image)
     unknown = (unknown_probability is not None
                and 1 - unknown_probability < float(state.get("unknown_threshold", 0.5)))
     if unknown:
         return [], True
 
-    support = coarse_support(coarse, image)
+    views = features = None
+    if coarse is not None or localized is not None:
+        views = ingredient_views(image)
+        owner = coarse if coarse is not None else localized
+        features = owner.patch_feature_map(image, views)
+    support = coarse_support(coarse, image, views, features)
     probabilities = mask_by_support(probabilities, state["source_classes"], support)
     selected = select(probabilities, state, state["source_classes"])
 
-    # Keep the original meat-confirmation veto from the non-TTA path.
-    _, baseline_selected, _, _ = predictor.predict(image, confirm_meat=True)
-    allowed_meat = {name.strip() for name, _ in baseline_selected if coarse_of_class(name) == 1}
+    # The veto is computed from the same hybrid forward pass used by TTA, not a second baseline call.
+    veto_state = batch.get("veto_state") or state
+    veto_probabilities = batch.get("veto_probabilities")
+    if veto_probabilities is None:
+        veto_probabilities = batch["probabilities"]
+    meat_evidence = batch.get("meat_evidence")
+    allowed_meat = allowed_meat_candidates(
+        veto_probabilities[0], veto_state, None if meat_evidence is None else meat_evidence[0])
     selected = [(name, score) for name, score in selected
                 if coarse_of_class(name) != 1 or name in allowed_meat]
 
     if localized is not None:
         whole_scores = {name.strip().lower(): float(score)
                         for name, score in zip(state["source_classes"], probabilities)}
-        selected = merge_localized(selected, localized.predict(image, predictor), whole_scores)
+        selected = merge_localized(
+            selected,
+            localized.predict(image, predictor, views=views, features=features),
+            whole_scores)
     return selected, False

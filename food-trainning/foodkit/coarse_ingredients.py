@@ -14,7 +14,7 @@ import torch
 from torch import nn
 
 from .dinov2_head import build_transform
-from .localized_ingredients import INPUT_SIZE, patch_features, patch_support
+from .localized_ingredients import INPUT_SIZE, patch_support, view_patch_features
 from .mapping import category_of
 
 COARSE_LABELS = ("other", "meat", "vegetable", "staple", "fruit", "drink")
@@ -55,17 +55,23 @@ class CoarseIngredients:
         self.thresholds = state.get("thresholds", {})
         self.transform = build_transform(INPUT_SIZE, framing="letterbox")
 
-    def evidence(self, image, views: list[tuple[int, int, int, int]]) -> torch.Tensor:
-        scores = []
-        for start in range(0, len(views), 6):
-            batch = torch.stack([self.transform(image.crop(box)) for box in views[start:start + 6]])
-            scores.append(patch_support(self.head(patch_features(self.backbone, batch.to(self.device))),
-                                        num_classes=len(COARSE_LABELS)).cpu())
-        return torch.cat(scores)
+    def patch_feature_map(self, image, views: list[tuple[int, int, int, int]]) -> torch.Tensor:
+        return view_patch_features(self.backbone, self.transform, image, views, self.device)
 
     @torch.inference_mode()
-    def peaks(self, image, views: list[tuple[int, int, int, int]]) -> tuple[torch.Tensor, torch.Tensor]:
-        evidence = self.evidence(image, views)
+    def evidence_from_features(self, features: torch.Tensor) -> torch.Tensor:
+        return patch_support(self.head(features.to(self.device)),
+                             num_classes=len(COARSE_LABELS)).cpu()
+
+    def evidence(self, image, views: list[tuple[int, int, int, int]]) -> torch.Tensor:
+        return self.evidence_from_features(self.patch_feature_map(image, views))
+
+    @torch.inference_mode()
+    def peaks(self, image, views: list[tuple[int, int, int, int]], *,
+              features: torch.Tensor | None = None) -> tuple[torch.Tensor, torch.Tensor]:
+        if features is None:
+            features = self.patch_feature_map(image, views)
+        evidence = self.evidence_from_features(features)
         peaks = evidence.flatten(2).max(-1).values
         top1 = peaks.max(0).values
         ordered = peaks.sort(dim=0, descending=True).values

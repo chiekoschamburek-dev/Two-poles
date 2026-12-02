@@ -28,6 +28,48 @@ DINOV2_STD = (0.229, 0.224, 0.225)
 MEAT_CONFIRMATION_THRESHOLD = 0.20
 
 
+def sigmoid(values: np.ndarray) -> np.ndarray:
+    return 1.0 / (1.0 + np.exp(-np.asarray(values, dtype=np.float64)))
+
+
+def select_candidates(probabilities: np.ndarray, state: dict, threshold: float | None = None,
+                      topk: int = 8, meat_evidence: np.ndarray | None = None
+                      ) -> list[tuple[str, float]]:
+    """Top-k known classes above the checkpoint threshold, with the hybrid meat veto."""
+    order = np.argsort(-probabilities)[:topk]
+    default_threshold = float(state.get("threshold", 0.5))
+    use_threshold = default_threshold if threshold is None else float(threshold)
+    selected = []
+    for index in order:
+        score = float(probabilities[index])
+        if not score >= use_threshold:
+            continue
+        name = state["source_classes"][index].strip()
+        if (meat_evidence is not None and category_of(name) == "肉类"
+                and meat_evidence[index] < MEAT_CONFIRMATION_THRESHOLD):
+            continue
+        selected.append((name, score))
+    return selected
+
+
+def allowed_meat_candidates(probabilities: np.ndarray, state: dict,
+                            meat_evidence: np.ndarray | None = None, topk: int = 8) -> set[str]:
+    """Reproduce hybrid.predict(confirm_meat=True) for the mixed head's veto."""
+    order = np.argsort(-probabilities)[:topk]
+    threshold = float(state.get("threshold", 0.5))
+    allowed = set()
+    for index in order:
+        if not float(probabilities[index]) >= threshold:
+            continue
+        name = state["source_classes"][index].strip()
+        if category_of(name) != "肉类":
+            continue
+        if meat_evidence is not None and meat_evidence[index] < MEAT_CONFIRMATION_THRESHOLD:
+            continue
+        allowed.add(name)
+    return allowed
+
+
 class MLPHead(nn.Module):
     def __init__(self, d_in: int = 768, hidden: int = 512, dropout: float = 0.3, d_out: int = 103):
         super().__init__()
@@ -128,55 +170,68 @@ class DINOv2Predictor:
         self.mean = np.asarray(self.state["scaler_mean"], dtype=np.float64)
         self.scale = np.asarray(self.state["scaler_scale"], dtype=np.float64)
 
-    def predict(self, image: Image.Image, threshold: float | None = None, topk: int = 8, *, transform=None,
-                confirm_meat: bool = False):
-        """返回 (state, selected[(source_class, prob)], known_probabilities, unknown_probability)。"""
-        state = self.state
+    @torch.inference_mode()
+    def backbone_features(self, images: list[Image.Image], *, transform=None) -> np.ndarray:
+        """Run the frozen backbone once for a batch of images and return CLS features."""
         preprocess = self.transform if transform is None else transform
-        tensor = preprocess(image.convert("RGB")).unsqueeze(0).to(self.device)
-        with torch.inference_mode():
-            feature = self.backbone(tensor).float().cpu().numpy()[0]
-        feature = (feature.astype(np.float64) - self.mean) / self.scale
+        batch = torch.stack([preprocess(image.convert("RGB")) for image in images]).to(self.device)
+        return self.backbone(batch).float().cpu().numpy()
+
+    def head_outputs(self, features: np.ndarray, *, confirm_meat: bool = False):
+        """Return (known_probabilities, unknown_probability, meat_evidence) for CLS features."""
+        state = self.state
+        features = (np.asarray(features, dtype=np.float64) - self.mean) / self.scale
+        feature_tensor = torch.tensor(features, dtype=torch.float32, device=self.device)
         is_hybrid = state.get("kind") == "dinov2_hybrid"
         is_dual = state.get("kind") == "dinov2_dual"
         has_unknown = bool(state.get("has_unknown", len(state["class_names"]) > 103))
         known_count = int(state.get("known_count") or (
             len(state["class_names"]) - (1 if len(state["class_names"]) > 103 else 0)))
-        feature_tensor = torch.tensor(feature, dtype=torch.float32, device=self.device).unsqueeze(0)
         with torch.inference_mode():
-            logits = self.ingredient_head(feature_tensor).float().cpu().numpy()[0]
+            logits = self.ingredient_head(feature_tensor).float().cpu().numpy()
             unknown_values = None
             if is_hybrid:
-                unknown_values = self.unknown_head(feature_tensor).float().cpu().numpy()[0]
+                unknown_values = self.unknown_head(feature_tensor).float().cpu().numpy()
             elif self.unknown_head is not None:
-                unknown_values = float(self.unknown_head(feature_tensor).float().cpu().numpy()[0])
-        probabilities = 1.0 / (1.0 + np.exp(-logits.astype(np.float64)))
-        known_probabilities = probabilities[:known_count]
+                unknown_values = self.unknown_head(feature_tensor).float().cpu().numpy()
+        probabilities = sigmoid(logits)
+        known_probabilities = probabilities[:, :known_count]
         if is_hybrid:
-            unknown_probability = float(1.0 / (1.0 + np.exp(-float(unknown_values[-1]))))
+            unknown_probability = sigmoid(np.asarray(unknown_values)[:, -1])
         elif is_dual:
-            unknown_probability = float(1.0 / (1.0 + np.exp(-float(unknown_values))))
+            unknown_probability = sigmoid(np.atleast_1d(unknown_values))
         elif has_unknown:
-            unknown_probability = float(probabilities[known_count])
+            unknown_probability = probabilities[:, known_count]
         else:
             unknown_probability = None
-        order = np.argsort(-known_probabilities)
-        default_threshold = float(state.get("threshold", 0.5))
-        use_threshold = default_threshold if threshold is None else float(threshold)
         meat_evidence = None
         if confirm_meat and is_hybrid:
             # The hybrid checkpoint aligns the first 103 outputs of both heads.
-            meat_evidence = 1.0 / (1.0 + np.exp(-unknown_values[:known_count].astype(np.float64)))
-        selected = []
-        for index in order[:topk]:
-            score = float(known_probabilities[index])
-            if not score >= use_threshold:
-                continue
-            name = state["source_classes"][index].strip()
-            if meat_evidence is not None and category_of(name) == "肉类" and meat_evidence[index] < MEAT_CONFIRMATION_THRESHOLD:
-                continue
-            selected.append((name, score))
-        return state, selected, known_probabilities, unknown_probability
+            meat_evidence = sigmoid(np.asarray(unknown_values)[:, :known_count])
+        return known_probabilities, unknown_probability, meat_evidence
+
+    def predict_batch(self, images: list[Image.Image], *, confirm_meat: bool = False):
+        features = self.backbone_features(images)
+        probabilities, unknown_probability, meat_evidence = self.head_outputs(
+            features, confirm_meat=confirm_meat)
+        return {
+            "state": self.state,
+            "probabilities": probabilities,
+            "unknown": unknown_probability,
+            "meat_evidence": meat_evidence,
+        }
+
+    def predict(self, image: Image.Image, threshold: float | None = None, topk: int = 8, *, transform=None,
+                confirm_meat: bool = False):
+        """返回 (state, selected[(source_class, prob)], known_probabilities, unknown_probability)。"""
+        features = self.backbone_features([image], transform=transform)
+        known_probabilities, unknown_probability, meat_evidence = self.head_outputs(
+            features, confirm_meat=confirm_meat)
+        selected = select_candidates(
+            known_probabilities[0], self.state, threshold=threshold, topk=topk,
+            meat_evidence=None if meat_evidence is None else meat_evidence[0])
+        return (self.state, selected, known_probabilities[0],
+                None if unknown_probability is None else float(unknown_probability[0]))
 
 
 def predict(image_path: Path, run_dir: Path, device: torch.device,
