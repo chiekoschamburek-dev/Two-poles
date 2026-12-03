@@ -1,7 +1,7 @@
 <template>
   <section class="motion-review">
     <div class="review-heading">
-      <h2>{{ measurement ? '测量回放' : '原片回放' }}</h2>
+      <h2>{{ target.showPose ? '逐帧核对姿态' : measurement ? '测量回放' : '原片回放' }}</h2>
       <label v-if="measurement" class="overlay-toggle">
         <input v-model="showOverlay" type="checkbox" />
         显示测量标记
@@ -22,7 +22,25 @@
           aria-label="原片进度" :aria-valuetext="formatSeconds(elapsedMs) + ' 秒'" @input="seekFromControl" />
         <span>{{ formatSeconds(elapsedMs) }} / {{ formatSeconds(durationMs) }} 秒</span>
       </div>
-      <figcaption aria-live="polite">
+      <div v-if="measurement" class="review-step-controls" role="group" aria-label="逐帧核对控件">
+        <BaseButton variant="ghost" size="sm" :disabled="!durationMs" :aria-pressed="slowPlayback" @click="toggleSlowPlayback">
+          0.5× 慢放
+        </BaseButton>
+        <template v-if="sampleTimes.length > 1">
+          <BaseButton variant="ghost" size="sm" :disabled="adjacentTimes.previous === undefined" @click="stepToSample(adjacentTimes.previous)">
+            上一采样帧
+          </BaseButton>
+          <BaseButton variant="ghost" size="sm" :disabled="adjacentTimes.next === undefined" @click="stepToSample(adjacentTimes.next)">
+            下一采样帧
+          </BaseButton>
+        </template>
+        <span v-if="showOverlay && frame" class="sample-time">采样 {{ (frame.timeMs / 1000).toFixed(3) }} 秒</span>
+      </div>
+      <div v-if="target.showPose && showOverlay" class="pose-legend">
+        <span class="pose-side-left">左侧关键点</span>
+        <span class="pose-side-right">右侧关键点</span>
+      </div>
+      <figcaption v-if="!target.showPose" aria-live="polite">
         <span v-if="target.repIndex !== undefined">第 {{ target.repIndex }} 次 · </span>
         {{ target.label }} · {{ (target.timeMs / 1000).toFixed(2) }} 秒
         <template v-if="measurement?.kind === 'strike'">
@@ -56,10 +74,12 @@
         <span v-else>这三个点的读数不足以计算角度。</span>
       </template>
     </div>
+    <p v-if="measurement && showOverlay && frame?.poseOutlier" class="pose-quality-note">这一帧有位置异常的关键点被剔除。</p>
   </section>
 </template>
 
 <script setup lang="ts">
+import { drawMeasurementOverlay, drawPoseLandmarks } from '@/services/motion-engine/evidence/measurementOverlay'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import BaseButton from '@/components/common/BaseButton.vue'
 import {
@@ -80,6 +100,7 @@ const currentTimeMs = ref<number | null>(null)
 const elapsedMs = ref(0)
 const durationMs = ref(0)
 const playing = ref(false)
+const slowPlayback = ref(false)
 const showOverlay = ref(true)
 const failed = ref(false)
 const playbackError = ref(false)
@@ -98,6 +119,20 @@ const frame = computed(() => {
 })
 const evidence = computed(() => frame.value && measurement.value ? measurementAt(frame.value, measurement.value) : null)
 const sideLabel = computed(() => evidence.value?.side === 'left' ? '左' : '右')
+const sampleTimes = computed(() => {
+  if (!measurement.value || !props.sequence || !durationMs.value) return []
+  const { startMs, endMs } = replayRange(measurement.value)
+  const end = Math.min(endMs, durationMs.value)
+  return props.sequence.frames.filter(sample => sample.timeMs >= startMs && sample.timeMs <= end).map(sample => sample.timeMs)
+})
+const adjacentTimes = computed(() => {
+  const samples = sampleTimes.value
+  const anchor = frame.value?.timeMs ?? elapsedMs.value
+  const index = samples.findIndex(time => time >= anchor)
+  if (index < 0) return { previous: samples[samples.length - 1], next: undefined }
+  const nextIndex = samples[index] === anchor ? index + 1 : index
+  return { previous: samples[index - 1], next: samples[nextIndex] }
+})
 
 function seekToTarget() {
   const element = video.value
@@ -105,6 +140,7 @@ function seekToTarget() {
   element.pause()
   const duration = Number.isFinite(element.duration) ? element.duration : props.durationSeconds
   durationMs.value = Math.round(duration * 1000)
+  element.playbackRate = slowPlayback.value ? 0.5 : 1
   playbackError.value = false
   element.currentTime = Math.min(duration, props.target.timeMs / 1000)
   syncFrame()
@@ -124,6 +160,20 @@ function seekFromControl(event: Event) {
   const element = video.value
   const input = event.target as HTMLInputElement
   if (element) element.currentTime = input.valueAsNumber / 1000
+  syncFrame()
+}
+
+function toggleSlowPlayback() {
+  if (!video.value) return
+  slowPlayback.value = !slowPlayback.value
+  video.value.playbackRate = slowPlayback.value ? 0.5 : 1
+}
+
+function stepToSample(timeMs: number | undefined) {
+  const element = video.value
+  if (!element || timeMs === undefined) return
+  element.pause()
+  element.currentTime = timeMs / 1000
   syncFrame()
 }
 
@@ -174,8 +224,7 @@ function drawOverlay() {
   if (!ctx) return
   ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
   ctx.clearRect(0, 0, width, height)
-  const reading = evidence.value
-  if (!reading || !width || !height || !element.videoWidth || !element.videoHeight) return
+  if (!width || !height || !element.videoWidth || !element.videoHeight) return
 
   // Match object-fit: contain, including the bars around wide or portrait videos.
   const scale = Math.min(width / element.videoWidth, height / element.videoHeight)
@@ -183,61 +232,10 @@ function drawOverlay() {
   const pictureHeight = element.videoHeight * scale
   const left = (width - pictureWidth) / 2
   const top = (height - pictureHeight) / 2
-  const points = reading.points.map(point =>
-    point ? { x: left + point.x * pictureWidth, y: top + point.y * pictureHeight } : null)
-  const [a, b, c] = points
-
-  ctx.lineCap = 'round'
-  ctx.lineJoin = 'round'
-  if (measurement.value?.kind === 'hold' && a && c) {
-    ctx.beginPath()
-    ctx.setLineDash([5, 4])
-    ctx.strokeStyle = '#fff9ef'
-    ctx.lineWidth = 2
-    ctx.moveTo(a.x, a.y)
-    ctx.lineTo(c.x, c.y)
-    ctx.stroke()
-    ctx.setLineDash([])
-  }
-  ctx.strokeStyle = '#ffbc73'
-  ctx.fillStyle = '#ffbc73'
-  ctx.lineWidth = 3
-  for (const [from, to] of [[a, b], [b, c]]) {
-    if (!from || !to) continue
-    ctx.beginPath()
-    ctx.moveTo(from.x, from.y)
-    ctx.lineTo(to.x, to.y)
-    ctx.stroke()
-  }
-  for (const point of points) {
-    if (!point) continue
-    ctx.beginPath()
-    ctx.arc(point.x, point.y, 4, 0, 2 * Math.PI)
-    ctx.fill()
-  }
-  if (!a || !b || !c || reading.angle === null) return
-
-  const start = Math.atan2(a.y - b.y, a.x - b.x)
-  const end = Math.atan2(c.y - b.y, c.x - b.x)
-  const sweep = Math.atan2(Math.sin(end - start), Math.cos(end - start))
-  const radius = Math.min(22, Math.hypot(a.x - b.x, a.y - b.y) * 0.45, Math.hypot(c.x - b.x, c.y - b.y) * 0.45)
-  ctx.beginPath()
-  ctx.arc(b.x, b.y, radius, start, start + sweep, sweep < 0)
-  ctx.strokeStyle = '#fff9ef'
-  ctx.lineWidth = 2
-  ctx.stroke()
-  ctx.font = '700 15px system-ui'
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.fillStyle = '#fff9ef'
-  ctx.strokeStyle = '#25160c'
-  ctx.lineWidth = 3
-  const halfAngle = start + sweep / 2
-  const textX = Math.max(22, Math.min(width - 22, b.x + Math.cos(halfAngle) * (radius + 25)))
-  const textY = Math.max(12, Math.min(height - 12, b.y + Math.sin(halfAngle) * (radius + 19)))
-  const label = reading.angle + '°'
-  ctx.strokeText(label, textX, textY)
-  ctx.fillText(label, textX, textY)
+  const bounds = { left, top, pictureWidth, pictureHeight }
+  const fixed = measurement.value?.kind === 'joint' && measurement.value.singleSide
+  if (props.target.showPose && frame.value) drawPoseLandmarks(ctx, frame.value.points, bounds, true, fixed ? evidence.value?.side : undefined)
+  if (evidence.value && (!fixed || evidence.value.angle !== null)) drawMeasurementOverlay(ctx, evidence.value, width, height, bounds, measurement.value?.kind === 'hold')
 }
 
 watch(() => props.target, seekToTarget, { flush: 'post' })
@@ -246,11 +244,12 @@ watch(() => props.source, () => {
   elapsedMs.value = 0
   durationMs.value = 0
   playing.value = false
+  slowPlayback.value = false
   failed.value = false
   playbackError.value = false
 })
 watch(showOverlay, startUpdates)
-watch(evidence, drawOverlay, { flush: 'post' })
+watch([frame, evidence, () => props.target.showPose], drawOverlay, { flush: 'post' })
 watch(overlay, (canvas, _, onCleanup) => {
   if (!canvas) return
   drawOverlay()
@@ -275,7 +274,16 @@ figcaption { margin-top: 6px; }
 .review-controls { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; margin-top: 8px; }
 .review-controls input { width: 100%; margin: 0; accent-color: var(--pole-movement); }
 .review-controls span { font-size: .75rem; font-variant-numeric: tabular-nums; color: var(--color-text-secondary); }
+.review-step-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.review-step-controls [aria-pressed='true'] { color: var(--color-ink); background: var(--pole-movement-soft); }
+.sample-time { font-size: .78rem; font-variant-numeric: tabular-nums; color: var(--color-text-secondary); }
+.pose-legend { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 8px; color: var(--color-text-secondary); font-size: .78rem; }
+.pose-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.pose-legend span::before { content: ''; width: 10px; height: 10px; border: 1px solid var(--color-text-secondary); border-radius: 50%; }
+.pose-side-left::before { background: #b6f4eb; }
+.pose-side-right::before { background: #e1bafc; }
 .review-reading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 10px; margin-top: 6px; }
 .review-reading strong { font-size: .94rem; }
+.pose-quality-note { margin: 4px 0 0; font-size: .83rem; color: var(--color-text-secondary); }
 .error { color: var(--color-danger); }
 </style>

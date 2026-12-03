@@ -3,6 +3,11 @@
     :data-detected-action="precheckResult?.action ?? undefined" :data-action-confident="actionConfirmed">
     <PageHeader pole="movement" title="动作分析" flush />
 
+    <MotionAnalysisProcess v-if="processStages.length" :stages="processStages" :samples="processSamples" :action="action"
+      :segments="processSegments" :report="processReport" :can-review="step === 'result' && !!resultTrace"
+      :gait-intervals="step === 'result' && comparison?.kind === 'gait' ? comparison.units : undefined"
+      @review="reviewProcessFrame" />
+
     <template v-if="step === 'pick' || step === 'error'">
       <BaseCard>
         <div class="video-picker">
@@ -25,9 +30,9 @@
             </div>
             <p id="video-constraints" class="note">可上传当前浏览器能播放的 MP4、WebM 或 MOV。1–60 秒，最大 200 MB。</p>
             <p v-if="fileName" class="note video-name">{{ fileName }}</p>
-            <div v-if="busy" class="an-progress" role="status">
+            <div v-if="busy" class="an-progress">
               <span>{{ statusText || '正在检查视频……' }}</span>
-              <div class="bar"><i :style="{ width: `${Math.round(progress * 100)}%` }"></i></div>
+              <progress class="bar" :value="phase === 'precheck' ? progress : undefined" aria-label="预检进度" />
             </div>
             <p v-if="errorMessage" class="error-line" role="alert">{{ errorMessage }}</p>
             <div v-if="selectedFile && errorMessage" class="video-options">
@@ -128,12 +133,12 @@
       </div>
     </BaseCard>
 
-    <BaseCard v-else-if="step === 'analyzing'" class="panel" aria-live="polite">
+    <BaseCard v-else-if="step === 'analyzing'" class="panel">
       <h2>{{ rechecking ? '正在重新检查' : '正在分析' }}</h2>
       <p class="muted">{{ rechecking
         ? '正在按所选动作重新采样视频，完成后才能开始分析……'
         : (saving ? '正在整理测量结果和对应画面……' : (statusText || '正在跟踪关节……')) }}</p>
-      <div class="bar big"><i :style="{ width: `${Math.round(progress * 100)}%` }"></i></div>
+      <progress class="bar big" :value="saving ? undefined : progress" aria-label="本轮分析进度" />
       <div class="actions">
         <BaseButton variant="ghost" @click="stopAnalysis">取消</BaseButton>
       </div>
@@ -246,6 +251,7 @@
         </details>
         <details v-if="actionTemplate.kind === 'gait'" class="an-guide">
           <summary>落地过程回放</summary>
+          <p v-if="result.gaitReplay?.singleSide" class="muted">侧拍自动固定测量{{ result.gaitReplay.singleSide.side === 'left' ? '左' : '右' }}侧。看不清的关节和双侧差值留空。</p>
           <p v-if="cadence && result.gaitReplay?.method === 'periodicity'" class="muted">步频结合双腿交替摆动的节奏估算。</p>
           <p v-else-if="cadence && result.gaitReplay?.method === 'strikes'" class="muted">步频根据可见的落地次数和对应片段时长估算。</p>
           <div v-if="gaitReview.length" class="rep-phase-actions gait-replay-points" role="group" aria-label="估计落地画面">
@@ -257,15 +263,16 @@
         </details>
       </BaseCard>
 
-      <SquatComparisonPanel v-if="action === 'squat' && selectedFile && result.reps?.length && resultTrace?.analysis"
-        :reps="result.reps" :sequence="resultTrace.analysis.sequence" :show-depth="showSquatDepth"
-        :capture="captureKeyframes" @review="reviewSquatComparison" />
+      <MotionInterpretationPanel :observations="motionObservations" :can-replay="!!selectedFile" @review="reviewComparison" />
+
+      <MotionComparisonPanel v-if="selectedFile && comparison" :model="comparison" :fps="result.fps"
+        :capture="captureKeyframes" @review="reviewComparison" />
 
       <RunningPacePanel v-if="result.runningPace" :pace="result.runningPace" :range="result.analyzedRange"
         :can-replay="!!selectedFile" @seek="reviewMotionTime" />
 
-      <BaseCard v-if="reviewSource && reviewTarget" id="motion-review" class="panel">
-        <MotionReviewPlayer :source="reviewSource" :duration-seconds="duration" :target="reviewTarget" :sequence="resultTrace?.analysis?.sequence" />
+      <BaseCard v-if="reviewSource && reviewTarget" id="motion-review" class="panel" tabindex="-1">
+        <MotionReviewPlayer :source="reviewSource" :duration-seconds="duration" :target="reviewTarget" :sequence="reviewSequence" />
       </BaseCard>
 
       <BaseCard v-if="measurementMetrics.length" class="panel">
@@ -347,7 +354,7 @@
       </BaseCard>
 
       <RunningArmSwingPanel v-if="action === 'running' && resultTrace?.analysis"
-        :sequence="resultTrace.analysis.sequence" :capture="captureKeyframes" />
+        :sequence="resultTrace.analysis.sequence" :single-side="result.gaitReplay?.singleSide" :capture="captureKeyframes" />
 
       <MotionGlmCard
         :result="result"
@@ -398,13 +405,16 @@ import BaseButton from '@/components/common/BaseButton.vue'
 import BaseCard from '@/components/common/BaseCard.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
 import { useVideoAnalysis, VideoAnalysisError } from '@/composables/useVideoAnalysis'
+import type { MotionScanStage } from '@/composables/useMotionAnalysisProcess'
 import KinematicsPanel from '@/components/analysis/KinematicsPanel.vue'
 import MotionMetricCards from '@/components/analysis/MotionMetricCards.vue'
+import MotionAnalysisProcess from '@/components/analysis/MotionAnalysisProcess.vue'
 import MotionReviewPlayer from '@/components/analysis/MotionReviewPlayer.vue'
 import MotionGlmCard from '@/components/analysis/MotionGlmCard.vue'
 import RunningArmSwingPanel from '@/components/analysis/RunningArmSwingPanel.vue'
 import RunningPacePanel from '@/components/analysis/RunningPacePanel.vue'
-import SquatComparisonPanel from '@/components/analysis/SquatComparisonPanel.vue'
+import MotionComparisonPanel from '@/components/analysis/MotionComparisonPanel.vue'
+import MotionInterpretationPanel from '@/components/analysis/MotionInterpretationPanel.vue'
 import { templateFor, visibleTemplates } from '@/services/motionTemplates'
 import { isKinematicsMetric } from '@/services/motionKinematics'
 import type { MotionAngleSample, RepAnalysisRecord } from '@/types/domain'
@@ -412,7 +422,9 @@ import {
   measurementAt, repetitionRange, REPLAY_POINT_LABELS, type MotionReviewTarget, type ReplayMeasurement
 } from '@/services/motion-engine/evidence/measurementReplay'
 import { SQUAT_REVIEW_PHASES } from '@/services/motion-engine/evidence/squatComparison'
-import type { MotionTrace } from '@/services/motion-engine/pipeline/trace'
+import { motionComparison } from '@/services/motion-engine/evidence/motionComparison'
+import { interpretMotion } from '@/services/motion-engine/evidence/motionInterpretation'
+import type { MotionSequence, MotionTrace } from '@/services/motion-engine/pipeline/trace'
 import { newId } from '@/utils/id'
 import type {
   AnalysisAction,
@@ -429,7 +441,8 @@ const actionChoices = [...templates, templateFor('walk')]
 
 const disclaimer = '规则参考各关注项所列文献，阈值由本项目自行翻译，未经运动医学或体能专业人士审核；结果仅供复盘参考，不构成诊断或训练处方。'
 
-const { phase, progress, statusText, duration, prepare, precheck, analyze, captureKeyframes, cancel, dispose, capturedTrace } = useVideoAnalysis()
+const { phase, progress, statusText, duration, prepare, precheck, analyze, captureKeyframes, cancel, dispose, capturedTrace, process } = useVideoAnalysis()
+const { stages: processStages, samples: processSamples, segments: processSegments, report: processReport } = process
 
 const step = ref<Step>('pick')
 const action = ref<AnalysisAction>('squat')
@@ -446,6 +459,7 @@ const selectedFile = ref<File | null>(null)
 type ReviewPoint = { label: string; timeMs: number | null }
 const reviewSource = ref('')
 const reviewTarget = ref<MotionReviewTarget | null>(null)
+const reviewSequence = shallowRef<MotionSequence>()
 const saving = ref(false)
 const keyframeUrls = ref<Record<string, string>>({})
 /** 取消/换文件/改判都会递增；推理返回后据此判断这次运行是否已被作废 */
@@ -456,7 +470,23 @@ const showSquatDepth = computed(() => {
   const view = result.value?.viewEstimate
   return resultTrace.value?.analysis?.view === 'side' && view?.category === 'side' && view.reliability >= 0.6
 })
-let previousAnalysis: { action: AnalysisAction; confirmed: boolean; precheck: MotionPrecheckResult } | null = null
+const comparison = computed(() => {
+  const analysis = resultTrace.value?.analysis
+  return result.value && analysis ? motionComparison(analysis.action, analysis.sequence, result.value, showSquatDepth.value) : null
+})
+const motionObservations = computed(() => {
+  const analysis = resultTrace.value?.analysis
+  return result.value && analysis ? interpretMotion({
+    action: analysis.action, view: analysis.view, result: result.value,
+    comparison: comparison.value, actionConfirmed: actionConfirmed.value
+  }) : []
+})
+let previousAnalysis: {
+  action: AnalysisAction
+  confirmed: boolean
+  precheck: MotionPrecheckResult
+  process: ReturnType<typeof process.snapshot>
+} | null = null
 
 const nonKinematicsMetrics = computed(() => (result.value?.metrics ?? []).filter(metric => !isKinematicsMetric(metric)))
 const cadence = computed(() => nonKinematicsMetrics.value.find(metric =>
@@ -521,19 +551,34 @@ function reviewRepetition(rep: RepAnalysisRecord, point: ReviewPoint) {
   })
 }
 
-async function reviewSquatComparison(rep: RepAnalysisRecord, point: ReviewPoint) {
-  reviewRepetition(rep, point)
+async function reviewComparison(target: MotionReviewTarget) {
+  openReview(target)
   await nextTick()
-  document.getElementById('motion-review')?.scrollIntoView({ block: 'nearest' })
+  const player = document.getElementById('motion-review')
+  player?.focus({ preventScroll: true })
+  player?.scrollIntoView({ block: 'nearest' })
 }
 
 function reviewMotionTime(timeMs: number, label = '曲线对应画面') {
   openReview({ timeMs, label })
 }
 
-function openReview(target: MotionReviewTarget) {
+async function reviewProcessFrame(stage: MotionScanStage, timeMs: number, measurement: Exclude<ReplayMeasurement, { kind: 'strike' }>) {
+  const trace = resultTrace.value
+  if (!trace) return
+  const sequence = stage === 'coarse' ? trace.coarse : stage === 'fine' ? trace.precheck.sequence : trace.analysis?.sequence
+  if (!sequence) return
+  openReview({ timeMs, label: '核对取帧', measurement: { ...measurement, range: sequence.range }, showPose: true }, sequence)
+  await nextTick()
+  const player = document.getElementById('motion-review')
+  player?.focus({ preventScroll: true })
+  player?.scrollIntoView({ block: 'start' })
+}
+
+function openReview(target: MotionReviewTarget, sequence = resultTrace.value?.analysis?.sequence) {
   if (!selectedFile.value) return
   if (!reviewSource.value) reviewSource.value = URL.createObjectURL(selectedFile.value)
+  reviewSequence.value = sequence
   reviewTarget.value = target
 }
 
@@ -541,9 +586,10 @@ function clearReviewVideo() {
   if (reviewSource.value) URL.revokeObjectURL(reviewSource.value)
   reviewSource.value = ''
   reviewTarget.value = null
+  reviewSequence.value = undefined
 }
 
-const busy = computed(() => phase.value === 'precheck' || (!errorMessage.value && statusText.value === '正在读取视频……'))
+const busy = computed(() => phase.value === 'precheck' || processStages.value.some(stage => stage.id === 'read' && stage.status === 'active'))
 const actionTemplate = computed(() => templateFor(action.value))
 const primaryJoint = computed(() => actionTemplate.value.segmentation?.joint)
 const primaryAngleLabel = computed(() => primaryJoint.value ? REPLAY_POINT_LABELS[primaryJoint.value] + '角' : '关节角')
@@ -681,7 +727,7 @@ async function chooseAction(next: AnalysisAction, rerun = false) {
   }
   const run = ++analysisRun
   if (rerun && current && result.value) {
-    previousAnalysis = { action: action.value, confirmed: actionConfirmed.value, precheck: current }
+    previousAnalysis = { action: action.value, confirmed: actionConfirmed.value, precheck: current, process: process.snapshot() }
   }
   errorMessage.value = ''
   action.value = next
@@ -807,6 +853,7 @@ async function runFile(file: File) {
     }
   } catch (error) {
     if (run !== analysisRun || isCancelled(error)) return
+    process.stop()
     errorMessage.value = messageOf(error)
     const fileError = error instanceof VideoAnalysisError
       && ['invalid-type', 'too-large', 'too-long', 'too-short'].includes(error.code)
@@ -828,6 +875,7 @@ async function onFileChange(event: Event) {
 
 async function captureResult(analysisResult: MotionAnalysisResult, run: number) {
   const targets = analysisResult.findings.filter(finding => finding.timeMs !== null).slice(0, 8)
+  process.start('capture', targets.length ? `需要截取 ${targets.length} 张画面` : undefined)
   const blobs = await captureKeyframes(targets.map(finding => finding.timeMs as number))
   if (run !== analysisRun) return
   revokeKeyframeUrls()
@@ -841,6 +889,7 @@ async function captureResult(analysisResult: MotionAnalysisResult, run: number) 
   })
   keyframeUrls.value = urls
   result.value = { ...analysisResult, findings }
+  process.finish(targets.length ? `已截取 ${Object.keys(urls).length}/${targets.length} 张画面` : '本次没有需要截取画面的观察项')
 }
 
 function reconcilePrecheck(analysisResult: MotionAnalysisResult) {
@@ -908,12 +957,14 @@ function restorePreviousAnalysis(): boolean {
   action.value = previousAnalysis.action
   precheckResult.value = previousAnalysis.precheck
   actionConfirmed.value = previousAnalysis.confirmed
+  process.restore(previousAnalysis.process)
   previousAnalysis = null
   step.value = 'result'
   return true
 }
 
 function handleAnalysisError(error: unknown) {
+  process.stop()
   if (!isCancelled(error)) errorMessage.value = messageOf(error)
   if (restorePreviousAnalysis()) return
   step.value = isCancelled(error) ? (precheckResult.value?.view ? 'prechecked' : 'view-pick') : 'error'
@@ -1018,9 +1069,8 @@ onUnmounted(() => {
 .rerun-picker summary { list-style: none; display: inline-flex; align-items: center; }
 .rerun-picker summary::-webkit-details-marker { display: none; }
 .rerun-picker .switch-group { display: flex; flex-wrap: wrap; margin: 8px 0 0; }
-.bar { height: 6px; border-radius: 999px; background: var(--color-neutral-soft); overflow: hidden; box-shadow: inset 0 0 0 1px var(--color-border); }
+.bar { display: block; width: 100%; height: 6px; accent-color: var(--pole-movement-strong); }
 .bar.big { height: 10px; margin: 14px 0; }
-.bar i { display: block; height: 100%; background: var(--color-ink); transition: width var(--motion-fast); }
 .error-line { margin: 10px 0 0; color: var(--color-danger); font-size: 11px; line-height: 1.6; }
 .error-list { margin: 0 0 12px; padding-left: 18px; color: var(--color-danger); font-size: 12.5px; line-height: 1.8; }
 .an-guide { margin-top: 12px; border-top: 1px solid var(--color-divider); font-size: .85rem; color: var(--color-text-secondary); }

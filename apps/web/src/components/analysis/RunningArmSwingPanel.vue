@@ -1,6 +1,7 @@
 <template>
   <BaseCard class="arms-panel">
     <h2>跑步摆臂</h2>
+    <p v-if="singleSide" class="muted">本段按{{ names[singleSide.side] }}测量。</p>
     <p v-if="!measuredCount" class="muted">这段视频里没有清楚拍到可测的摆臂。</p>
     <details v-else class="arms-details">
       <summary>查看 {{ measuredCount }} 个可测周期</summary>
@@ -48,7 +49,7 @@
           </figure>
         </template>
       </details>
-      <p v-if="measuredCount" class="muted">摆幅取一周期内第 10 至 90 百分位的角度差。左右差基于双臂同时可测的帧。跨中线距离按画面中的肩宽换算。</p>
+      <p v-if="measuredCount" class="muted">摆幅取一周期内第 10 至 90 百分位的角度差。<template v-if="!singleSide">左右差基于双臂同时可测的帧。跨中线距离按画面中的肩宽换算。</template></p>
     </details>
   </BaseCard>
 </template>
@@ -58,14 +59,15 @@ import { computed, onUnmounted, ref } from 'vue'
 import BaseButton from '@/components/common/BaseButton.vue'
 import BaseCard from '@/components/common/BaseCard.vue'
 import type { MotionSequence } from '@/services/motion-engine/pipeline/trace'
-import { estimateGaitEvents } from '@/services/motion-engine/temporal/gait'
+import { estimateGaitEvents, type SingleSideGait } from '@/services/motion-engine/temporal/gait'
 import { analyzeRunningArms } from '@/services/motion-engine/temporal/runningArms'
 
 const props = defineProps<{
   sequence: MotionSequence
+  singleSide?: SingleSideGait
   capture: (timesMs: number[]) => Promise<(Blob | null)[]>
 }>()
-const sides = ['left', 'right'] as const
+const sides = computed(() => props.singleSide ? [props.singleSide.side] : ['left', 'right'] as const)
 const names = { left: '左臂', right: '右臂' }
 const viewLabel = { side: '侧面', front: '正面', skipped: '未测' }
 const reasonLabel = {
@@ -75,7 +77,8 @@ const reasonLabel = {
 }
 const cycles = computed(() => {
   const { frames, fps } = props.sequence
-  return analyzeRunningArms(frames, estimateGaitEvents(frames, fps).strikes)
+  const { singleSide } = props
+  return analyzeRunningArms(frames, singleSide ? [] : estimateGaitEvents(frames, fps).strikes, singleSide)
 })
 const measuredCount = computed(() => cycles.value.filter(cycle => cycle.view !== 'skipped').length)
 const seconds = (ms: number) => (ms / 1000).toFixed(2)

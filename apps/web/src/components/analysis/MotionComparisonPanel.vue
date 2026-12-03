@@ -1,10 +1,10 @@
 <template>
-  <BaseCard class="squat-comparison">
-    <h2>深蹲对比</h2>
-    <p v-if="!pair" class="muted">至少找到两次清楚的最低点，才能并排对比。</p>
+  <BaseCard class="motion-comparison" :class="{ 'squat-comparison': model.kind === 'squat' }">
+    <h2>{{ model.title }}</h2>
+    <p v-if="!pair" class="muted">{{ model.empty }}</p>
     <template v-else>
-      <div class="phase-controls" role="group" aria-label="同时切换两次深蹲的动作阶段">
-        <BaseButton v-for="option in SQUAT_REVIEW_PHASES" :key="option.key" size="sm"
+      <div v-if="model.phases.length > 1" class="phase-controls" role="group" aria-label="同时切换两幅画面的动作阶段">
+        <BaseButton v-for="option in model.phases" :key="option.key" size="sm"
           :variant="phase === option.key ? 'primary' : 'ghost'" :aria-pressed="phase === option.key"
           :disabled="!pair.every(item => item.frames[option.key])" @click="phase = option.key">
           {{ option.label }}
@@ -15,17 +15,18 @@
           <label v-if="choices.length > 2" class="rep-choice">
             <span>{{ index === 0 ? '左侧画面' : '右侧画面' }}</span>
             <select v-model="selected[index]" @change="ensurePhase">
-              <option v-for="choice in choices" :key="choice.rep.index" :value="choice.rep.index"
-                :disabled="choice.rep.index === selected[1 - index]">
-                第 {{ choice.rep.index }} 次
+              <option v-for="choice in choices" :key="choice.index" :value="choice.index"
+                :disabled="choice.index === selected[1 - index]">
+                {{ choice.label }}
               </option>
             </select>
           </label>
-          <strong v-else>第 {{ item.rep.index }} 次</strong>
+          <strong v-else>{{ item.label }}</strong>
+          <p v-if="model.kind === 'gait'" class="cycle-time">{{ (item.startMs / 1000).toFixed(2) }}–{{ (item.endMs / 1000).toFixed(2) }} 秒</p>
           <template v-if="item.frame">
             <div class="comparison-frame" :style="{ aspectRatio: crop.aspect, maxWidth: `${crop.aspect * 390}px` }">
               <div v-if="images[index]" class="frame-content" :style="crop.style">
-                <img :src="images[index]" :alt="`第 ${item.rep.index} 次${phaseLabel}的原片画面`" />
+                <img :src="images[index]" :alt="`${item.label}${phaseLabel}的原片画面`" />
                 <div class="frame-guides" aria-hidden="true">
                   <span v-if="item.frame.depth" class="knee-level"
                     :style="{ top: percent(item.frame.depth.kneeY) }" />
@@ -39,8 +40,8 @@
             </div>
             <figcaption>
               <BaseButton size="sm" variant="ghost"
-                :aria-label="`回放第 ${item.rep.index} 次深蹲的${phaseLabel}`"
-                @click="$emit('review', item.rep, { label: phaseLabel, timeMs: item.frame.timeMs })">
+                :aria-label="`回放 ${item.label} · ${phaseLabel}`"
+                @click="$emit('review', { label: item.label + ' · ' + phaseLabel, timeMs: item.frame.timeMs, measurement: item.frame.measurement })">
                 回放 {{ (item.frame.timeMs / 1000).toFixed(2) }} 秒
               </BaseButton>
               <span class="muted">测量{{ item.frame.side === 'left' ? '左' : '右' }}侧</span>
@@ -49,11 +50,11 @@
         </figure>
       </div>
       <p v-if="measurements.some(frame => frame?.depth)" class="muted">虚线标出膝盖的高度，白点标出髋部。</p>
-      <table aria-label="两次深蹲测量值">
+      <table :aria-label="model.title + '测量值'">
         <thead>
           <tr>
             <th scope="col">测量项目</th>
-            <th v-for="item in pair" :key="item.rep.index" scope="col">第 {{ item.rep.index }} 次</th>
+            <th v-for="item in pair" :key="item.index" scope="col">{{ item.label }}</th>
           </tr>
         </thead>
         <tbody>
@@ -75,38 +76,32 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import BaseButton from '@/components/common/BaseButton.vue'
 import BaseCard from '@/components/common/BaseCard.vue'
-import { SQUAT_REVIEW_PHASES, squatComparisonFrame, type SquatPhaseKey } from '@/services/motion-engine/evidence/squatComparison'
-import type { MotionSequence } from '@/services/motion-engine/pipeline/trace'
-import type { RepAnalysisRecord } from '@/types/domain'
+import type { SquatPhaseKey } from '@/services/motion-engine/evidence/squatComparison'
+import type { ComparisonFrame, MotionComparison } from '@/services/motion-engine/evidence/motionComparison'
+import type { MotionReviewTarget } from '@/services/motion-engine/evidence/measurementReplay'
 
 const props = defineProps<{
-  reps: RepAnalysisRecord[]
-  sequence: MotionSequence
-  showDepth: boolean
+  model: MotionComparison
+  fps: number
   capture: (timesMs: number[]) => Promise<(Blob | null)[]>
 }>()
-defineEmits<{ review: [rep: RepAnalysisRecord, point: { label: string; timeMs: number }] }>()
+defineEmits<{ review: [target: MotionReviewTarget] }>()
 
-type Observation = NonNullable<ReturnType<typeof squatComparisonFrame>>
-const choices = computed(() => props.reps.flatMap(rep => {
-  const bottomMs = squatComparisonFrame(props.sequence, rep, 'bottomMs', props.showDepth)
-  if (bottomMs?.kneeAngle == null) return []
-  return [{ rep, frames: {
-    bottomMs,
-    startMs: squatComparisonFrame(props.sequence, rep, 'startMs', false),
-    endMs: squatComparisonFrame(props.sequence, rep, 'endMs', false)
-  } }]
-}))
-const selected = ref([choices.value[0]?.rep.index, choices.value[choices.value.length - 1]?.rep.index])
+const choices = computed(() => props.model.units)
+const selected = ref([choices.value[0]?.index, choices.value[choices.value.length - 1]?.index])
 const phase = ref<SquatPhaseKey>('bottomMs')
-const phaseLabel = computed(() => SQUAT_REVIEW_PHASES.find(option => option.key === phase.value)?.label ?? SQUAT_REVIEW_PHASES[1].label)
+const phaseLabel = computed(() => props.model.phases.find(option => option.key === phase.value)?.label ?? '')
 const pair = computed(() => {
-  const left = choices.value.find(item => item.rep.index === selected.value[0])
-  const right = choices.value.find(item => item.rep.index === selected.value[1])
+  const left = choices.value.find(item => item.index === selected.value[0])
+  const right = choices.value.find(item => item.index === selected.value[1])
   return left && right && left !== right ? [left, right] as const : null
 })
-const shots = computed(() => pair.value?.map(item => ({ rep: item.rep, frame: item.frames[phase.value] })) ?? [])
+const shots = computed(() => pair.value?.map(item => ({ ...item, frame: item.frames[phase.value] })) ?? [])
 const measurements = computed(() => shots.value.map(item => item.frame))
+watch(choices, units => {
+  selected.value = [units[0]?.index, units[units.length - 1]?.index]
+  phase.value = 'bottomMs'
+}, { flush: 'sync' })
 
 const crop = computed(() => {
   const candidates = pair.value?.flatMap(item => Object.values(item.frames)) ?? []
@@ -137,13 +132,9 @@ function angle(value: number | null | undefined) {
 }
 
 const rows = computed(() => {
-  const duration = pair.value?.map(({ rep }) => rep.eccentricMs === null ? null : `${(rep.eccentricMs / 1000).toFixed(2)} 秒`) ?? []
-  const rows = [
-    { label: '膝盖弯曲', hint: '角度越小，弯得越多', values: measurements.value.map(frame => angle(frame?.kneeAngle)) },
-    { label: '髋部弯曲', hint: '角度越小，弯得越多', values: measurements.value.map(frame => angle(frame?.hipAngle)) },
-    { label: '上身倾斜', hint: '离竖直方向的角度', values: measurements.value.map(frame => angle(frame?.trunkAngle)) },
-    { label: '下蹲用时', hint: '从开始到最低点', values: duration }
-  ]
+  const rows = props.model.metrics.map((metric, index) => ({ ...metric, values: measurements.value.map(frame => angle(frame?.values[index])) }))
+  if (props.model.timing) rows.push({ ...props.model.timing,
+    values: pair.value?.map(item => item.timingMs === null ? null : `${(item.timingMs / 1000).toFixed(2)} 秒`) ?? [] })
   const depth = measurements.value.map(frame => {
     const offset = frame?.depth?.offset
     if (offset == null) return null
@@ -155,11 +146,11 @@ const rows = computed(() => {
 })
 
 const timingDifference = computed(() => {
-  if (!pair.value) return ''
-  const [left, right] = pair.value.map(item => item.rep)
-  if (left.eccentricMs === null || right.eccentricMs === null) return ''
-  const difference = right.eccentricMs - left.eccentricMs
-  if (Math.abs(difference) < 1000 / props.sequence.fps) return '两次下蹲用时接近。'
+  if (!pair.value || props.model.kind !== 'squat') return ''
+  const [left, right] = pair.value
+  if (left.timingMs === null || right.timingMs === null) return ''
+  const difference = right.timingMs - left.timingMs
+  if (Math.abs(difference) < 1000 / props.fps) return '两次下蹲用时接近。'
   const [longer, shorter] = difference > 0 ? [right, left] : [left, right]
   return `第 ${longer.index} 次下蹲比第 ${shorter.index} 次多用 ${(Math.abs(difference) / 1000).toFixed(2)} 秒。`
 })
@@ -168,7 +159,7 @@ function percent(fraction: number) {
   return `${fraction * 100}%`
 }
 
-function guides({ points, aspect }: Observation) {
+function guides({ points, aspect }: ComparisonFrame) {
   return points.slice(0, -1).flatMap((from, index) => {
     const to = points[index + 1]
     if (!from || !to) return []
@@ -223,12 +214,13 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.squat-comparison h2 { margin: 0 0 12px; font-size: 1.2rem; }
+.motion-comparison h2 { margin: 0 0 12px; font-size: 1.2rem; }
 .muted { color: var(--color-text-secondary); font-size: .83rem; }
 .phase-controls { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .comparison-frames { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px clamp(8px, 2vw, 18px); }
 figure { min-width: 0; margin: 0; text-align: center; }
 .rep-choice { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; font-size: .84rem; }
+.cycle-time { margin: 4px 0 0; color: var(--color-text-secondary); font-size: .78rem; }
 .rep-choice select { max-width: 100%; min-height: 38px; padding: 4px 8px; color: var(--color-ink); background: var(--color-card); border: 1px solid var(--hair-strong); border-radius: var(--radius-base); }
 .comparison-frame { position: relative; display: grid; place-items: center; width: 100%; margin: 8px auto 0; overflow: hidden; border-radius: var(--radius-base); background: var(--color-neutral-soft); }
 .frame-content { position: absolute; }
