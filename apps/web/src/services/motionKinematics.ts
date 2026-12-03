@@ -15,7 +15,7 @@ import type {
   MotionKinematicsSample
 } from '@/types/domain'
 import type { MotionFrame, MotionPoint, RepAnalysis } from '@/services/motionAnalysis'
-import { angleAtExact, trunkAngleAt } from '@/composables/poseMath'
+import { angleAtExact, pointInFrame, trunkAngleAt } from '@/composables/poseMath'
 import { configForAction } from '@/services/motionConfig'
 
 export const MOTION_KINEMATICS_VERSION = 'motion-kinematics-v1'
@@ -276,7 +276,7 @@ function exactAngle(frame: MotionFrame, joint: JointName, side: Side): number | 
   const triple = tripleFor(frame, joint, side)
   if (!triple) return null
   const points = triple.b ? [triple.a, triple.v, triple.b] : [triple.a, triple.v]
-  if (points.some(point => point.visibility < KINEMATICS_CONFIG.minVisibility)) return null
+  if (points.some(point => point.visibility < KINEMATICS_CONFIG.minVisibility || !pointInFrame(point))) return null
   if (joint === 'trunk') return trunkAngleAt(triple.a, triple.v, frame.aspect)
   return triple.b ? angleAtExact(triple.a, triple.v, triple.b, frame.aspect) : null
 }
@@ -394,12 +394,13 @@ export function computeKinematics(input: {
   action: AnalysisAction
   fps: number
   reps: RepAnalysis[]
+  fixedSide?: Side
 }): MotionKinematics | null {
-  const { frames, action, reps } = input
+  const { frames, action, reps, fixedSide } = input
   if (!frames.length) return null
   const fps = Number.isFinite(input.fps) && input.fps > 0 ? input.fps : 15
-  const joints = JOINTS.map(joint => buildJoint(frames, joint, fps))
-  const linear = buildLinear(frames, fps)
+  const joints = JOINTS.map(joint => buildJoint(frames, joint, fps, fixedSide))
+  const linear = fixedSide ? null : buildLinear(frames, fps)
   if (!joints.some(joint => joint.validRatio > 0) && !linear) return null
 
   const primaryJoint: 'knee' | 'hip' = action === 'deadlift' ? 'hip' : 'knee'

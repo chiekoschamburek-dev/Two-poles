@@ -19,12 +19,12 @@ import { OFFLINE_TIMING, REP_MEASUREMENT_MIN_VISIBILITY } from '@/services/motio
 import { rulesFor } from '@/services/motionRules'
 import { consistencyRulesFor } from '@/services/motionConsistency'
 import { computeKinematics, kinematicsMetrics } from '@/services/motionKinematics'
-import { estimateView, suggestedViewFromEstimate, viewToAnalysisView } from '@/services/motion-engine/view/estimate'
-import { recognizeAction } from '@/services/motion-engine/recognition/actions'
+import { estimateView, projectedView, suggestedViewFromEstimate, viewToAnalysisView } from '@/services/motion-engine/view/estimate'
+import { ACTION_CONFIDENCE, recognizeAction } from '@/services/motion-engine/recognition/actions'
 import { segmentRepsAdaptive, intervalHasTargetSwitch, type PartialRepetition } from '@/services/motion-engine/segmentation/reps'
 import { measureSquatPhases, type SquatPhaseMeasurement } from '@/services/motion-engine/segmentation/squatPhases'
 import { buildMotionEvidence } from '@/services/motion-engine/evidence/evidence'
-import { estimateGaitEvents } from '@/services/motion-engine/temporal/gait'
+import { estimateGaitEvents, estimateSingleSideGait, selectGaitMeasurementSide } from '@/services/motion-engine/temporal/gait'
 import { measurableElbowPoints, selectElbowSide } from '@/services/motion-engine/features/elbow'
 import { estimateRunningPace } from '@/services/motion-engine/temporal/runningPace'
 
@@ -40,6 +40,8 @@ export interface MotionFrame {
   aspect?: number
   /** 八点核心关节的平均可见度，用于预检与低置信度判定 */
   visibility: number
+  /** 这一帧有偏离人体轨迹的点。被拒绝的坐标已在 points 中留空。 */
+  poseOutlier?: true
   points: {
     shoulder: { left: MotionPoint | null; right: MotionPoint | null }
     /** 上肢动作需要；旧夹具/旧序列可能没有 */
@@ -681,6 +683,7 @@ function capMetrics(metrics: MotionAnalysisMetric[]): MotionAnalysisMetric[] {
 export function analyzeGait(frames: MotionFrame[], fps: number, gaitEstimate = estimateGaitEvents(frames, fps)): GaitAnalysis {
   const durationSec = frames.length > 1 ? Math.max(0, (frames[frames.length - 1].timeMs - frames[0].timeMs) / 1000) : 0
   const strikeRecords = gaitEstimate.strikes
+  const fixedSide = gaitEstimate.singleSide?.side
   const framesByTime = new Map(frames.map(frame => [frame.timeMs, frame]))
   const contactDurations: number[] = []
   const contactBySide: { left: number[]; right: number[] } = { left: [], right: [] }
@@ -699,10 +702,11 @@ export function analyzeGait(frames: MotionFrame[], fps: number, gaitEstimate = e
     const { side } = strike
     const kneePoints = [hips[side], knees[side], ankles[side]]
     if (strike.contactTimeMs !== null
-      && kneePoints.every(point => point && point.visibility >= MIN_FRAME_VISIBILITY)) {
+      && kneePoints.every(point => point && point.visibility >= MIN_FRAME_VISIBILITY && (!fixedSide || pointInFrame(point)))) {
       const knee = sideAngleAt(frame, 'knee', side)
       if (knee !== null) contactKnees.push(knee)
     }
+    if (fixedSide) continue
     if (knees.left && knees.right && ankles.left && ankles.right
       && jointVisibility([knees.left, knees.right, ankles.left, ankles.right]) >= MIN_FRAME_VISIBILITY) {
       const kneeSep = Math.abs(knees.left.x - knees.right.x)
@@ -729,12 +733,16 @@ export function analyzeGait(frames: MotionFrame[], fps: number, gaitEstimate = e
     }
   }
   const trunkValues = frames.map(frame => {
-    const side = sideJointPoint(frame, 'knee')?.side ?? 'left'
-    return trunkAngle(frame.points.shoulder[side], frame.points.hip[side], frame.aspect)
+    const side = fixedSide ?? sideJointPoint(frame, 'knee')?.side ?? 'left'
+    const shoulder = frame.points.shoulder[side]
+    const hip = frame.points.hip[side]
+    if (fixedSide && !observableBodyLine(shoulder, hip)) return null
+    return trunkAngle(shoulder, hip, frame.aspect)
   }).filter((value): value is number => value !== null)
-  const hipYs = frames.map(frame => midpoint(frame.points.hip.left, frame.points.hip.right)?.y)
+  const bilateralFrames = fixedSide ? [] : frames
+  const hipYs = bilateralFrames.map(frame => midpoint(frame.points.hip.left, frame.points.hip.right)?.y)
     .filter((value): value is number => typeof value === 'number')
-  const torsoLengths = frames.map(frame => {
+  const torsoLengths = bilateralFrames.map(frame => {
     const shoulder = midpoint(frame.points.shoulder.left, frame.points.shoulder.right)
     const hip = midpoint(frame.points.hip.left, frame.points.hip.right)
     return shoulder && hip ? Math.hypot(shoulder.x - hip.x, shoulder.y - hip.y) : null
@@ -963,9 +971,25 @@ export function applyRecurrenceGate(
   return admitted
 }
 
-export function analyzeMotion(series: MotionFrameSeries): MotionAnalysisResult {
+export type MotionAnalysisSegments = Pick<MotionAnalysisResult,
+  'repCount' | 'partialRepetitions' | 'repValidation' | 'gaitReplay' | 'gaitCycles' | 'holdRange' | 'holdSeconds' | 'elbowMeasurementSide'>
+  & { reps: RepAnalysisRecord[] }
+
+function observableBodyLine(shoulder: MotionPoint | null, hip: MotionPoint | null) {
+  return shoulder && hip && observable(shoulder, hip) && pointInFrame(shoulder) && pointInFrame(hip)
+}
+
+function gaitForView(frames: MotionFrame[], fps: number, view: AnalysisView) {
+  const side = view === 'side' ? selectGaitMeasurementSide(frames, fps) : undefined
+  return side ? estimateSingleSideGait(frames, fps, side) : estimateGaitEvents(frames, fps)
+}
+
+function segmentMotion(series: MotionFrameSeries) {
   const template = templateFor(series.action)
-  const usable = series.frames.filter(frame => frame.visibility >= MIN_FRAME_VISIBILITY)
+  const gaitEvents = template.kind === 'gait' ? gaitForView(series.frames, series.fps, series.view) : undefined
+  const side = gaitEvents?.singleSide?.side
+  const usable = series.frames.filter(frame => side
+    ? measuredAngle(jointAngle(frame, 'knee', side)) : frame.visibility >= MIN_FRAME_VISIBILITY)
   const usableRatio = series.frames.length ? usable.length / series.frames.length : 0
   const viewEstimate = estimateView(series.frames, series.fps, { aspect: series.frames.find(frame => frame.aspect)?.aspect })
   const segmented = template.kind === 'reps'
@@ -975,14 +999,43 @@ export function analyzeMotion(series: MotionFrameSeries): MotionAnalysisResult {
     analyzeRep(series.frames, interval, index + 1, series.fps, series.action, series.action === 'squat'
       ? measureSquatPhases(series.frames, segmented.intervals, index, series.fps) : undefined, segmented.elbowSide)
   )
-  const kinematics = template.kinematics
-    ? computeKinematics({ frames: series.frames, action: series.action, fps: series.fps, reps })
-    : undefined
-  const gaitEvents = template.kind === 'gait' ? estimateGaitEvents(series.frames, series.fps) : undefined
   const gait = gaitEvents ? analyzeGait(series.frames, series.fps, gaitEvents) : undefined
-  const runningPace = series.action === 'running' && gaitEvents
-    ? estimateRunningPace(series.frames, gaitEvents.strikes, series.fps) : undefined
   const hold = template.kind === 'hold' ? analyzeHold(series.frames, series.fps) : undefined
+  const segments: MotionAnalysisSegments = {
+    reps,
+    repCount: template.kind === 'reps' ? segmented.count : null,
+    gaitCycles: gait?.cycles ?? null,
+    ...(segmented.elbowSide ? { elbowMeasurementSide: segmented.elbowSide } : {}),
+    ...(gaitEvents ? { gaitReplay: {
+      strikes: gaitEvents.strikes, method: gaitEvents.method, periodSec: gaitEvents.periodSec,
+      ...(gaitEvents.singleSide ? { singleSide: gaitEvents.singleSide } : {})
+    } } : {}),
+    ...(hold ? { holdSeconds: hold.durationSec, ...(hold.range ? { holdRange: hold.range } : {}) } : {}),
+    ...(segmented.partials.length ? { partialRepetitions: segmented.partials } : {}),
+    ...(segmented.validation ? { repValidation: segmented.validation } : {})
+  }
+  return { template, usableRatio, viewEstimate, segmented, gaitEvents, gait, hold, segments }
+}
+
+export function prepareMotionAnalysis(series: MotionFrameSeries) {
+  const prepared = segmentMotion(series)
+  return { segments: prepared.segments, complete: () => buildMotionAnalysisResult(series, prepared) }
+}
+
+export function analyzeMotion(series: MotionFrameSeries): MotionAnalysisResult {
+  return buildMotionAnalysisResult(series, segmentMotion(series))
+}
+
+function buildMotionAnalysisResult(series: MotionFrameSeries, {
+  template, usableRatio, viewEstimate, segmented, gaitEvents, gait, hold, segments
+}: ReturnType<typeof segmentMotion>): MotionAnalysisResult {
+  const { reps } = segments
+  const fixedSide = gaitEvents?.singleSide?.side
+  const kinematics = template.kinematics
+    ? computeKinematics({ frames: series.frames, action: series.action, fps: series.fps, reps, fixedSide })
+    : undefined
+  const runningPace = series.action === 'running' && gaitEvents && !fixedSide
+    ? estimateRunningPace(series.frames, gaitEvents.strikes, series.fps) : undefined
   const viewConfidence = viewEstimate.reliability
   const estimatedView = viewToAnalysisView(viewEstimate.category)
   const viewConflict = estimatedView !== null && estimatedView !== series.view && viewConfidence >= 0.6
@@ -1047,17 +1100,20 @@ export function analyzeMotion(series: MotionFrameSeries): MotionAnalysisResult {
   const admittedFindings = applyRecurrenceGate(graded, reps, metrics)
   const primaryJoint = template.segmentation?.joint ?? 'knee'
   const angles = series.frames.map(frame => {
-    const knee = jointAngle(frame, 'knee')
-    const hip = jointAngle(frame, 'hip')
-    const elbow = jointAngle(frame, 'elbow', segmented.elbowSide)
-    const side = sideJointPoint(frame, primaryJoint)?.side ?? 'left'
+    const knee = jointAngle(frame, 'knee', fixedSide)
+    const hip = jointAngle(frame, 'hip', fixedSide)
+    const elbow = jointAngle(frame, 'elbow', fixedSide ?? segmented.elbowSide)
+    const side = fixedSide ?? sideJointPoint(frame, primaryJoint)?.side ?? 'left'
+    const shoulder = frame.points.shoulder[side]
+    const pelvis = frame.points.hip[side]
+    const measured = (reading: JointAngleReading) => !fixedSide || measuredAngle(reading) ? reading.angle : null
     return {
       timeMs: frame.timeMs,
       visibility: frame.visibility,
-      kneeAngle: knee.angle,
-      hipAngle: hip.angle,
-      trunkAngle: trunkAngle(frame.points.shoulder[side], frame.points.hip[side], frame.aspect),
-      elbowAngle: elbow.angle
+      kneeAngle: measured(knee),
+      hipAngle: measured(hip),
+      trunkAngle: !fixedSide || observableBodyLine(shoulder, pelvis) ? trunkAngle(shoulder, pelvis, frame.aspect) : null,
+      elbowAngle: measured(elbow)
     }
   })
   // 弯举类短片段可能只拍到半次往返：逐次统计是空的，但全程肘角范围仍是可核对测量
@@ -1092,20 +1148,13 @@ export function analyzeMotion(series: MotionFrameSeries): MotionAnalysisResult {
     findings: finalFindings,
     ...(skippedRules.length ? { skippedRules } : {}),
     metrics: finalMetrics,
-    repCount: template.kind === 'reps' ? segmented.count : null,
-    gaitCycles: gait?.cycles ?? null,
+    ...segments,
     ...(runningPace ? { runningPace } : {}),
-    ...(gaitEvents ? { gaitReplay: { strikes: gaitEvents.strikes, method: gaitEvents.method } } : {}),
-    ...(hold ? { holdSeconds: hold.durationSec, ...(hold.range ? { holdRange: hold.range } : {}) } : {}),
     usableRatio,
     fps: series.fps,
-    reps,
-    ...(segmented.elbowSide ? { elbowMeasurementSide: segmented.elbowSide } : {}),
     angles,
     evidence,
-    ...(segmented.partials.length ? { partialRepetitions: segmented.partials } : {}),
     ...(segmented.segmentation ? { segmentation: segmented.segmentation } : {}),
-    ...(segmented.validation ? { repValidation: segmented.validation } : {}),
     ...(series.range ? { analyzedRange: series.range } : {}),
     viewEstimate: {
       category: viewEstimate.category,
@@ -1307,10 +1356,23 @@ export interface TemplateClassification extends ActionClassification {
  * 不再用"跑姿没过 → 掉进深蹲/硬拉二分 → 再被弯举覆盖"的瀑布判定。
  * 低置信时保留最可能的动作但标 confident=false，由用户改判。
  */
-export function classifyTemplate(frames: MotionFrame[], fps: number): TemplateClassification {
+export function classifyTemplate(frames: MotionFrame[], fps: number, view?: AnalysisView | null): TemplateClassification {
   const recognition = recognizeAction(frames, fps)
+  let action = recognition.action
+  if (view === 'side' && !recognition.confident && recognition.family !== 'locomotion') {
+    const side = selectGaitMeasurementSide(frames, fps)
+    if (side) {
+      const gait = estimateSingleSideGait(frames, fps, side)
+      const period = gait.periodSec
+      if (period !== null && (gait.liftAmplitude ?? 0) >= 0.12) {
+        const cycles = gait.singleSide?.cycles ?? []
+        const consistent = cycles.filter(({ startMs, endMs }) => Math.abs((endMs - startMs) / 1000 - period) <= period * 0.2)
+        if (consistent.length >= 3) action = 120 / period >= ACTION_CONFIDENCE.runCadenceMid ? 'running' : 'walk'
+      }
+    }
+  }
   return {
-    action: recognition.action,
+    action,
     confident: recognition.confident,
     signals: {
       minKneeAngle: recognition.signals.minKneeAngle,
@@ -1367,7 +1429,16 @@ export function precheckMotion(input: {
   const viewEstimate = estimateView(input.frames, input.fps, {
     aspect: input.aspect ?? input.frames.find(frame => frame.aspect)?.aspect
   })
-  const estimatedView = viewToAnalysisView(viewEstimate.category)
+  const selected = input.templateId ? templateFor(input.templateId) : undefined
+  const knownView = viewToAnalysisView(viewEstimate.category)
+  const potentialSide = (knownView === null || knownView === 'side') && (!selected || selected.kind === 'gait')
+    ? selectGaitMeasurementSide(input.frames, input.fps) : undefined
+  const profileFallback = !knownView && potentialSide && input.frames.length >= 8
+    && input.frames.filter(frame => projectedView(frame, potentialSide) === 'side').length >= input.frames.length * 0.75
+  const classification = selected ? { action: selected.id, confident: true }
+    : classifyTemplate(input.frames, input.fps, profileFallback ? 'side' : knownView)
+  const template = templateFor(classification.action)
+  const estimatedView = knownView ?? (profileFallback && template.kind === 'gait' ? 'side' : null)
   const viewLabelText = (view: AnalysisView) => view === 'side' ? '侧面' : view === 'front' ? '正面' : '斜侧'
   const viewEstimateSummary = {
     category: viewEstimate.category,
@@ -1399,8 +1470,9 @@ export function precheckMotion(input: {
     analyzedRange,
     viewEstimate: viewEstimateSummary
   })
-  const selected = input.templateId ? templateFor(input.templateId) : undefined
-  const usable = input.frames.filter(frame => frame.visibility >= MIN_FRAME_VISIBILITY)
+  const visibleSide = estimatedView === 'side' && template.kind === 'gait' ? potentialSide : undefined
+  const usable = input.frames.filter(frame => frame.visibility >= MIN_FRAME_VISIBILITY || (visibleSide
+    && measuredAngle(jointAngle(frame, 'knee', visibleSide))))
   if (!input.frames.length || !usable.length) {
     return {
       verdict: 'rejected', reasons: ['没有检测到人体：请确认全身入镜、光线充足后重试'],
@@ -1418,9 +1490,6 @@ export function precheckMotion(input: {
   if (!estimatedView) {
     // 人体和动作都在，只是机位判不准：不再一刀切拒绝，把视角交给用户点一下。
     // 选完按降级结果走，规则仍按所选视角执行，结果页会明确标注低置信度。
-    const classification = selected
-      ? { action: selected.id, confident: true }
-      : classifyTemplate(input.frames, input.fps)
     const suggested = suggestedViewFromEstimate(viewEstimate)
       ?? (selected && selected.views.length ? selected.views[0] : null)
     return viewUnclear({
@@ -1435,10 +1504,6 @@ export function precheckMotion(input: {
     degraded = true
     reasons.push(`视角判定可靠性偏低（${Math.round(viewEstimate.reliability * 100)}%），角度类结论会只作参考`)
   }
-  const classification = selected
-    ? { action: selected.id, confident: true }
-    : classifyTemplate(input.frames, input.fps)
-  const template = templateFor(classification.action)
   if (!template.views.includes(viewResult.view)) {
     const supported = template.views.map(view => viewLabelText(view)).join(' / ')
     const source = selected ? `「${template.label}」` : `自动识别为「${template.label}」`
@@ -1479,7 +1544,7 @@ export function precheckMotion(input: {
   let gaitCycles: number | null = null
   let holdSeconds: number | null = null
   if (template.kind === 'gait') {
-    const gait = analyzeGait(input.frames, input.fps)
+    const gait = analyzeGait(input.frames, input.fps, gaitForView(input.frames, input.fps, viewResult.view))
     gaitCycles = gait.cycles
     // V2：帧数/周期不足是"这段素材能支撑什么分析"的问题，不是视频采集质量问题。
     // 不能因为周期为 0 就整段拒诊——基础测量与节律仍可交付，只是不出步态结论。

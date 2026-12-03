@@ -9,8 +9,8 @@ import type { GaitStrike } from '@/services/motion-engine/temporal/gait'
 type ReplayRange = { startMs: number; endMs: number }
 
 export type ReplayMeasurement =
-  | { kind: 'joint'; joint: PoseJoint; range: ReplayRange; side?: PoseSide | null }
-  | { kind: 'hold'; range: ReplayRange }
+  | { kind: 'joint'; joint: PoseJoint; range: ReplayRange; side?: PoseSide | null; singleSide?: true }
+  | { kind: 'hold'; range: ReplayRange; side?: PoseSide }
   | { kind: 'strike'; strike: GaitStrike }
 
 export interface MotionReviewTarget {
@@ -18,6 +18,7 @@ export interface MotionReviewTarget {
   label: string
   repIndex?: number
   measurement?: ReplayMeasurement
+  showPose?: boolean
 }
 
 export const REPLAY_POINT_LABELS = {
@@ -71,7 +72,7 @@ export function replayRange(measurement: ReplayMeasurement): ReplayRange {
 
 export function measurementAt(frame: MotionFrame, measurement: ReplayMeasurement) {
   const side = measurement.kind === 'strike' ? measurement.strike.side
-    : measurement.kind === 'hold' ? holdMeasurementSide(frame)
+    : measurement.kind === 'hold' ? measurement.side ?? holdMeasurementSide(frame)
       : measurement.side === undefined ? jointMeasurementSide(frame, measurement.joint) : measurement.side
   if (!side) return null
 

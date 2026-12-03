@@ -1,4 +1,4 @@
-import { analyzeMotion, precheckMotion, type MotionFrame } from '@/services/motionAnalysis'
+import { prepareMotionAnalysis, precheckMotion, type MotionFrame } from '@/services/motionAnalysis'
 import { ENGINE_VERSIONS, MOTION_RULES_VERSION } from '@/services/motion-engine/core/versions'
 import { MOTION_TEMPLATES } from '@/services/motionTemplates'
 import type { AnalysisAction, AnalysisView, MotionAnalysisResult, MotionPrecheckResult } from '@/types/domain'
@@ -24,6 +24,7 @@ function summarizeAnalysis(result: MotionAnalysisResult) {
   const { repCount, gaitCycles, runningPace, holdSeconds, elbowMeasurementSide, usableRatio, analyzedRange, segmentation, partialRepetitions, repValidation, metrics } = result
   return {
     repCount, gaitCycles, runningPace, holdSeconds, elbowMeasurementSide, usableRatio, analyzedRange, segmentation, partialRepetitions, repValidation, metrics,
+    ...(result.gaitReplay?.singleSide ? { singleSide: result.gaitReplay.singleSide } : {}),
     reps: result.reps?.map(({ startMs, bottomMs, endMs, phases, measurementSide, quality }) => ({ startMs, bottomMs, endMs, phases, measurementSide, quality })),
     findings: result.findings.map(({ ruleId, timeMs, measured, level, confidence }) => ({ ruleId, timeMs, measured, level, confidence })),
     skippedRules: result.skippedRules
@@ -58,9 +59,19 @@ export function evaluatePrecheck(sequence: MotionSequence, templateId?: string) 
   return { result, expected: summarizePrecheck(result) }
 }
 
+export function prepareAnalysis(sequence: MotionSequence, action: AnalysisAction, view: AnalysisView) {
+  const analysis = prepareMotionAnalysis({ fps: sequence.fps, frames: sequence.frames, range: sequence.range, action, view })
+  return {
+    segments: analysis.segments,
+    complete() {
+      const result = analysis.complete()
+      return { result, expected: summarizeAnalysis(result) }
+    }
+  }
+}
+
 export function evaluateAnalysis(sequence: MotionSequence, action: AnalysisAction, view: AnalysisView) {
-  const result = analyzeMotion({ fps: sequence.fps, frames: sequence.frames, range: sequence.range, action, view })
-  return { result, expected: summarizeAnalysis(result) }
+  return prepareAnalysis(sequence, action, view).complete()
 }
 
 const joints = ['shoulder', 'elbow', 'wrist', 'hip', 'knee', 'ankle', 'heel', 'toe']

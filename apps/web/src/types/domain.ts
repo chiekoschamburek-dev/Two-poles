@@ -79,7 +79,7 @@ export interface MotionAnalysisResult {
   /** 静态保持型动作的分析区间秒数；计次/步态动作为 null */
   holdSeconds?: number | null
   /** 原片回放所用的步态事件及保持区间。 */
-  gaitReplay?: Pick<import('@/services/motion-engine/temporal/gait').GaitEventEstimate, 'strikes' | 'method'>
+  gaitReplay?: Pick<import('@/services/motion-engine/temporal/gait').GaitEventEstimate, 'strikes' | 'method' | 'singleSide'> & { periodSec?: number | null }
   holdRange?: { startMs: number; sampleTimeMs: number; endMs: number }
   usableRatio: number
   /** 本次分析的实际采样帧率；曲线断线判定与缺口阈值都依赖它 */

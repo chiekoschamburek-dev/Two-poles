@@ -20,6 +20,9 @@ import { estimateRunningPace } from '@/services/motion-engine/temporal/runningPa
 import { analyzeRunningArms } from '@/services/motion-engine/temporal/runningArms'
 import { measureSquatPhases } from '@/services/motion-engine/segmentation/squatPhases'
 import { measurementAt, replayFrameAt, replayRange, repetitionRange, type ReplayMeasurement } from '@/services/motion-engine/evidence/measurementReplay'
+import { motionComparison } from '@/services/motion-engine/evidence/motionComparison'
+import { interpretMotion } from '@/services/motion-engine/evidence/motionInterpretation'
+import { createPoseTrackFilter } from '@/services/motion-engine/pose/track'
 import { buildMotionFeatureSeries, assessPoseQuality, findPeaks, pearson, laggedAlternation, detectActiveWindows, sliceFeatureSeries, planAnalysisWindow, coarseGridTimes, fineGridTimes, estimateView, estimateGaitEvents, recognizeAction, extractRecognitionFeatures, decideFamily } from '@/services/motion-engine'
 import type { MotionAnalysisFinding, MotionAnalysisMetric, MotionKinematicsSample, ExercisePhase } from '@/types/domain'
 
@@ -2031,6 +2034,161 @@ try {
   invalidTraceRejected = true
 }
 ok('拒绝采样来源数量和关键点帧数不一致的记录', invalidTraceRejected)
+
+console.log('\n视频飞点与动作对比')
+{
+  const width = 349
+  const height = 303
+  const point = (x: number, y: number) => ({ x: x / width, y: y / height, z: 0, visibility: 0.95 })
+  const landmarks = Array.from({ length: 33 }, () => ({ x: 0, y: 0, z: 0, visibility: 0 }))
+  for (const [index, x, y] of [[11, 191, 63], [12, 199, 64], [23, 195, 133], [24, 205, 135],
+    [25, 238, 150], [27, 254, 167.5], [29, 257, 170], [31, 272, 167], [26, 215, 184], [28, 199, 224]]) {
+    landmarks[index] = point(x, y)
+  }
+  const measurement: ReplayMeasurement = { kind: 'joint', joint: 'knee', range: { startMs: 1033, endMs: 1033 } }
+  const raw = extractMotionFrame(landmarks, 1033, width / height)
+  const filter = createPoseTrackFilter()
+  const cleaned = filter(raw)
+  const repeated = filter({ ...raw, timeMs: 1066 })
+  ok('截图中的 154° 斜向飞点在首帧和持续飞点时都被剔除', measurementAt(raw, measurement)?.angle === 154
+    && [cleaned, repeated].every(frame => frame.poseOutlier && frame.points.knee.left === null && frame.points.ankle.left === null
+      && frame.points.heel.left === null && frame.points.toe.left === null && measurementAt(frame, measurement)?.side === 'right'))
+  landmarks[27] = point(270, 172)
+  const extended = extractMotionFrame(landmarks, 1033, width / height)
+  ok('抬腿小腿投影仍合理时，保留原始姿态', createPoseTrackFilter()(extended) === extended)
+}
+{
+  const point = (x: number, y: number, visibility = 0.95) => ({ x: x / 285, y: y / 276, visibility })
+  const badLeg: MotionFrame = { timeMs: 1000, aspect: 285 / 276, visibility: 0.92, points: {
+    shoulder: { left: point(150, 60), right: point(158, 65) },
+    hip: { left: point(151, 128), right: point(154, 133) },
+    knee: { left: point(195, 124), right: point(161, 183, 0.85) },
+    ankle: { left: point(228, 125), right: point(141, 231, 0.85) },
+    heel: { left: point(251, 118), right: point(136, 240) },
+    toe: { left: point(240, 120), right: point(152, 240) }
+  } }
+  const measurement: ReplayMeasurement = { kind: 'joint', joint: 'knee', range: { startMs: 1000, endMs: 1033 } }
+  const filtered = createPoseTrackFilter()(badLeg)
+  ok('截图复现的 173° 飞点在首帧也会被拒绝，机器上的脚部连线一并去除',
+    measurementAt(badLeg, measurement)?.angle === 173 && filtered.poseOutlier === true
+      && filtered.points.knee.left === null && filtered.points.ankle.left === null && filtered.points.heel.left === null
+      && measurementAt(filtered, measurement)?.side === 'right')
+  const normal: MotionFrame = { ...badLeg, points: { ...badLeg.points,
+    knee: { ...badLeg.points.knee, left: point(157, 182) }, ankle: { ...badLeg.points.ankle, left: point(139, 232) } } }
+  const follow = createPoseTrackFilter()
+  const translated: MotionFrame = { ...normal, timeMs: 1033, points: { ...normal.points,
+    shoulder: { left: point(173, 60), right: point(181, 65) }, hip: { left: point(174, 128), right: point(177, 133) },
+    knee: { left: point(180, 182), right: point(184, 183, 0.85) }, ankle: { left: point(162, 232), right: point(164, 231, 0.85) } } }
+  ok('人体整体移动时保留人体相对轨迹连续的点', follow(normal) === normal && follow(translated) === translated)
+  const ankleJump = follow({ ...translated, timeMs: 1067, points: { ...translated.points,
+    ankle: { ...translated.points.ankle, left: point(240, 159) } } })
+  ok('仅踝部跳走时保留同侧膝和另一条腿', ankleJump.poseOutlier === true && ankleJump.points.ankle.left === null
+    && ankleJump.points.knee.left === translated.points.knee.left && ankleJump.points.ankle.right === translated.points.ankle.right)
+}
+
+function comparisonSequence(frames: MotionFrame[], fps: number) {
+  return { frames, fps, sources: frames.map(() => 'inference' as const),
+    range: { startMs: frames[0].timeMs, endMs: frames[frames.length - 1].timeMs, source: 'whole-clip' } }
+}
+const plankComparison = motionComparison('plank', comparisonSequence(plankFrames, 15), plankResult, false)
+ok('支撑使用同一侧前后段真实画面', plankComparison.units.length === 2
+  && plankComparison.units[0].frames.bottomMs.timeMs < plankComparison.units[1].frames.bottomMs.timeMs
+  && plankComparison.units[0].frames.bottomMs.side === plankComparison.units[1].frames.bottomMs.side)
+const runningComparison = motionComparison('running', comparisonSequence(runningFrames, 30), runningResult, false)
+ok('步态对比将交替落地配成同脚周期', runningComparison.units.length >= 2 && runningComparison.units.every(unit =>
+  unit.frames.bottomMs.side === runningComparison.units[0].frames.bottomMs.side
+  && unit.frames.endMs?.side === unit.frames.bottomMs.side && unit.endMs > unit.startMs))
+
+{
+  const blockedFrameIndex = 50
+  const sideRunning = runningFrames.map((frame, index): MotionFrame => {
+    const { hip, shoulder, knee, ankle } = frame.points
+    const farVisibility = index === blockedFrameIndex ? 0.95 : 0.2
+    const swing = Math.sin(frame.timeMs * 2 * Math.PI / 600) * 0.04
+    return { ...frame, visibility: 0.48, points: {
+      ...frame.points,
+      shoulder: { left: { ...shoulder.right!, x: shoulder.right!.x - 0.015, visibility: 0.12 }, right: shoulder.right },
+      hip: { left: { ...hip.right!, x: hip.right!.x - 0.015, visibility: 0.12 }, right: hip.right },
+      knee: { left: { ...knee.left!, visibility: farVisibility }, right: index === blockedFrameIndex ? null : knee.right },
+      ankle: { left: { ...ankle.left!, visibility: farVisibility }, right: ankle.right },
+      elbow: { left: null, right: pointAt(shoulder.right!.x + swing, shoulder.right!.y + 0.13) },
+      wrist: { left: null, right: pointAt(shoulder.right!.x + swing + 0.06, shoulder.right!.y + 0.09) }
+    } }
+  })
+  const precheck = precheckMotion({ fps: 30, frames: sideRunning })
+  ok('单侧画面自动判出侧拍步态，并预检可见脚周期', precheck.view === 'side'
+    && precheck.action === 'running' && (precheck.gaitCycles ?? 0) >= 4, JSON.stringify(precheck))
+  const analysis = analyzeMotion({ action: 'running', view: 'side', fps: 30, frames: sideRunning })
+  const locked = analysis.gaitReplay?.singleSide
+  const sideComparison = motionComparison('running', comparisonSequence(sideRunning, 30), analysis, false)
+  ok('一侧持续遮挡时，同一条腿输出同脚摆动周期和对比帧', locked?.side === 'right'
+    && sideComparison.units.length >= 2 && sideComparison.phases[0].label === '同侧摆动高点'
+    && sideComparison.units.every(unit => unit.frames.bottomMs.side === 'right' && unit.frames.endMs?.side === 'right')
+    && analysis.gaitReplay?.strikes.every(strike => strike.side === 'right'))
+  const legChart = analysis.kinematics?.joints.find(joint => joint.joint === 'knee')
+  const blocked = sideRunning[blockedFrameIndex]
+  const reading = measurementAt(blocked, { kind: 'joint', joint: 'knee', side: 'right', range: comparisonSequence(sideRunning, 30).range })
+  ok('锁定侧暂时被挡时，原始读数、曲线和回放都留空，即使另一侧突然可见',
+    analysis.angles[blockedFrameIndex].kneeAngle === null && analysis.angles[blockedFrameIndex + 1].kneeAngle !== null
+    && legChart?.side === 'right' && legChart.samples[blockedFrameIndex].angle === null
+    && reading?.side === 'right' && reading.angle === null && reading.missing.includes('knee'))
+  const armed = analyzeRunningArms(sideRunning, [], locked)
+  ok('单侧摆臂跟随同侧周期，另一只手臂与左右差值留空',
+    armed.some(cycle => cycle.view === 'side' && cycle.right !== null && cycle.left === null && cycle.differenceDeg === null))
+  const nonSide = analyzeMotion({ action: 'running', view: 'front', fps: 30, frames: sideRunning })
+  ok('正面或双侧均清楚的跑姿保留原步态分析路径', !nonSide.gaitReplay?.singleSide && !runningResult.gaitReplay?.singleSide)
+  const blockedPeak = locked?.cycles[0]?.startMs
+  const hiddenPeak = sideRunning.map(frame => frame.timeMs === blockedPeak ? {
+    ...frame, points: { ...frame.points, knee: { ...frame.points.knee, right: null } }
+  } : frame)
+  const incomplete = analyzeMotion({ action: 'running', view: 'side', fps: 30, frames: hiddenPeak })
+  const remaining = motionComparison('running', comparisonSequence(hiddenPeak, 30), incomplete, false).units
+  ok('摆动高点的膝看不清时，保留分段，跳过这张对比取帧', blockedPeak !== undefined
+    && incomplete.gaitCycles === analysis.gaitCycles && remaining.length < sideComparison.units.length
+    && remaining.every(unit => unit.startMs !== blockedPeak && unit.endMs !== blockedPeak))
+  const interrupted = sideRunning.map((frame, index) => index < 40 || index > 56 ? frame : {
+    ...frame, points: { ...frame.points, ankle: { ...frame.points.ankle, right: null } }
+  })
+  const split = analyzeMotion({ action: 'running', view: 'side', fps: 30, frames: interrupted }).gaitReplay?.singleSide
+  ok('同脚周期不跨过较长的锁定侧遮挡', !!split?.cycles.length && split.cycles.every(cycle =>
+    cycle.endMs < sideRunning[40].timeMs || cycle.startMs > sideRunning[56].timeMs))
+}
+const curlComparison = motionComparison('curl', comparisonSequence(curlFrames, 15), curlResult, false)
+ok('弯举对比使用弯举的阶段与肘角', curlComparison.units.length >= 1 && curlComparison.phases[1].label === '屈肘最多'
+  && curlComparison.units[0].frames.bottomMs.measurement.kind === 'joint'
+  && curlComparison.units[0].frames.bottomMs.measurement.joint === 'elbow')
+
+console.log('\n动作分析结论')
+{
+  const series = { ...buildSquatSeries({ reps: 6 }), view: 'side' as const }
+  const result = analyzeMotion(series)
+  const model = motionComparison('squat', comparisonSequence(series.frames, series.fps), result, false)
+  const interpret = (values: number[], alternateSide = false) => {
+    const units = model.units.slice(0, values.length).map((unit, index) => ({
+      ...unit, frames: { bottomMs: { ...unit.frames.bottomMs, values: [values[index]],
+        side: alternateSide && index % 2 ? 'right' as const : 'left' as const } }
+    }))
+    return interpretMotion({ action: 'squat', view: 'side', result: { ...result, findings: [] },
+      comparison: { ...model, units }, actionConfirmed: true })
+  }
+  const [shift] = interpret([81, 82, 83, 104, 106, 107])
+  ok('持续变化给出动作含义、前后代表帧和复核方向', shift?.title.includes('后几次最低点膝盖弯曲更少')
+    && shift.evidence.includes('82°') && shift.evidence.includes('106°') && !!shift.nextStep
+    && shift.targets[0]?.timeMs === model.units[1]?.frames.bottomMs.timeMs
+    && shift.targets[1]?.timeMs === model.units[4]?.frames.bottomMs.timeMs)
+  const [exception] = interpret([81, 82, 83, 81, 82, 107])
+  ok('单次变化不会被写成后半组整体变化', exception?.title.startsWith('第 6 次')
+    && exception.targets[1]?.timeMs === model.units[5]?.frames.bottomMs.timeMs)
+  ok('只有左右各一帧时不混用两侧推断角度变化', interpret([81, 107], true).length === 0)
+  const [stable] = interpret([81, 82, 83, 81, 82, 83])
+  ok('差异接近时只描述所测维度', stable?.title === '最低点膝角在可比较的动作间接近' && stable.nextStep === undefined)
+  const [variation] = interpret([73, 78, 86, 76, 82, 84])
+  ok('可复核的波动如实显示范围和差值', variation?.title.includes('有差异') && variation.evidence.includes('相差约 13°'))
+  const [gaitReading] = interpretMotion({ action: 'running', view: 'front', result: runningResult, comparison: runningComparison, actionConfirmed: false })
+  ok('未确认跑或走也能核对同脚周期节奏', gaitReading?.title.includes('同脚') && gaitReading.targets.length === 2)
+  const [holdReading] = interpretMotion({ action: 'plank', view: 'side', result: plankResult, comparison: plankComparison, actionConfirmed: true })
+  ok('只有两张支撑取帧时结论限定在两帧', holdReading?.evidence.includes('两帧') && holdReading.targets.length === 2)
+}
 
 console.log(`\n通过 ${passed} 项，失败 ${failed} 项`)
 if (failed) process.exitCode = 1

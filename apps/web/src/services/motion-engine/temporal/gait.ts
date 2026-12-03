@@ -8,6 +8,7 @@
 // 3) 两者都不够可信时明确返回 null/0，由上层降级，而不是硬凑一个数。
 
 import type { MotionFrame } from '@/services/motionAnalysis'
+import { pointInFrame, type PoseSide } from '@/composables/poseMath'
 import { buildMotionFeatureSeries } from '@/services/motion-engine/features/series'
 import { findPeaks, type Peak } from '@/services/motion-engine/temporal/peaks'
 import { pearson } from '@/services/motion-engine/temporal/correlation'
@@ -26,11 +27,17 @@ export interface GaitEventEstimate {
   cycles: number
   cadence: number | null
   periodSec: number | null
-  /** periodicity = 有运动证据的区间内自相关；strikes = 观测到的交替触地；none = 证据不足 */
-  method: 'periodicity' | 'strikes' | 'none'
+  method: 'periodicity' | 'strikes' | 'single-side' | 'none'
+  singleSide?: SingleSideGait
   /** 周期估计的自相关强度，便于上层判断可信度 */
   periodicityR: number | null
   liftAmplitude: number | null
+}
+
+export interface SingleSideGait {
+  side: PoseSide
+  /** 两个有观测依据的同脚摆动高点。 */
+  cycles: { startMs: number; endMs: number }[]
 }
 
 export const GAIT_EVENT_THRESHOLDS = {
@@ -51,6 +58,40 @@ export const GAIT_EVENT_THRESHOLDS = {
 } as const
 
 const finite = (value: number | null | undefined): value is number => typeof value === 'number' && Number.isFinite(value)
+const sides = ['left', 'right'] as const
+const leg = ['hip', 'knee', 'ankle'] as const
+const arm = ['shoulder', 'elbow', 'wrist'] as const
+
+/** 在已确认的侧拍片段里用持续的左右可见度差选侧。 */
+export function selectGaitMeasurementSide(frames: MotionFrame[], fps: number): PoseSide | undefined {
+  if (frames.length < Math.max(8, fps)) return undefined
+  const usableLegs = { left: 0, right: 0 }
+  const legVotes = { left: 0, right: 0 }
+  const armVotes = { left: 0, right: 0 }
+  const score = (frame: MotionFrame, side: PoseSide, joints: readonly (keyof MotionFrame['points'])[]) =>
+    Math.min(...joints.map(joint => {
+      const point = frame.points[joint]?.[side]
+      return point && pointInFrame(point) ? point.visibility : 0
+    }))
+  for (const frame of frames) {
+    const left = score(frame, 'left', leg)
+    const right = score(frame, 'right', leg)
+    if (left >= GAIT_EVENT_THRESHOLDS.minVisibility) usableLegs.left++
+    if (right >= GAIT_EVENT_THRESHOLDS.minVisibility) usableLegs.right++
+    if (left >= 0.65 && right < 0.65 && left - right >= 0.22) legVotes.left++
+    if (right >= 0.65 && left < 0.65 && right - left >= 0.22) legVotes.right++
+    const leftArm = score(frame, 'left', arm)
+    const rightArm = score(frame, 'right', arm)
+    if (leftArm >= 0.65 && rightArm < 0.65 && leftArm - rightArm >= 0.22) armVotes.left++
+    if (rightArm >= 0.65 && leftArm < 0.65 && rightArm - leftArm >= 0.22) armVotes.right++
+  }
+  const dominant = (votes: typeof legVotes) => sides.find(side => {
+    const other = side === 'left' ? 'right' : 'left'
+    return usableLegs[side] >= 0.6 * frames.length
+      && votes[side] >= Math.max(5, frames.length * 0.3) && votes[side] >= 2 * votes[other]
+  })
+  return dominant(legVotes) ?? dominant(armVotes)
+}
 
 /** 归一化踝抬升：(髋高 − 踝高)/躯干长。抬升越小越接近触地。 */
 function ankleLiftSeries(frames: MotionFrame[], fps: number): { left: (number | null)[]; right: (number | null)[] } {
@@ -64,6 +105,22 @@ function ankleLiftSeries(frames: MotionFrame[], fps: number): { left: (number | 
     return (frame.hipMidY - ankle) / frame.torsoLength
   })
   return { left: lift('left'), right: lift('right') }
+}
+
+/** 相对髋部的脚踝抬升峰，用于在落地边界不清楚时对比同一侧的摆动阶段。 */
+export function estimateGaitSwingPeaks(frames: MotionFrame[], fps: number): Pick<GaitStrike, 'timeMs' | 'side'>[] {
+  const times = frames.map(frame => frame.timeMs)
+  const lifts = ankleLiftSeries(frames, fps)
+  const maxGapMs = Math.max(120, 2.1 * 1000 / Math.max(1, fps))
+  return sides.flatMap(side => swingPeaks(lifts[side], times, maxGapMs).map(peak => ({ timeMs: peak.timeMs, side })))
+    .sort((left, right) => left.timeMs - right.timeMs)
+}
+
+function swingPeaks(lift: (number | null)[], times: number[], maxGapMs: number) {
+  return findPeaks(lift, times, {
+    direction: 'max', minProminence: GAIT_EVENT_THRESHOLDS.strikeMinProminence,
+    minDistanceMs: 400, maxGapMs, includePlateaus: true
+  })
 }
 
 function supportAt(lift: (number | null)[], times: number[], peak: Peak, maxGapMs: number) {
@@ -233,5 +290,46 @@ export function estimateGaitEvents(frames: MotionFrame[], fps: number): GaitEven
     method: strongestPeriod ? 'periodicity' : strikes.length ? 'strikes' : 'none',
     periodicityR: strongestPeriod ? Math.round(strongestPeriod.r * 1000) / 1000 : null,
     liftAmplitude: liftAmplitude(left, right)
+  }
+}
+
+export function estimateSingleSideGait(frames: MotionFrame[], fps: number, side: PoseSide): GaitEventEstimate {
+  const times = frames.map(frame => frame.timeMs)
+  const maxGapMs = Math.max(120, 2.1 * 1000 / Math.max(1, fps))
+  const lift = frames.map(({ points, aspect }) => {
+    const { shoulder, hip, ankle } = points
+    const [a, h, f] = [shoulder[side], hip[side], ankle[side]]
+    if (!a || !h || !f || [a, h, f].some(point => point.visibility < GAIT_EVENT_THRESHOLDS.minVisibility || !pointInFrame(point))) return null
+    const torsoLength = Math.hypot((h.x - a.x) * (aspect ?? 1), h.y - a.y)
+    return torsoLength >= 0.02 ? (h.y - f.y) / torsoLength : null
+  })
+  const peaks = swingPeaks(lift, times, maxGapMs)
+  const cycles: SingleSideGait['cycles'] = []
+  for (let index = 1; index < peaks.length; index++) {
+    const [start, end] = [peaks[index - 1], peaks[index]]
+    const seconds = (end.timeMs - start.timeMs) / 1000
+    if (seconds < GAIT_EVENT_THRESHOLDS.minPeriodSec || seconds > GAIT_EVENT_THRESHOLDS.maxPeriodSec) continue
+    const span = lift.slice(start.index, end.index + 1)
+    if (span.filter(finite).length < span.length * 0.75) continue
+    let lastObserved = start.timeMs
+    const interrupted = span.some((value, offset) => {
+      if (value === null) return false
+      const time = times[start.index + offset]
+      const gap = time - lastObserved
+      lastObserved = time
+      return gap > maxGapMs
+    })
+    if (!interrupted) cycles.push({ startMs: start.timeMs, endMs: end.timeMs })
+  }
+  const periods = cycles.map(cycle => cycle.endMs - cycle.startMs).sort((a, b) => a - b)
+  return {
+    strikes: detectStrikes(lift, times, side, maxGapMs),
+    cycles: cycles.length,
+    cadence: null,
+    periodSec: periods.length ? periods[Math.floor(periods.length / 2)] / 1000 : null,
+    method: 'single-side',
+    singleSide: { side, cycles },
+    periodicityR: null,
+    liftAmplitude: liftAmplitude(lift, [])
   }
 }

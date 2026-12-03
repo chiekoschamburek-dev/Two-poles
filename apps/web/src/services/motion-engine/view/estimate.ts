@@ -12,7 +12,7 @@
 // reliability 是质量分数，不是"正确概率"，未经校准不得当概率对外展示。
 
 import type { MotionFrame, MotionPoint } from '@/services/motionAnalysis'
-import { angleAtExact } from '@/composables/poseMath'
+import { angleAtExact, pointInFrame, type PoseSide } from '@/composables/poseMath'
 import type { EngineView, ViewEstimate, ViewEvidence, ViewSegment } from '@/services/motion-engine/core/types'
 
 /** 分档常量：用 7 条真实素材做过宽高比校正后校准，仍需更多标注样本复核 */
@@ -84,7 +84,7 @@ function clamp01(value: number): number {
 function kneeAngleOf(frame: MotionFrame, aspect: number): number | null {
   const side = (frame.points.knee.left && frame.points.knee.right)
     ? (frame.points.knee.left.visibility >= frame.points.knee.right.visibility ? 'left' : 'right') as 'left' | 'right'
-    : 'left'
+    : frame.points.knee.left ? 'left' : 'right'
   const hip = frame.points.hip[side]
   const knee = frame.points.knee[side]
   const ankle = frame.points.ankle[side]
@@ -134,10 +134,12 @@ function categoryFromRatio(ratio: number, farGap: number): EngineView {
 }
 
 /** Per-frame view evidence for a short gait interval, which need not contain upright frames. */
-export function projectedView(frame: MotionFrame): EngineView {
+export function projectedView(frame: MotionFrame, visibleSide?: PoseSide): EngineView {
   const aspect = finite(frame.aspect) && frame.aspect > 0 ? frame.aspect : 16 / 9
   const metrics = measureFrame(frame, aspect)
-  return metrics.visibility >= 0.5 && metrics.ratio !== null
+  const visibleTorso = visibleSide && [frame.points.shoulder[visibleSide], frame.points.hip[visibleSide]]
+    .every(point => point && point.visibility >= 0.5 && pointInFrame(point))
+  return (metrics.visibility >= 0.5 || visibleTorso) && metrics.ratio !== null
     ? categoryFromRatio(metrics.ratio, metrics.farGap)
     : 'unknown'
 }

@@ -1,7 +1,8 @@
 import { angleAtExact } from '@/composables/poseMath'
 import type { MotionFrame, MotionPoint } from '@/services/motionAnalysis'
-import { GAIT_EVENT_THRESHOLDS, type GaitStrike } from '@/services/motion-engine/temporal/gait'
+import { GAIT_EVENT_THRESHOLDS, type GaitStrike, type SingleSideGait } from '@/services/motion-engine/temporal/gait'
 import { projectedView } from '@/services/motion-engine/view/estimate'
+import { measurableElbowPoints } from '@/services/motion-engine/features/elbow'
 
 type Side = 'left' | 'right'
 type Sample = { timeMs: number; value: number }
@@ -56,10 +57,11 @@ function innerRange(samples: Sample[]): [Sample, Sample] {
   return [ordered[trim], ordered[ordered.length - 1 - trim]]
 }
 
-function facing(frames: MotionFrame[]): 1 | -1 | null {
+function facing(frames: MotionFrame[], fixedSide?: Side): 1 | -1 | null {
   let right = 0
   let left = 0
   for (const frame of frames) for (const side of ['left', 'right'] as const) {
+    if (fixedSide && side !== fixedSide) continue
     const toe = frame.points.toe[side]
     const heel = frame.points.heel[side]
     if (!visible(toe) || !visible(heel)) continue
@@ -72,7 +74,7 @@ function facing(frames: MotionFrame[]): 1 | -1 | null {
   return right > left ? 1 : -1
 }
 
-function armAngles(frames: MotionFrame[], side: Side, direction: 1 | -1 | null) {
+function armAngles(frames: MotionFrame[], side: Side, direction: 1 | -1 | null, checkOcclusion = false) {
   const swing: Sample[] = []
   const elbowAngles: Sample[] = []
   for (const frame of frames) {
@@ -92,7 +94,7 @@ function armAngles(frames: MotionFrame[], side: Side, direction: 1 | -1 | null) 
         swing.push({ timeMs: frame.timeMs, value: angle * (direction ?? 1) })
       }
     }
-    if (visible(wrist)) {
+    if (visible(wrist) && (!checkOcclusion || measurableElbowPoints(frame, side))) {
       const angle = angleAtExact(shoulder, elbow, wrist, aspect)
       if (angle !== null) elbowAngles.push({ timeMs: frame.timeMs, value: angle })
     }
@@ -201,7 +203,20 @@ function analyzeCycle(frames: MotionFrame[], range: Range): RunningArmCycle {
 }
 
 /** A cycle spans two same-side contacts with an intervening opposite-side contact. */
-export function analyzeRunningArms(frames: MotionFrame[], strikes: readonly GaitStrike[]): RunningArmCycle[] {
+export function analyzeRunningArms(frames: MotionFrame[], strikes: readonly GaitStrike[], singleSide?: SingleSideGait): RunningArmCycle[] {
+  if (singleSide) {
+    const { side } = singleSide
+    return singleSide.cycles.map((range): RunningArmCycle => {
+      const clip = frames.filter(frame => frame.timeMs >= range.startMs && frame.timeMs <= range.endMs)
+      if (hasGap(clip, range)) return { ...range, view: 'skipped', reason: 'gap' }
+      const visibleFromSide = clip.filter(frame => projectedView(frame, side) === 'side')
+      if (visibleFromSide.length < clip.length * COVERAGE) return { ...range, view: 'skipped', reason: 'view' }
+      const direction = facing(visibleFromSide, side)
+      const swing = sideArm(armAngles(visibleFromSide, side, direction, true), clip.length, range, direction !== null)
+      if (!swing) return { ...range, view: 'skipped', reason: 'landmarks' }
+      return { ...range, view: 'side', left: side === 'left' ? swing : null, right: side === 'right' ? swing : null, differenceDeg: null }
+    })
+  }
   const cycles: RunningArmCycle[] = []
   for (let i = 0; i + 2 < strikes.length; i++) {
     const [start, middle, end] = [strikes[i], strikes[i + 1], strikes[i + 2]]
