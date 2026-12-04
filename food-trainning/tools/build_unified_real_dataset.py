@@ -127,7 +127,7 @@ def main() -> None:
                     "id": f"cafeteria:{row['file']}",
                     "image_path": str((args.cafeteria / "images" / row["file"]).resolve()),
                     "source": "cafeteria",
-                    "label_source": "glm_negative",
+                    "label_source": "ai_negative",
                     "ingredients": "",
                     "categories": "",
                 })
@@ -144,7 +144,7 @@ def main() -> None:
             else:
                 terms = split_terms(row["ingredients"])
                 categories = sorted({coarse_for_term(term) for term in terms})
-                source = "glm"
+                source = "ai"
             cafeteria_rows.append({
                 "id": f"cafeteria:{filename}",
                 "image_path": str((args.cafeteria / "images" / filename).resolve()),

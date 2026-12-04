@@ -170,7 +170,7 @@ def main() -> int:
     parser.add_argument("--out", type=Path, default=DEFAULT_DATA / "cafeteria_web" / "annotations.csv")
     parser.add_argument("--data", type=Path, default=DEFAULT_DATA / "foodseg103")
     parser.add_argument("--model", default=None,
-                        help="默认取 apps/web/.env 里的 LLM_DEFAULT_MODEL（实测为视觉模型 GLM-5.3-Flash）")
+                        help="默认取 apps/web/.env 里的 LLM_DEFAULT_MODEL，使用支持图像输入的 AI 模型")
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--concurrency", type=int, default=6, help="并发请求数（串行实测 20–30 s/张）")
     parser.add_argument("--resume", action="store_true", help="跳过 CSV 里已有的文件")

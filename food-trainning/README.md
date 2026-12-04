@@ -294,7 +294,7 @@ $env:PYTHONPATH="."; python tools\eval_on_folder.py --dir data\cafeteria_web\ima
 
 ⚠️ 这些图是公开网页图片，**只在本机做内部评测、不再分发**；目录在 `.gitignore` 忽略范围内。
 
-**标注 + 真实准确率**（用项目自带端点里的视觉模型 `zai-org/GLM-5.3-Flash`）：
+**标注 + 真实准确率**（用项目配置的 AI 视觉模型）：
 
 ```powershell
 python tools\auto_label.py --dir data\cafeteria_web\images --out data\cafeteria_web\annotations.csv --concurrency 8
@@ -355,12 +355,12 @@ DINOv2 冻结特征 + 2 层 MLP 头，是目前真实场景候选召回最强的
 
 \* hybrid 的食材指标完全来自 103 类 checkpoint（seed 42，gold Top-3 62.4%）；三种子均值是 58.1%。
 
-真实域重训未收录头（2026-12-02，`tools/train_real_unknown.py`）：
+真实域重训未收录头（`python -m tools.train_real_unknown`）：
 
-- 保留 `ing_dinov2_hybrid` 的 103 类食材头与 scaler，只重训 104 类头的未收录列：FoodSeg103 known train + 真实域 train（含增强）+ FoodSeg103 unknown_train；真实域 val 用于阈值，test/unknown_eval 只报告。
-- `glm_negative` 的 13 张空标签图经人工查看都是食堂/餐柜食物场景，默认按「已知食物」参与训练（`--empty-label-policy known`），不再当负样本。
-- 真实 test 的食堂子集接受率 **30.4% → 95.7%**，gold100 误拒率 **62.4% → 0%**，unknown_eval 未知检出 **72.7% → 74.0%**（AUROC 0.941 → 0.938）；整体真实 test 接受率 49.1% → 88.7%（web 果汁/水果仍有误拒）。
-- checkpoint：`runs/ing_dinov2_hybrid_real_unknown/best.pt`；`demo_server.py` 默认优先加载，损坏时回退 `runs/ing_dinov2_hybrid/best.pt`。
+- 保留 `ing_dinov2_hybrid` 的 103 类食材头与 scaler，重训 104 输出的未收录头。从 `unknown_train` 去除重复特征后留出 20% 图像用于选轮，真实域验证集用于定阈值。
+- gold100 原图及其增强版本从真实域 train、val、test 中剔除。模型及阈值固定后，使用 FoodSeg103 test、真实域 test、`unknown_eval` 和 gold100 出具报告。已知侧 AUROC 使用前两个测试集，未知侧使用 `unknown_eval`。
+- 旧实验的 `unknown_eval` 参与过选轮，gold100 与真实域训练和验证有交集，其 74.0% 未知检出率与 0% gold100 误拒率属于开发期结果。
+- AI 初标为空标签的食堂和餐柜场景默认按已知食物处理（`--empty-label-policy known`）。新权重与指标保存在 `runs/ing_dinov2_hybrid_real_unknown_v2/`，服务在权重可读时优先使用，缺少或无法加载时回退 `runs/ing_dinov2_hybrid/best.pt`。
 - 未收录头现在只作低置信度标记：食材头有达到阈值（0.55）的候选就返回，unknown 只在候选旁提示「仅供参考」；只有食材头也为空时才显示未找到可靠候选。
 
 注意：

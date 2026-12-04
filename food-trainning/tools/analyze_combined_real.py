@@ -82,7 +82,7 @@ def load_score_items(path: Path, source: str, gold: dict[str, dict]) -> list[dic
             label_source = gold[key]["label_source"]
         else:
             categories = item["gt_coarse"]
-            label_source = "glm" if source == "cafeteria" else "web_curated"
+            label_source = "ai" if source == "cafeteria" else "web_curated"
         items.append({
             "id": f"{source}:{key}",
             "source": source,

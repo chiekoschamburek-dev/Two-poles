@@ -1,7 +1,7 @@
 """Real-cafeteria sanity check for the six-class coarse local head.
 
 支持两套真实数据：
-- annotations: data/cafeteria_web/annotations.csv（187 张，GLM 弱标注）
+- annotations: data/cafeteria_web/annotations.csv（187 张，AI 弱标注）
 - gold100:     data/cafeteria_web/gold100/gold100_reviewed.csv（100 张人工复核）
 
 用法（在 food-trainning 目录）：

@@ -412,9 +412,7 @@ pepper×15、chicken duck×14、spring onion×13、pork×8、tomato×7
 
 ### 6.4 标注之后：真实场景的准确率与阈值重调
 
-要给真实照片出准确率，就得有真值。标注用项目自带的视觉模型接口（`apps/web/.env` 里的 OpenAI 兼容端点）
-**`zai-org/GLM-5.3-Flash`**（是 VLM；同目录的 `zai-org/GLM-5.3` 不带 Flash 会报 "not a VLM"），
-提示词锁定在 103 个中文食材名上，并**明令禁止推测**。
+真实照片由项目配置的 AI 视觉模型初标。接口使用 `apps/web/.env` 里的 OpenAI 兼容端点，标注脚本保留所用模型的默认标识。提示词将候选限定在 103 个中文食材名，并要求依据画面作答。
 
 **标注口径的两次修正**（都是被实测逼出来的）：
 
@@ -428,7 +426,7 @@ pepper×15、chicken duck×14、spring onion×13、pork×8、tomato×7
 同一张空餐盘商品图上的三方对照（最能说明问题）：
 
 ```
-GLM-5.3-Flash : {"has_food": false}            ← 正确
+默认 AI 视觉模型 : {"has_food": false}       ← 正确
 Qwen3-VL-8B   : {"has_food": false}            ← 正确（但慢 3.5 倍：14.6s vs 4.2s）
 Qwen3-VL-32B  : 米饭/汤/鸡蛋/土豆/胡萝卜/…       ← 幻觉，还自带"推测"说明
 ```

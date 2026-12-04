@@ -1,20 +1,19 @@
-"""Retrain the hybrid 104-class head's unknown column on real-domain food images.
+"""Retrain the hybrid unknown head on real-domain food images.
 
-Why: the inherited `ing_dinov2_hybrid` unknown head flags 62.4% of gold100 real
-cafeteria photos as unknown, while the mixed global head classifies them
-correctly. This tool keeps the hybrid ingredient head and scaler, but retrains
-the 104-column head with:
+This tool keeps the hybrid ingredient head and scaler, and retrains the
+104-output unknown head with:
 
 - FoodSeg103 train (known)
-- real-domain unified train (known food, plus `glm_negative` empty-label images)
+- real-domain unified train (known food, plus empty-label images from AI annotation)
 - FoodSeg103 unknown_train (unknown)
 
-The real-domain val split chooses the unknown threshold; the test split and
-unknown_eval are only used for reporting. The output is a new hybrid checkpoint
-that `DINOv2Predictor` can load unchanged.
+An image holdout from unknown_train contributes to checkpoint selection. The
+real-domain validation split sets the unknown threshold. Gold100 originals and
+their augmentations are excluded from all real-domain splits. Test data,
+unknown_eval and gold100 are scored after the checkpoint and threshold are set.
 
 Usage:
-    python tools/train_real_unknown.py
+    python -m tools.train_real_unknown
 """
 
 from __future__ import annotations
@@ -22,7 +21,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 import numpy as np
 import torch
@@ -68,13 +67,39 @@ def split_negative_mask(keys: np.ndarray, negative: set[str]) -> np.ndarray:
     return np.array([key.rsplit("#", 1)[0] in negative for key in keys])
 
 
+def real_split_without_gold(real, split: str, gold_files: set[str]):
+    keys = real[f"real_{split}_keys"].astype(str)
+    gold_ids = {f"cafeteria:{PureWindowsPath(name).name.casefold()}" for name in gold_files}
+    keep = np.array([key.rsplit("#", 1)[0].casefold() not in gold_ids for key in keys], dtype=bool)
+    return real[f"real_{split}_x"][keep, :768], real[f"real_{split}_y"][keep], keys[keep], int((~keep).sum())
+
+
+def split_unknown_pool(features: np.ndarray, seed: int) -> tuple[np.ndarray, np.ndarray]:
+    unique = np.unique(features, axis=0)
+    if len(unique) < 2:
+        raise ValueError("unknown_train must contain at least two distinct feature rows")
+    order = np.random.default_rng(seed).permutation(len(unique))
+    validation_size = max(1, round(0.2 * len(unique)))
+    return unique[order[validation_size:]], unique[order[:validation_size]]
+
+
+def check_unknown_eval_holdout(pool: np.ndarray, evaluation: np.ndarray) -> None:
+    seen = {row.tobytes() for row in np.asarray(pool, dtype=np.float32)}
+    if not len(evaluation) or any(row.tobytes() in seen for row in np.asarray(evaluation, dtype=np.float32)):
+        raise ValueError("unknown_eval must be nonempty and disjoint from unknown_train")
+
+
+def mean_or_none(values: np.ndarray) -> float | None:
+    return round(float(values.mean()), 4) if len(values) else None
+
+
 def report(name: str, p: np.ndarray, mask: np.ndarray, cut: float) -> dict:
     values = p[mask]
     return {
         f"{name}_n": int(len(values)),
-        f"{name}_mean_p_unknown": round(float(values.mean()), 4),
-        f"{name}_accept": round(float(np.mean(values <= cut)), 4),
-        f"{name}_flag": round(float(np.mean(values > cut)), 4),
+        f"{name}_mean_p_unknown": mean_or_none(values),
+        f"{name}_accept": mean_or_none(values <= cut),
+        f"{name}_flag": mean_or_none(values > cut),
     }
 
 
@@ -89,7 +114,7 @@ def main() -> int:
                         default=ROOT / "probe" / "features_dinov2_unknown_eval.npz")
     parser.add_argument("--annotations", type=Path,
                         default=Path("data/real-domain-unified/annotations.csv"))
-    parser.add_argument("--run", type=Path, default=Path("runs/ing_dinov2_hybrid_real_unknown"))
+    parser.add_argument("--run", type=Path, default=Path("runs/ing_dinov2_hybrid_real_unknown_v2"))
     parser.add_argument("--epochs", type=int, default=60)
     parser.add_argument("--batch", type=int, default=128)
     parser.add_argument("--lr", type=float, default=1e-3)
@@ -98,7 +123,7 @@ def main() -> int:
     parser.add_argument("--target-accept", type=float, default=0.95,
                         help="real-domain val food acceptance target used to calibrate the cut")
     parser.add_argument("--empty-label-policy", choices=("known", "unknown", "ignore"), default="known",
-                        help="how to treat glm_negative rows; manual review shows they are food scenes")
+                        help="how to treat empty AI annotations for photos reviewed as food scenes")
     args = parser.parse_args()
 
     device = torch.device(args.device)
@@ -111,26 +136,28 @@ def main() -> int:
 
     known = np.load(args.known)
     real = np.load(args.real)
-    unknown_train = np.load(args.unknown_train)
-    unknown_eval = np.load(args.unknown_eval)
+    with np.load(args.unknown_train) as unknown_train:
+        unknown_pool = unknown_train["x"]
+    unknown_train_x, unknown_val_x = split_unknown_pool(unknown_pool, args.seed)
     negative = negative_ids(args.annotations)
     annotation_rows = list(csv.DictReader(args.annotations.open(encoding="utf-8-sig")))
     source_of = {row["id"]: row["source"] for row in annotation_rows}
 
-    # FoodSeg103 known train + val + test, unknown column = 0.
+    # FoodSeg103 known train + val, unknown column = 0.
     xfs_train = standardize(known["train_x"], mean, scale)
     yfs_train = np.concatenate(
         [known["train_y"], np.zeros((len(known["train_y"]), 1), np.float32)], axis=1)
     xfs_val = standardize(known["val_x"], mean, scale)
     yfs_val = np.concatenate([known["val_y"], np.zeros((len(known["val_y"]), 1), np.float32)], axis=1)
-    xfs_test = standardize(known["test_x"], mean, scale)
-    xgold = standardize(known["gold_x"], mean, scale)
-
-    # Real-domain train: CLS half of the CLS+patch-mean cache; empty-label rows are negatives.
-    xreal_train = standardize(real["real_train_x"][:, :768], mean, scale)
+    # Reserve gold100 even when using a real-domain cache built before this split policy.
+    if "gold_files" not in known or len(known["gold_files"]) != len(known["gold_x"]):
+        raise ValueError("the known feature cache must identify every gold100 image in gold_files")
+    gold_files = set(known["gold_files"].astype(str))
+    real_train_x, real_train_y, train_keys, gold_train_excluded = real_split_without_gold(real, "train", gold_files)
+    real_val_x, _, val_keys, gold_val_excluded = real_split_without_gold(real, "val", gold_files)
+    xreal_train = standardize(real_train_x, mean, scale)
     yreal_train = np.concatenate(
-        [real["real_train_y"], np.zeros((len(real["real_train_y"]), 1), np.float32)], axis=1)
-    train_keys = real["real_train_keys"].astype(str)
+        [real_train_y, np.zeros((len(real_train_y), 1), np.float32)], axis=1)
     train_neg = split_negative_mask(train_keys, negative)
     if args.empty_label_policy == "unknown":
         yreal_train[train_neg, :known_count] = 0.0
@@ -140,26 +167,23 @@ def main() -> int:
         xreal_train, yreal_train = xreal_train[keep], yreal_train[keep]
         train_keys, train_neg = train_keys[keep], train_neg[keep]
     # "known": the empty-label rows stay as food with unknown=0 and all known labels 0.
-    xreal_val = standardize(real["real_val_x"][:, :768], mean, scale)
-    val_keys = real["real_val_keys"].astype(str)
+    xreal_val = standardize(real_val_x, mean, scale)
     val_neg = split_negative_mask(val_keys, negative)
     val_source = np.array([source_of[key.rsplit("#", 1)[0]] for key in val_keys])
-    xreal_test = standardize(real["real_test_x"][:, :768], mean, scale)
-    test_keys = real["real_test_keys"].astype(str)
-    test_neg = split_negative_mask(test_keys, negative)
-    test_source = np.array([source_of[key.rsplit("#", 1)[0]] for key in test_keys])
     val_food = ~val_neg if args.empty_label_policy == "unknown" else np.ones(len(xreal_val), bool)
-    test_food = ~test_neg if args.empty_label_policy == "unknown" else np.ones(len(xreal_test), bool)
+    if not val_food.any():
+        raise ValueError("real-domain validation must contain a known food after excluding gold100")
 
-    xunk = standardize(unknown_train["x"], mean, scale)
+    xunk = standardize(unknown_train_x, mean, scale)
     yunk = np.zeros((len(xunk), known_count + 1), np.float32)
     yunk[:, UNKNOWN_INDEX] = 1.0
-    xeval = standardize(unknown_eval["x"], mean, scale)
+    xunk_val = standardize(unknown_val_x, mean, scale)
 
     X = np.concatenate([xfs_train, xreal_train, xunk], axis=0)
     Y = np.concatenate([yfs_train, yreal_train, yunk], axis=0)
     print(f"train FoodSeg known={len(xfs_train)} real={len(xreal_train)} "
-          f"(negatives={int(train_neg.sum())}) unknown={len(xunk)} total={len(X)}", flush=True)
+          f"(negatives={int(train_neg.sum())}) unknown={len(xunk)} total={len(X)}; "
+          f"unknown validation={len(xunk_val)}", flush=True)
 
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
@@ -173,7 +197,6 @@ def main() -> int:
     xt = torch.tensor(X, device=device)
     yt = torch.tensor(Y, device=device)
 
-    xv = torch.tensor(xfs_val, device=device)
     real_val_mask = val_food
     history = []
     best_score, best_state, best_epoch, patience = -1.0, None, -1, 0
@@ -192,11 +215,11 @@ def main() -> int:
         val_map = mean_ap(yfs_val[:, :known_count], pv[:, :known_count])
         real_val_p = p_unknown(model, xreal_val, device)
         real_accept = float(np.mean(real_val_p[real_val_mask] < 0.5))
-        unk_detect = float(np.mean(p_unknown(model, xeval, device) >= 0.5))
+        unk_detect = float(np.mean(p_unknown(model, xunk_val, device) >= 0.5))
         score = val_map + real_accept + unk_detect
         history.append({"epoch": epoch + 1, "val_map": round(val_map, 4),
                         "real_val_accept_at_0.5": round(real_accept, 4),
-                        "unknown_eval_detect_at_0.5": round(unk_detect, 4),
+                        "unknown_val_detect_at_0.5": round(unk_detect, 4),
                         "score": round(score, 4)})
         if score > best_score:
             best_score, best_epoch, patience = score, epoch + 1, 0
@@ -211,26 +234,39 @@ def main() -> int:
     model.load_state_dict(best_state)
     model.eval()
     p_real_val = p_unknown(model, xreal_val, device)
+    p_real_val_pos = p_real_val[real_val_mask]
+    target = float(args.target_accept)
+    cut = float(np.quantile(p_real_val_pos, target))
+    threshold = 1.0 - cut
+
+    with np.load(args.unknown_eval) as unknown_eval:
+        unknown_eval_x = unknown_eval["x"]
+    check_unknown_eval_holdout(unknown_pool, unknown_eval_x)
+    xeval = standardize(unknown_eval_x, mean, scale)
+    xfs_test = standardize(known["test_x"], mean, scale)
+    xgold = standardize(known["gold_x"], mean, scale)
+    real_test_x, _, test_keys, gold_test_excluded = real_split_without_gold(real, "test", gold_files)
+    xreal_test = standardize(real_test_x, mean, scale)
+    test_neg = split_negative_mask(test_keys, negative)
+    test_source = np.array([source_of[key.rsplit("#", 1)[0]] for key in test_keys])
+    test_food = ~test_neg if args.empty_label_policy == "unknown" else np.ones(len(xreal_test), bool)
+    if not test_food.any():
+        raise ValueError("real-domain test must contain a known food after excluding gold100")
     p_real_test = p_unknown(model, xreal_test, device)
     p_fs_val = p_unknown(model, xfs_val, device)
+    p_fs_test = p_unknown(model, xfs_test, device)
     p_gold = p_unknown(model, xgold, device)
     p_eval = p_unknown(model, xeval, device)
-    p_real_val_pos = p_real_val[real_val_mask]
 
     # Old head on the same features, for an apples-to-apples comparison.
     old = MLPHead(X.shape[1], hidden, dropout, known_count + 1).to(device)
     old.load_state_dict(hybrid["unknown_model"])
     old.eval()
-    p_old_real_val = p_unknown(old, xreal_val, device)
     p_old_real_test = p_unknown(old, xreal_test, device)
-    p_old_fs_val = p_unknown(old, xfs_val, device)
     p_old_gold = p_unknown(old, xgold, device)
     p_old_eval = p_unknown(old, xeval, device)
 
-    target = float(args.target_accept)
-    cut = float(np.quantile(p_real_val_pos, target))
-    threshold = 1.0 - cut
-    known_p = np.concatenate([p_fs_val, p_real_val_pos])
+    known_p = np.concatenate([p_fs_test, p_real_test[test_food]])
     unknown_p = p_eval
     auroc = float(roc_auc_score(
         np.concatenate([np.zeros(len(known_p)), np.ones(len(unknown_p))]),
@@ -248,18 +284,22 @@ def main() -> int:
         "real_val_accept": round(float(np.mean(p_real_val_pos <= cut)), 4),
         "real_test_accept": round(float(np.mean(p_real_test[test_food] <= cut)), 4),
         "real_test_mean_p_unknown": round(float(p_real_test[test_food].mean()), 4),
-        "real_test_cafeteria_accept": round(float(np.mean(p_real_test[test_food & (test_source == "cafeteria")] <= cut)), 4),
+        "real_test_cafeteria_accept": mean_or_none(p_real_test[test_food & (test_source == "cafeteria")] <= cut),
         "real_test_cafeteria_n": int(np.sum(test_food & (test_source == "cafeteria"))),
-        "real_test_web_accept": round(float(np.mean(p_real_test[test_food & (test_source == "web")] <= cut)), 4),
+        "real_test_web_accept": mean_or_none(p_real_test[test_food & (test_source == "web")] <= cut),
         "real_test_web_n": int(np.sum(test_food & (test_source == "web"))),
-        "real_val_cafeteria_accept": round(float(np.mean(p_real_val[real_val_mask & (val_source == "cafeteria")] <= cut)), 4),
-        "real_val_web_accept": round(float(np.mean(p_real_val[real_val_mask & (val_source == "web")] <= cut)), 4),
+        "real_val_cafeteria_accept": mean_or_none(p_real_val[real_val_mask & (val_source == "cafeteria")] <= cut),
+        "real_val_web_accept": mean_or_none(p_real_val[real_val_mask & (val_source == "web")] <= cut),
         "gold_unknown_flagged_rate": round(float(np.mean(p_gold > cut)), 4),
-        "empty_label_val_flag": round(float(np.mean(p_real_val[val_neg] > cut)), 4),
-        "empty_label_test_flag": round(float(np.mean(p_real_test[test_neg] > cut)), 4),
+        "empty_label_val_flag": mean_or_none(p_real_val[val_neg] > cut),
+        "empty_label_test_flag": mean_or_none(p_real_test[test_neg] > cut),
         "real_val_n": int(real_val_mask.sum()),
         "real_test_n": int(test_food.sum()),
         "unknown_eval_n": int(len(unknown_p)),
+        "unknown_val_n": int(len(xunk_val)),
+        "gold_rows_excluded_from_real_train": gold_train_excluded,
+        "gold_rows_excluded_from_real_val": gold_val_excluded,
+        "gold_rows_excluded_from_real_test": gold_test_excluded,
         "train_known_foodseg": int(len(xfs_train)),
         "empty_label_policy": args.empty_label_policy,
         "train_empty_label_rows": int(train_neg.sum()),
@@ -275,18 +315,9 @@ def main() -> int:
     metrics.update(report("real_val_food", p_real_val, real_val_mask, cut))
     metrics.update(report("real_test_food", p_real_test, test_food, cut))
     metrics.update(report("foodseg_val_known", p_fs_val, np.ones(len(p_fs_val), bool), cut))
+    metrics.update(report("foodseg_test_known", p_fs_test, np.ones(len(p_fs_test), bool), cut))
     metrics.update(report("gold_known", p_gold, np.ones(len(p_gold), bool), cut))
     metrics.update(report("unknown_eval", p_eval, np.ones(len(p_eval), bool), cut))
-
-    print("\nthreshold trade-off on real val food (target -> cut, test accept, unknown detect):")
-    for target_accept in (0.90, 0.95, 0.975, 0.99):
-        row_cut = float(np.quantile(p_real_val_pos, target_accept))
-        print({"target": target_accept,
-               "cut": round(row_cut, 4),
-               "real_val_accept": round(float(np.mean(p_real_val_pos <= row_cut)), 4),
-               "real_test_accept": round(float(np.mean(p_real_test[test_food] <= row_cut)), 4),
-               "unknown_detect": round(float(np.mean(p_eval > row_cut)), 4),
-               "gold_flag": round(float(np.mean(p_gold > row_cut)), 4)})
 
     args.run.mkdir(parents=True, exist_ok=True)
     payload = dict(hybrid)
@@ -297,6 +328,7 @@ def main() -> int:
     payload["unknown_known_accept_rate"] = metrics["unknown_known_accept_rate"]
     payload["metrics"] = {**hybrid.get("metrics", {}), **metrics}
     payload["real_unknown_training"] = {
+        "evaluation_protocol": "held-out-v2",
         "source": str(args.annotations),
         "target_accept": target,
         "real_train_augmented": int(len(xreal_train)),
