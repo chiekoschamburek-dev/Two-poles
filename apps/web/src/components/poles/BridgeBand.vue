@@ -11,16 +11,15 @@
         :aria-label="dialLabel"
       >
         <span class="dial-big">{{ week.pairedDays }}</span>
-        <span class="dial-cap">天同记</span>
+        <span class="dial-cap">天都有记录</span>
       </TwoPoleDial>
     </div>
 
     <div class="b-copy">
-      <span class="micro">合 · 今日同期对照</span>
+      <span class="micro">运动与饮食记录</span>
       <p class="b-line">
-        今天已记录运动 <b>{{ day.sessionMinutes }}</b> 分钟、饮食 <b>{{ day.recordedSlots }}/3</b> 餐；本周运动 <b>{{ week.sessionDays }}</b> 天、饮食 <b>{{ week.mealDays }}</b> 天。
+        今天已记录运动 <b>{{ day.sessionMinutes }}</b> 分钟、饮食 <b>{{ day.recordedSlots }}/3</b> 餐。本周有运动记录 <b>{{ week.sessionDays }}</b> 天、饮食记录 <b>{{ week.mealDays }}</b> 天。
       </p>
-      <small>只做同期对照，不推断因果；未记录不等于没发生。</small>
     </div>
 
     <div class="b-signals">
@@ -38,7 +37,7 @@
       </button>
     </div>
 
-    <BaseButton variant="secondary" size="sm" @click="emit('open')">展开协同</BaseButton>
+    <BaseButton variant="secondary" size="sm" @click="emit('open')">查看对照</BaseButton>
   </section>
 </template>
 
@@ -122,12 +121,6 @@ const dialLabel = computed(() =>
   font-weight: 600;
   color: var(--color-ink);
   font-variant-numeric: tabular-nums;
-}
-.b-copy small {
-  display: block;
-  margin-top: 2px;
-  font-size: 10px;
-  color: var(--color-text-muted);
 }
 
 .b-signals {

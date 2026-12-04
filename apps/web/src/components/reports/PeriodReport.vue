@@ -11,7 +11,7 @@
     <StatStrip :items="stats" />
 
     <p v-if="empty" class="empty-note" role="status">
-      这段窗口还没有训练或餐食记录；空白表示“未记录”，不代表没有发生。
+      所选时段还没有训练或饮食记录。
     </p>
 
     <div class="charts">
@@ -139,7 +139,7 @@ const stats = computed<StatItem[]>(() => {
       value: r.trainingDays,
       unit: '天',
       hint: r.completionRate === null
-        ? '未记录不等于没练'
+        ? '所选时段没有训练计划'
         : `计划记录覆盖率 ${Math.round(r.completionRate * 100)}%${r.offPlanSessions ? ` · 另有 ${r.offPlanSessions} 天不在计划日` : ''}`,
       tone: r.trainingDays ? 'accent' : 'default'
     },

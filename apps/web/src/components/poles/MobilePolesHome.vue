@@ -65,11 +65,11 @@
       </div>
     </article>
 
-    <button type="button" class="mh-bridge" aria-label="展开今日运动与饮食的同期对照" @click="emit('open-bridge')">
-      <span class="mh-micro light">TODAY · 同期对照</span>
+    <button type="button" class="mh-bridge" aria-label="查看运动与饮食记录对照" @click="emit('open-bridge')">
+      <span class="mh-micro light">运动与饮食记录</span>
       <span class="mh-dots" aria-hidden="true"><i></i><i></i></span>
       <span class="mh-bridge-copy">{{ bridgeSummary }}</span>
-      <span class="mh-link">展开协同 <ArrowRight :size="11" /></span>
+      <span class="mh-link">查看对照 <ArrowRight :size="11" /></span>
     </button>
 
     <button v-if="wellnessReady" id="home-tips-trigger" type="button" class="mh-tips" @click="toggleWellnessCard">

@@ -3,7 +3,6 @@
     <PageHeader
       pole="movement"
       title="训练计划"
-      subtitle="把每一次完成，变成下一次更好的安排。"
       class="plan-header animate-slide-in-up"
     >
       <template #actions>
@@ -18,7 +17,6 @@
       请先填写并保存个人档案。 <RouterLink to="/onboarding">填写档案</RouterLink>
     </p>
     <p v-if="notice.gateNote" class="gate-note" role="status">{{ notice.gateNote }}</p>
-    <p v-if="plan" class="ver-reason">{{ cleanReason(plan.reason) }}<em v-if="planHistoryCount">· 本机另存 {{ planHistoryCount }} 个历史版本</em></p>
     <ul v-if="notice.conflicts.length" class="conflicts" role="status">
       <li v-for="c in notice.conflicts" :key="c">{{ c }}</li>
     </ul>
@@ -26,9 +24,7 @@
     <BaseCard v-if="suggestions.length" class="pending animate-slide-in-up">
       <div class="pending-head">
         <div>
-          <span class="eyebrow">PENDING CHANGES</span>
           <h3>待确认调整 · {{ suggestions.length }} 条</h3>
-          <p>{{ pendingHint }}</p>
         </div>
       </div>
       <ul class="pending-list">
@@ -91,7 +87,7 @@
 
         <div class="detail-hero">
           <div class="detail-icon"><Dumbbell :size="16" /></div>
-          <div><h3>{{ planForSelected.length ? planTitle : '今日休息' }}</h3><p>{{ planForSelected.length ? '按当前条件安排 · 可替换或标记完成' : '不安排训练，也不影响后续计划' }}</p></div>
+          <h3>{{ planForSelected.length ? planTitle : '未安排训练' }}</h3>
         </div>
 
         <div
@@ -121,18 +117,18 @@
         </div>
 
         <p v-if="!planForSelected.length" class="rest-note">
-          <Moon :size="16" /> 这一天没有安排训练。它表示"未安排"，不代表没有活动。
-          <RouterLink class="rest-cross" to="/meals">记好三餐结构就好 <ArrowRight :size="12" aria-hidden="true" /></RouterLink>
+          <Moon :size="16" aria-hidden="true" />
+          <RouterLink class="rest-cross" to="/meals">记录饮食 <ArrowRight :size="12" aria-hidden="true" /></RouterLink>
         </p>
 
         <div v-if="replaceTargets.length" class="replace">
-          <span class="replace-label">可替换候选（按你的器材、场地与"需要避开的"筛过，带原因）</span>
+          <span class="replace-label">替换动作</span>
           <div v-for="row in replaceTargets" :key="row.item.id" class="replace-row">
             <strong>{{ row.item.exerciseName }}</strong>
             <button v-for="alt in row.alts" :key="alt.id" class="alt" @click="applyReplace(row.item, alt)">{{ alt.name }}<small>{{ alt.reason }}</small></button>
           </div>
         </div>
-        <p v-else-if="planForSelected.length" class="replace-none">今天没有符合条件的替换候选：其余候选被器材、场地或"需要避开的"筛掉了。</p>
+        <p v-else-if="planForSelected.length" class="replace-none">暂无符合条件的替换动作</p>
 
         <div class="detail-actions">
           <BaseButton
@@ -175,7 +171,7 @@
         <div class="load-bar"><i :style="{ width: phase.load === null ? '0' : phase.load + '%' }"></i></div>
         <small>{{ phase.load === null ? '负荷未记录（缺 RPE 或本周没有训练）' : `相对四周峰值负荷 ${phase.load}%` }} · {{ phase.weeks }}</small>
       </BaseCard>
-      <p v-if="!cycleStart" class="cycle-note">四周周期以档案里的"周期开始"日期为起点。没填时这里只说明阶段划分，负荷一律标为"未记录"——不用示例数字冒充你的数据。</p>
+      <p v-if="!cycleStart" class="cycle-note">在档案中设置周期开始日期后可查看各周负荷。</p>
     </div>
 
     <section ref="manualSection" class="manual-block" aria-label="手工录入计划">
@@ -342,14 +338,6 @@ const suggestions = computed<AdjustmentSuggestion[]>(() => {
   })
   return viewingCurrentWeek.value ? all : all.filter(s => s.source === 'time-conflict')
 })
-const planHistoryCount = computed(() => store.planHistory.length)
-const pendingHint = computed(() => {
-  if (suggestions.value.some(s => s.needsPlan)) return '生成计划后才可调整；不会静默创建计划。'
-  if (suggestions.value.some(s => !s.safetyOnly && !s.blockedReason)) {
-    return '接受后生成新计划版本；已锁定与已完成项保持不变。'
-  }
-  return '这些是事实提示，不会自动改计划。'
-})
 const notice = computed(() => store.dayPlanNotice(selectedDate.value))
 
 /** 已存的周计划优先（含锁定与完成状态）；该周还没有计划时只做实时预览，不落盘 */
@@ -379,18 +367,6 @@ const eyebrow = computed(() => eyebrowDate(selectedDate.value).toUpperCase())
 const isPast = computed(() => selected.value < toISODate(now))
 const planTitle = computed(() => (planForSelected.value.some(i => i.type === '坐站训练') ? '无器械基础体能' : '今日安排'))
 const hasPendingItems = computed(() => planForSelected.value.some(item => !item.completed))
-
-/**
- * 旧计划把规则代号拼在 reason 里（如「…生成（plan-rules-v4）」）。
- * 那是给开发者看的，不该出现在界面上；这里在展示时剥掉，数据本身不动。
- */
-function cleanReason(raw: string): string {
-  return raw
-    .replace(/[（(][^（）()]*plan-rules[^（）()]*[）)]/gi, '')
-    .replace(/plan-rules-v?\d*/gi, '')
-    .replace(/[（(]\s*[）)]/g, '')
-    .trim()
-}
 
 /** 计划条目的组数/次数/保持/目标分钟；旧计划缺字段时回退动作库与 demo 默认 */
 function planSpec(item: PlanItem): string {
@@ -678,8 +654,6 @@ watch(
 .regen:disabled{opacity:.45;cursor:not-allowed}
 .gate-note{font-size:12.5px;color:var(--color-caution);background:var(--color-caution-soft);border-radius:var(--radius-sm);padding:10px 12px;margin:0 0 10px;line-height:1.65;box-shadow:inset 3px 0 0 var(--color-caution)}
 .gate-note a{font-weight:700;text-decoration:underline}
-.ver-reason{font-size:11.5px;color:var(--color-text-muted);margin:0 0 12px;line-height:1.6}
-.ver-reason em{font-style:normal;margin-left:6px}
 .conflicts{margin:0 0 14px;padding:10px 12px 10px 28px;border-radius:var(--radius-sm);background:var(--color-neutral-soft);font-size:12px;color:var(--color-text-secondary);line-height:1.7}
 .conflicts li{margin:2px 0}
 .manual{display:grid;gap:12px;padding:16px;border-radius:var(--radius-lg);background:var(--color-card);border:1px solid var(--color-border);box-shadow:var(--inner-light)}
@@ -740,7 +714,7 @@ watch(
 /* 当日摘要：一条发丝线 + 一个小方块图标，不再是整块浅绿 */
 .detail-hero{display:flex;align-items:center;gap:12px;padding:13px 20px;border-bottom:1px dashed var(--color-divider)}
 .detail-icon{width:32px;height:32px;border-radius:var(--radius-sm);color:var(--pole-movement-strong);background:var(--pole-movement-soft);display:grid;place-items:center;flex:none}
-.detail-hero h3{font-size:14.5px;font-weight:600}.detail-hero p{font-size:11.5px;color:var(--color-text-muted);margin:3px 0 0}
+.detail-hero h3{font-size:14.5px;font-weight:600}
 
 /* 计划项：账本行，hover 只改底色，不做位移和图标旋转 */
 .plan-item{display:flex;align-items:center;gap:11px;padding:11px 20px;border-bottom:1px solid var(--hair-soft);transition:background var(--motion-fast),box-shadow var(--motion-fast),opacity var(--motion-fast);flex-wrap:wrap}
@@ -794,7 +768,6 @@ watch(
 .pending{margin-bottom:14px;border-color:var(--pole-movement-line)}
 .pending-head{padding:2px 0 10px;border-bottom:1px solid var(--hair-soft)}
 .pending-head h3{font-size:15px;margin:5px 0 0}
-.pending-head p{font-size:11.5px;color:var(--color-text-muted);margin:4px 0 0;line-height:1.6}
 .pending-list{list-style:none;margin:0;padding:0;display:grid}
 .pending-row{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:12px 0;border-bottom:1px dashed var(--color-divider);flex-wrap:wrap}
 .pending-row:last-child{border-bottom:0;padding-bottom:2px}
@@ -818,7 +791,7 @@ watch(
 @media(max-width:900px){
   .page-wrap{display:flex;flex-direction:column}
   .layout,.plan-sidebar,.plan-main{display:contents}
-  .plan-header{order:1}.gate-note,.ver-reason,.conflicts{order:2}
+  .plan-header{order:1}.gate-note,.conflicts{order:2}
   .detail{order:4}.plan-feedback{order:5}.pending{order:6}.manual-block{order:7}.calendar{order:8}.cycle{order:4}
   .page-wrap.cycle-view .pending{order:3}
   .detail,.pending,.plan-feedback,.manual-block,.calendar,.cycle{margin-bottom:14px}

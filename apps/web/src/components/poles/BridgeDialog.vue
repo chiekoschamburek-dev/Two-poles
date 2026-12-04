@@ -24,8 +24,6 @@
           </header>
 
           <div class="dlg-body">
-            <p class="lead">把同一天的运动与饮食记录并排放在一起。这里只做同期对照：不推断因果，也不给营养处方。</p>
-
             <div class="summary-grid">
               <div class="sum movement">
                 <span class="micro">运动 · 今天</span>
@@ -46,29 +44,26 @@
 
             <section class="cross" aria-labelledby="bridge-cross-title">
               <div class="cross-head">
-                <h3 id="bridge-cross-title">训练日 vs 无训练日</h3>
-                <span class="micro">只比较有餐食记录的无训练日</span>
+                <h3 id="bridge-cross-title">本周食物类别对照</h3>
               </div>
               <div v-if="week.coverageGap !== null" class="cross-grid">
                 <div>
-                  <span class="micro">训练日</span>
+                  <span class="micro">有训练记录</span>
                   <b>{{ week.avgCoverageTraining }}<em>类 / 天</em></b>
                   <small>{{ week.trainingSampleDays }} 天样本</small>
                 </div>
                 <div>
-                  <span class="micro">无训练日</span>
+                  <span class="micro">仅有饮食记录</span>
                   <b>{{ week.avgCoverageRest }}<em>类 / 天</em></b>
                   <small>{{ week.restSampleDays }} 天样本</small>
                 </div>
                 <div>
                   <span class="micro">差值</span>
                   <b>{{ week.coverageGap > 0 ? '+' : '' }}{{ week.coverageGap }}<em>类</em></b>
-                  <small>同期出现，不代表因果</small>
                 </div>
               </div>
               <p v-else class="cross-empty">
-                样本不足：需要至少 2 个有训练记录的日子和 2 个有餐食记录的无训练日，才给差值。现在分别是
-                {{ week.trainingSampleDays }} 天和 {{ week.restSampleDays }} 天；空白日不当作 0 参与平均。
+                两组各需至少 2 天记录。目前有训练记录 {{ week.trainingSampleDays }} 天，仅有饮食记录 {{ week.restSampleDays }} 天。
               </p>
             </section>
 
@@ -91,15 +86,12 @@
               </ol>
             </section>
 
-            <section class="limits" aria-labelledby="bridge-limits-title">
-              <div class="cross-head">
-                <h3 id="bridge-limits-title">这份对照没做什么</h3>
-              </div>
+            <details class="limits">
+              <summary>统计口径</summary>
               <ul>
                 <li v-for="limit in BRIDGE_LIMITS" :key="limit">{{ limit }}</li>
               </ul>
-              <p class="ver">规则版本 {{ BRIDGE_RULE_VERSION }} · 数据只存本机浏览器</p>
-            </section>
+            </details>
 
           </div>
         </section>
@@ -114,7 +106,6 @@ import { ArrowRight, X } from 'lucide-vue-next'
 import PoleMark from './PoleMark.vue'
 import {
   BRIDGE_LIMITS,
-  BRIDGE_RULE_VERSION,
   type BridgeSignal,
   type BridgeTarget,
   type DayFacts,
@@ -164,7 +155,7 @@ function onKeydown(event: KeyboardEvent) {
   }
   if (event.key !== 'Tab' || !panel.value) return
   const nodes = panel.value.querySelectorAll<HTMLElement>(
-    'button:not([disabled]), a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+    'button:not([disabled]), a[href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])'
   )
   if (!nodes.length) return
   const first = nodes[0]
@@ -267,13 +258,6 @@ onBeforeUnmount(() => {
   display: grid;
   gap: 14px;
 }
-.lead {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.7;
-  color: var(--color-text-muted);
-}
-
 .summary-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -440,9 +424,13 @@ onBeforeUnmount(() => {
   color: var(--color-ink);
 }
 
+.limits summary {
+  cursor: pointer;
+}
+
 .limits ul {
   list-style: none;
-  margin: 0;
+  margin: 8px 0 0;
   padding: 0;
   display: grid;
   gap: 5px;
@@ -463,13 +451,6 @@ onBeforeUnmount(() => {
   font-weight: 700;
   font-size: 16px;
 }
-.limits .ver {
-  margin: 8px 0 0;
-  font-family: var(--font-num);
-  font-size: 10px;
-  color: var(--color-text-muted);
-}
-
 .bridge-pop-enter-active,
 .bridge-pop-leave-active {
   transition: opacity var(--motion-base) var(--easing-ease-out);

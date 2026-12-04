@@ -1,6 +1,6 @@
 <template>
   <div class="page-wrap">
-    <PageHeader pole="nutrition" title="记录饮食，拍一张就好">
+    <PageHeader pole="nutrition" title="饮食记录">
       <template #actions>
         <span class="chip" :class="recordedSlots === 3 ? 'ok' : recordedSlots ? 'part' : ''">
           <i class="dot"></i>{{ recordedSlots }} / 3 餐已记录
@@ -27,8 +27,7 @@
 
     <BaseCard class="capture-hero">
       <div class="hero-copy">
-        <span class="micro">Photo first</span>
-        <h2>{{ isToday ? '拍一张，记一顿' : '补记这一天的饮食' }}</h2>
+        <h2>{{ isToday ? '拍照记录' : '补记这一天的饮食' }}</h2>
         <div class="hero-meta">
           <span class="mode-chip" :class="{ ok: modelAvailable }">
             <i class="dot"></i>{{ recognitionLabel }}
@@ -45,15 +44,13 @@
 
     <BaseCard class="coverage-band">
       <div class="cov-summary">
-        <span class="micro">Structure</span>
         <div class="cov-title">
-          <h2>{{ isToday ? '今日' : '当天' }}类别覆盖</h2>
+          <h2>{{ isToday ? '今日' : '当天' }}已记录的食物类别</h2>
           <b>{{ summary.coverage.length }}</b><span>/ 8 类</span>
         </div>
-        <p class="cov-note">只统计记录里出现过的类别，不判断分量或营养摄入量。未记录不代表没吃。</p>
         <RouterLink to="/report" class="cov-link">看记录报告 <ArrowRight :size="14" /></RouterLink>
       </div>
-      <ul class="cov-list" :aria-label="`${isToday ? '今日' : '当天'}类别覆盖`">
+      <ul class="cov-list" :aria-label="`${isToday ? '今日' : '当天'}已记录的食物类别`">
         <li v-for="row in coverageRows" :key="row.name" :class="{ on: row.present }">
           <i aria-hidden="true"></i>{{ row.name }}
         </li>
@@ -635,7 +632,6 @@ function onEditSave(meal: Meal, value: { time: string; items: MealDraft[] }) {
 .cov-title h2{font-size:16px;font-weight:600;letter-spacing:-.015em;margin:0}
 .cov-title b{font-family:var(--font-num);font-size:34px;line-height:1;letter-spacing:-.045em;color:var(--color-ink);margin-left:4px;font-variant-numeric:tabular-nums}
 .cov-title span{font-size:12px;color:var(--color-text-muted)}
-.cov-note{font-size:11px;line-height:1.6;color:var(--color-text-muted);margin:8px 0 0}
 .cov-link{display:inline-flex;align-items:center;gap:4px;margin-top:9px;font-size:11.5px;font-weight:600;color:var(--color-accent)}
 .cov-link:hover{text-decoration:underline}
 .cov-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 14px}

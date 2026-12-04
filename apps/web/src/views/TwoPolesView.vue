@@ -28,7 +28,6 @@
           <h1>今日两仪</h1>
         </div>
       </div>
-      <p class="poles-note">左侧运动、右侧饮食；底部是两边的同期对照。</p>
       <div class="poles-meta">
         <span class="wk">第 {{ weekNo }} 周 · {{ dateLabel }}</span>
         <RouterLink to="/report" class="report-link">记录报告 <ArrowRight :size="13" /></RouterLink>
@@ -321,15 +320,8 @@ onBeforeUnmount(() => {
   line-height: 1.1;
   letter-spacing: -0.03em;
 }
-.poles-note {
-  flex: 1;
-  min-width: 0;
-  margin: 0 0 3px;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--color-text-muted);
-}
 .poles-meta {
+  margin-left: auto;
   display: flex;
   align-items: center;
   gap: 12px;

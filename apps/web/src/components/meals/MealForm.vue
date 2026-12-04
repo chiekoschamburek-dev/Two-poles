@@ -163,7 +163,7 @@ const sizeEls = ref<HTMLInputElement[]>([])
 
 const note = computed(() => props.editing
   ? `编辑${props.label}的时间与食物；份量可以留空。`
-  : (props.label === '晚餐' ? '晚餐还没记。没记只表示"未记录"，不代表没吃。' : `还没记录${props.label}。`))
+  : `还没记录${props.label}。`)
 
 onMounted(async () => {
   await nextTick()

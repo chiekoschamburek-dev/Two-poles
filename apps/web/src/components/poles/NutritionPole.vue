@@ -62,15 +62,14 @@
 
       <BaseCard variant="flush" class="block">
         <div class="block-head">
-          <span class="micro">今日类别覆盖</span>
+          <span class="micro">今日已记录的食物类别</span>
           <span class="head-meta">{{ summary.coverage.length }}/8 类</span>
         </div>
         <ul class="cov-grid">
           <li v-for="row in coverageRows" :key="row.name" :class="{ on: row.present }">
-            <i aria-hidden="true"></i>{{ row.name }}<span>{{ row.present ? '已出现' : '未出现' }}</span>
+            <i aria-hidden="true"></i>{{ row.name }}<span>{{ row.present ? '已记录' : '未记录' }}</span>
           </li>
         </ul>
-        <p class="fine-line">只统计类别是否出现过，不判断分量、烹调方式与油盐糖；未记录不代表没吃。</p>
       </BaseCard>
 
       <div class="metric-grid">
@@ -102,7 +101,7 @@
         <p>{{ latestText }}</p>
         <button type="button" class="text-action" @click="tab = 'log'">看全部记录 <ArrowRight :size="12" /></button>
       </div>
-      <p v-else class="fine-line">今天还没有餐食记录；空着是合法状态，想起来再记一笔也行。</p>
+      <p v-else class="fine-line">今天还没有餐食记录。</p>
     </section>
 
     <!-- ——— 本周 ——— -->
@@ -148,7 +147,7 @@
             <small>{{ cell.meals ? `${cell.meals} 条` : '未记' }}</small>
           </div>
         </div>
-        <p class="fine-line">圆点数量 = 当天记录条数（最多显示 3 个）；未记录的日子保持空白，不当作 0。</p>
+        <p class="fine-line">每个圆点代表一条记录，每天最多显示 3 个。</p>
       </BaseCard>
 
       <BaseCard variant="flush" class="block">
@@ -163,10 +162,8 @@
             <span class="cat-count">{{ row.count || '—' }}</span>
           </li>
         </ul>
-        <p class="fine-line">出现次数按记录条目累计，不代表分量或营养摄入量；出现得少不等于吃得不对。</p>
       </BaseCard>
 
-      <p class="fine-line">饮食记录只存这台设备；没有记录不等于没吃。</p>
     </section>
 
     <!-- ——— 记录 ——— -->
@@ -215,7 +212,7 @@
           <span class="empty-ic"><Utensils :size="17" /></span>
           <div>
             <strong>还没有餐食记录</strong>
-            <p>拍照或手动补录后会出现在这里；没有记录不等于没吃。</p>
+            <p>可拍照记录或手动补录。</p>
           </div>
         </div>
       </BaseCard>

@@ -121,7 +121,6 @@
         <p v-else class="empty-line">接下来 7 天都没有安排训练。可以在完整计划页手工加一项。</p>
       </BaseCard>
 
-      <p class="fine-line">训练记录来自跟练与反馈；未记录不等于没练。</p>
     </section>
 
     <!-- ——— 本周 ——— -->
@@ -203,7 +202,6 @@
         <p v-if="acwrNote" class="fine-line">{{ acwrNote }}</p>
       </BaseCard>
 
-      <p class="fine-line">计划与记录只统计这台设备上的数据；未记录不等于没练。</p>
     </section>
 
     <!-- ——— 记录 ——— -->
@@ -240,7 +238,7 @@
           <span class="empty-ic"><Dumbbell :size="17" /></span>
           <div>
             <strong>还没有训练记录</strong>
-            <p>跟练结束后会写回这里；没有记录不等于没练。</p>
+            <p>完成跟练后可在这里查看记录。</p>
           </div>
         </div>
       </BaseCard>

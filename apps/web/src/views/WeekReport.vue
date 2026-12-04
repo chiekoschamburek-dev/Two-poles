@@ -234,7 +234,7 @@ const stats = computed<StatItem[]>(() => {
       value: r.completedSessions,
       unit: '场',
       hint: r.completionRate === null
-        ? '未记录不等于没练'
+        ? '本周没有训练计划'
         : `计划记录覆盖率 ${Math.round((r.completionRate ?? 0) * 100)}%${r.offPlanSessions ? ` · 另有 ${r.offPlanSessions} 天不在计划日` : ''}`,
       tone: r.completedSessions ? 'accent' : 'default'
     },

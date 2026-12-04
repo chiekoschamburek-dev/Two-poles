@@ -3,7 +3,6 @@
     <PageHeader
       pole="movement"
       :title="trainingMode ? `${exercise.name} · 第 ${displaySet} 组` : '选择跟练方式'"
-      :subtitle="trainingMode === 'camera' ? '摄像头在本次跟练中持续开启。画面只在本机处理。' : trainingMode === 'timer' ? '计时与语音 · 摄像头关闭。' : '先选一种方式开始；跟练过程只在这台设备上计算。'"
     >
       <template #actions>
         <BaseButton variant="secondary" :icon="X" @click="onFinishClick">{{ trainingMode ? '结束并记录' : '返回' }}</BaseButton>
@@ -44,28 +43,24 @@
           >
             <span class="mc-icon"><Camera :size="18" aria-hidden="true" /></span>
             <strong>摄像头跟练</strong>
-            <span class="mc-desc">实时姿态识别，按组自动计数；画面只在本机处理，不上传。</span>
+            <span class="mc-desc">支持自动计数的动作会实时计数。画面在本机处理。</span>
             <span class="mc-meta" :class="{ warn: !store.privacy.cameraEnabled }">
-              {{ store.privacy.cameraEnabled ? '需要把手机架好，让人完整入镜' : '摄像头已在「设置 → 隐私」关闭' }}
+              {{ store.privacy.cameraEnabled ? '请让全身入镜' : '摄像头已在「设置 → 隐私」关闭' }}
             </span>
           </button>
           <button type="button" class="mode-card" @click="startTraining('timer')">
             <span class="mc-icon timer"><Play :size="18" aria-hidden="true" /></span>
             <strong>计时与语音</strong>
-            <span class="mc-desc">按计划时长推进，组间有语音节拍提示；摄像头保持关闭。</span>
-            <span class="mc-meta">不需要摄像头，随时可以手动结束这一组</span>
+            <span class="mc-desc">按计划计时，可手动结束本组。</span>
+            <span class="mc-meta">摄像头关闭</span>
           </button>
         </div>
 
-        <p class="gp-fine">摄像头跟练支持的动作会自动计数；没有可用时长的动作可以在进行中手动结束。</p>
       </template>
 
       <div v-else class="rest-state" role="status">
         <div class="rs-copy">
           <strong class="rs-title">{{ restTitle }}</strong>
-          <p>{{ dayItems.length
-            ? '想再动一动可以练个自由动作，也可以在计划页看看剩下的安排。'
-            : '不安排训练也是计划的一部分。想练就挑个自由动作，不计入计划完成率。' }}</p>
         </div>
         <div class="rs-actions">
           <RouterLink class="rs-card" to="/execution?exercise=大腿后侧拉伸">
@@ -92,8 +87,8 @@
         <div class="le-copy">
           <h2>动作库</h2>
           <p>{{ libraryCoverage.covered === libraryCoverage.total
-            ? `${libraryCoverage.total} 个动作的分步说明、器材要求与教学视频（外链，新页面打开）。`
-            : `${libraryCoverage.total} 个动作的分步说明与器材要求，其中 ${libraryCoverage.covered} 个配了 B 站教学视频（外链，新页面打开）。` }}</p>
+            ? `${libraryCoverage.total} 个动作的分步说明、器材与教学视频。`
+            : `${libraryCoverage.total} 个动作中有 ${libraryCoverage.covered} 个附教学视频。` }}</p>
         </div>
         <RouterLink to="/library" class="le-open">打开动作库 <ArrowRight :size="13" aria-hidden="true" /></RouterLink>
       </div>
@@ -113,8 +108,6 @@
           </a>
         </li>
       </ul>
-      <p v-if="!pendingItems.length" class="le-hint">今天还没有排训练；动作库里可以先看每个动作怎么做。</p>
-      <p v-else-if="!libraryLinks.length" class="le-hint">今天待练的动作暂时没有人工挑过的视频；打开动作库可以按名称筛出来，再自己去平台搜。</p>
     </BaseCard>
 
     <template v-else>
@@ -174,7 +167,6 @@
           {{ liveFinding.title }}<template v-if="liveFinding.measured !== null"> · {{ liveFinding.measured }}{{ liveFinding.unit ?? '' }}</template>
           <template v-if="liveFinding.confidence !== undefined"> · 置信 {{ liveFinding.confidence.toFixed(2) }}</template>
         </span>
-        <span class="lf-note">组内一致性结果，仅陈述测量，不评分；训练结束后可在动作分析页看完整曲线。</span>
         <label class="lf-toggle">
           <input type="checkbox" :checked="motionFeedbackEnabled" @change="toggleMotionFeedback(($event.target as HTMLInputElement).checked)" />
           语音提醒这条（默认关闭）
@@ -1391,12 +1383,10 @@ onUnmounted(() => {
 .mc-desc{font-size:12.5px;line-height:1.65;color:var(--color-text-muted)}
 .mc-meta{font-family:var(--font-num);font-size:11px;font-weight:600;color:var(--color-text-secondary);margin-top:2px}
 .mc-meta.warn{color:var(--color-caution)}
-.gp-fine{margin:12px 0 0;font-size:11.5px;line-height:1.6;color:var(--color-text-muted)}
 /* 没排课 / 已经练完：给两个出路，而不是把主按钮留在那儿等人点 */
 .rest-state{display:grid;gap:14px;padding:6px 0 2px}
 .rs-title{display:block;font-size:16px;color:var(--color-ink)}
 .rs-copy{min-width:0}
-.rs-copy p{margin:6px 0 0;font-size:12.5px;line-height:1.7;color:var(--color-text-muted)}
 .rs-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .rs-card{display:flex;align-items:center;gap:11px;padding:12px 14px;border-radius:var(--radius-lg);border:1px solid var(--color-border);background:var(--color-card);text-decoration:none;color:inherit;transition:border-color var(--motion-fast),background var(--motion-fast)}
 .rs-card:hover{border-color:var(--color-ink)}
@@ -1418,7 +1408,6 @@ onUnmounted(() => {
 .le-list a:hover .le-video-title{text-decoration:underline}
 .le-video-title{max-width:52ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .le-meta{flex:none;font-size:11px;font-weight:500;color:var(--color-text-muted)}
-.le-hint{font-size:12.5px;color:var(--color-text-muted);line-height:1.65;margin:14px 0 0;padding-top:14px;border-top:1px solid var(--color-divider)}
 .voice-status{margin:0 0 12px;font-size:13px;color:var(--color-text-muted);line-height:1.6}
 .chip{padding:7px 13px;border-radius:999px;font-size:12px;font-weight:600;color:var(--pole-movement-strong);background:var(--pole-movement-soft);transition:background var(--motion-fast),color var(--motion-fast),transform var(--motion-fast),box-shadow var(--motion-fast)}
 .chip.active{background:var(--pole-movement);color:var(--color-on-accent)}
@@ -1591,6 +1580,5 @@ onUnmounted(() => {
 .live-finding{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px;padding:8px 10px;border:1px solid var(--color-caution);border-radius:var(--radius-md);background:var(--color-caution-soft)}
 .lf-chip{font-size:11px;font-weight:600;color:var(--color-caution);font-variant-numeric:tabular-nums}
 .lf-chip.low{color:var(--color-text-muted);font-weight:500}
-.lf-note{flex:1;min-width:140px;font-size:9.5px;line-height:1.6;color:var(--color-text-muted)}
 .lf-toggle{display:inline-flex;align-items:center;gap:5px;font-size:9.5px;color:var(--color-text-secondary);cursor:pointer;white-space:nowrap}
 </style>

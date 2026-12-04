@@ -62,7 +62,7 @@
         </span>
       </li>
     </ul>
-    <p v-else-if="!open" class="empty">还没有 PB 记录。没有记录不等于没有成绩，只是这里还没填。</p>
+    <p v-else-if="!open" class="empty">还没有 PB 记录。</p>
   </section>
 </template>
 

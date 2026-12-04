@@ -4,7 +4,6 @@
     <PageHeader
       pole="movement"
       title="动作分析"
-      kicker="ANALYSIS · 训练后复盘"
       subtitle="从相册选视频，在本机查看动作测量、对比和原片回放。"
       flush
     >
@@ -14,7 +13,6 @@
           {{ precheckResult.verdict === 'degraded' ? '低置信度结果' : '分析完成' }}
         </StatusBadge>
       </template>
-      <template #lead>逐帧看 <em>动作</em><span>，不评分</span></template>
     </PageHeader>
 
     <MotionAnalysisProcess v-if="processStages.length" :stages="processStages" :samples="processSamples" :action="action"
