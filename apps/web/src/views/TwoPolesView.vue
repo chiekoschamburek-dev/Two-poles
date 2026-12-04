@@ -440,9 +440,7 @@ onBeforeUnmount(() => {
     background: var(--color-card);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-xl);
-    box-shadow:
-      0 -14px 30px -28px rgba(17, 22, 26, 0.55),
-      var(--inner-light);
+    box-shadow: var(--shadow-float-up), var(--inner-light);
     overflow: hidden;
   }
   .peek-inner {

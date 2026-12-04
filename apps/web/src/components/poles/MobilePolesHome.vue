@@ -269,7 +269,7 @@ const { ready: wellnessReady, card: wellnessCard, toggleCard: toggleWellnessCard
   border: 1px solid var(--color-border);
   border-radius: var(--radius-xl);
   background: var(--color-card);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  box-shadow: var(--inner-light);
 }
 .mh-card::before {
   content: '';

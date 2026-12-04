@@ -72,8 +72,10 @@ function select(option: { value: string; disabled?: boolean }) {
 .seg-btn.on {
   color: var(--color-ink);
   background: var(--color-card);
+  /* 选中态靠 1px 内描边分层；外投影在深色下由 --shadow-sm 归零，
+     之前的 rgba(21,24,27,.12) 字面量在 #1c2126 的卡上本来就看不见 */
   box-shadow:
-    0 1px 4px rgba(21, 24, 27, 0.12),
+    var(--shadow-sm),
     inset 0 0 0 1px var(--color-border);
 }
 .seg-btn:disabled {

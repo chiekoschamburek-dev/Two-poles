@@ -790,7 +790,7 @@ async function testNotification() {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-xl);
   background: var(--color-card);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  box-shadow: var(--inner-light);
 }
 .sup-card-head {
   display: flex;
@@ -1033,7 +1033,7 @@ async function testNotification() {
   background: var(--color-card);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-xl);
-  box-shadow: 0 30px 80px -40px rgba(11, 16, 20, 0.65);
+  box-shadow: var(--shadow-modal);
   overflow: hidden;
 }
 .sup-dlg-head {

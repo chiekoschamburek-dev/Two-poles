@@ -118,9 +118,7 @@ const items = computed<NavItem[]>(() => {
     -webkit-backdrop-filter: blur(16px) saturate(1.3);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-xl);
-    box-shadow:
-      0 12px 30px -20px rgba(17, 22, 26, 0.5),
-      var(--inner-light);
+    box-shadow: var(--shadow-float), var(--inner-light);
   }
 
   /* 极上下文：首项上方一小段极色，底栏本身仍保持单一纸面 */

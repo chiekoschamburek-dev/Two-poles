@@ -292,7 +292,7 @@ onUnmounted(() => {
   background: var(--color-card);
   border-radius: var(--radius-xl);
   border: 1px solid var(--color-border);
-  box-shadow: 0 30px 80px -40px rgba(11, 16, 20, 0.65);
+  box-shadow: var(--shadow-modal);
   overflow: hidden;
 }
 .dlg-head {
