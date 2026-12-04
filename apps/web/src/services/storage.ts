@@ -57,6 +57,9 @@ const KEYS = {
 
 export const STORAGE_KEYS = KEYS
 
+/** 助手主动消息按账号分 key，前缀单独导出给清理逻辑用 */
+export const ASSISTANT_PROACTIVE_KEY_PREFIX = 'twopoles.v1.assistantProactive'
+
 function storage(): Storage | null {
   try {
     return typeof localStorage === 'undefined' ? null : localStorage
@@ -268,6 +271,17 @@ export function clearStoredState() {
   for (const key of Object.values(KEYS)) removeKey(key)
   removeKey(LEGACY_KEY)
   removeKey(LEGACY_MODE_LOG_KEY)
+  // 主动消息是从记录推导出来的个人内容，清数据时一并删除（按账号分 key，不能只删固定 key）
+  const storageArea = storage()
+  if (!storageArea) return
+  try {
+    for (let index = storageArea.length - 1; index >= 0; index -= 1) {
+      const key = storageArea.key(index)
+      if (key?.startsWith(ASSISTANT_PROACTIVE_KEY_PREFIX)) storageArea.removeItem(key)
+    }
+  } catch {
+    // 隐私模式下读不到 key 列表时，至少固定 key 已清
+  }
 }
 
 export function readSyncMeta(): SyncMeta | null {

@@ -28,7 +28,7 @@
       <span>{{ syncProblem }} · 去处理</span>
     </button>
     <WellnessDock />
-    <AssistantDialog :open="assistantOpen" @close="closeAssistant" />
+    <AssistantHost :open="assistantOpen" @open="openAssistant" @close="closeAssistant" />
     <PlanDraftDialog />
     <ToastRegion />
   </div>
@@ -44,13 +44,14 @@ import MobileNav from './MobileNav.vue'
 import ToastRegion from '../common/ToastRegion.vue'
 import PlanDraftDialog from '../common/PlanDraftDialog.vue'
 import WellnessDock from '@/components/wellness/WellnessDock.vue'
-import AssistantDialog from '@/components/assistant/AssistantDialog.vue'
+import AssistantHost from '@/components/assistant/AssistantHost.vue'
 import PoleMark from '@/components/poles/PoleMark.vue'
 import WelcomeView from '@/views/WelcomeView.vue'
 import { useAppStore } from '@/stores/app'
 import { useWellnessDock } from '@/composables/useWellnessDock'
 import { startSupplementScheduler } from '@/composables/useSupplementReminders'
 import { initDietFeedback, stopDietFeedback } from '@/composables/useDietFeedback'
+import { initAssistantProactive, stopAssistantProactive } from '@/composables/useAssistantProactive'
 import { resetBodyScroll } from '@/services/scrollLock'
 import { checkAppUpdate, markUpdateNotified, shouldNotifyUpdate } from '@/services/appUpdate'
 import { syncState } from '@/services/sync'
@@ -68,9 +69,16 @@ function openAssistant() {
 
 function closeAssistant() {
   assistantOpen.value = false
-  if (window.matchMedia('(max-width: 1099px)').matches) {
-    void nextTick(() => document.querySelector<HTMLButtonElement>('.topbar .menu-btn')?.focus())
-  }
+  // 关掉浮层后把焦点还给入口：手机是悬浮按钮，桌面是图标脊上的助手
+  void nextTick(() => {
+    if (window.matchMedia('(max-width: 1099px)').matches) {
+      const fab = document.getElementById('assistant-fab')
+      if (fab) fab.focus()
+      else document.querySelector<HTMLButtonElement>('.topbar .menu-btn')?.focus()
+    } else {
+      document.getElementById('rail-assistant')?.focus()
+    }
+  })
 }
 
 /** 冲突优先于状态：冲突不会自己消失，必须去设置页处理 */
@@ -149,11 +157,14 @@ onMounted(() => {
   })
   // 饮食反馈自己 watch 餐食变更并弹 Toast，只需要在数据就绪后启动一次
   initDietFeedback()
+  // 主动提醒放在饮食反馈之后：同一条饮食结论先由 Toast 认领，小卡片不会重复弹
+  initAssistantProactive()
 })
 
 onBeforeUnmount(() => {
   stopSupplements?.()
   stopDietFeedback()
+  stopAssistantProactive()
 })
 </script>
 

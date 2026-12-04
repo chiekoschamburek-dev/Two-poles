@@ -1,0 +1,809 @@
+<template>
+  <Teleport to="body">
+    <!--
+      悬浮助手：不再用原生 <dialog> 的模态顶层级。
+      面板固定右下角，像 Tips 一样浮在页面上方；不锁 body 滚动，也不拦页面点击。
+    -->
+    <Transition name="assistant-pop">
+      <section
+        v-if="open"
+        id="personal-assistant"
+        ref="panelEl"
+        class="assistant-float"
+        role="dialog"
+        aria-modal="false"
+        aria-labelledby="assistant-title"
+        tabindex="-1"
+      >
+        <header class="assistant-head">
+          <div class="assistant-mark"><Bot :size="20" aria-hidden="true" /></div>
+          <div class="assistant-title">
+            <h2 id="assistant-title">两仪助手</h2>
+            <p>{{ statusLine }}</p>
+          </div>
+          <button type="button" class="icon-button" title="新对话" aria-label="新对话"
+            :disabled="!hasConversation" @click="resetConversation">
+            <SquarePen :size="18" aria-hidden="true" />
+          </button>
+          <button type="button" class="icon-button" title="收起助手" aria-label="收起助手" @click="close">
+            <ChevronDown :size="20" aria-hidden="true" />
+          </button>
+        </header>
+
+        <div ref="conversation" class="conversation" role="log" aria-label="助手对话" aria-live="polite">
+          <div v-if="!timeline.length && !busy" class="intro">
+            <h3>今天想聊什么？</h3>
+            <p class="intro-copy">我会看你的计划、饮食和补剂记录；发现值得说的事，也会主动开口。</p>
+            <div class="suggestions">
+              <button v-for="idea in ideas" :key="idea" type="button" @click="useIdea(idea)">{{ idea }}</button>
+            </div>
+          </div>
+
+          <article
+            v-for="message in timeline"
+            :key="message.key"
+            class="message"
+            :class="[message.role, { proactive: message.proactive }]"
+            :aria-label="message.role === 'user' ? '你' : '两仪助手'"
+          >
+            <p v-if="message.proactive" class="message-label">
+              <Sparkles :size="12" aria-hidden="true" />主动提醒 · {{ formatTime(message.at) }}
+            </p>
+            <p v-if="message.photoName" class="image-name"><Image :size="14" aria-hidden="true" />{{ message.photoName }}</p>
+            <p class="message-text">{{ message.text }}</p>
+            <div v-if="message.proactive && message.findings?.length" class="message-links">
+              <button v-for="finding in uniqueLinks(message.findings)" :key="finding.id" type="button" @click="go(finding.route)">
+                {{ finding.actionLabel }}
+              </button>
+            </div>
+            <div v-if="message.change" class="change">
+              <strong>{{ message.change.label }}</strong>
+              <div v-if="message.changeState === 'pending'" class="change-actions">
+                <BaseButton size="sm" :disabled="busy" @click="applyChange(message)">应用修改</BaseButton>
+                <button type="button" class="text-button" @click="message.changeState = 'discarded'">暂不修改</button>
+              </div>
+              <small v-else-if="message.changeState" :class="{ error: message.changeState === 'stale' }">{{ changeStatus[message.changeState] }}</small>
+            </div>
+          </article>
+          <p v-if="busy" class="working" role="status">正在整理答复…</p>
+        </div>
+
+        <form class="composer" @submit.prevent="send">
+          <p v-if="error" class="error" role="alert">{{ error }}</p>
+          <p v-if="!modelReady" class="model-state" role="status">
+            {{ checking ? '正在检查 AI 服务…' : 'AI 服务暂不可用。' }}
+            <button v-if="!checking" type="button" class="text-button" @click="checkModel">重新检查</button>
+            <RouterLink v-if="!checking" to="/settings" @click="close">模型设置</RouterLink>
+          </p>
+          <div v-if="photo" class="attachment">
+            <img :src="photo.url" alt="" />
+            <span>{{ photo.name }}</span>
+            <button type="button" class="icon-button" aria-label="移除图片" @click="photo = null"><X :size="16" aria-hidden="true" /></button>
+          </div>
+          <textarea
+            ref="inputEl"
+            v-model="input"
+            rows="2"
+            maxlength="1500"
+            aria-label="给助手发消息"
+            enterkeyhint="send"
+            placeholder="问训练、饮食，或告诉我想改什么"
+            @keydown.enter="handleEnter"
+            @focus="onInputFocus"
+          />
+          <div class="composer-actions">
+            <input ref="fileEl" type="file" accept="image/*" hidden @change="attachPhoto" />
+            <button type="button" class="icon-button" title="添加图片" aria-label="添加图片" :disabled="reading || busy" @click="fileEl?.click()">
+              <Paperclip :size="19" aria-hidden="true" />
+            </button>
+            <label><input v-model="includeData" type="checkbox" :disabled="busy" /> 参考我的记录</label>
+            <BaseButton v-if="busy" type="button" variant="secondary" size="sm" @click="cancel">停止</BaseButton>
+            <BaseButton v-else type="submit" size="sm" :icon="ArrowUp" :disabled="!canSend">发送</BaseButton>
+          </div>
+          <p class="sharing">发送会使用现有 AI 服务。勾选后会发送相关档案与记录，图片仅随本条消息发送。</p>
+        </form>
+      </section>
+    </Transition>
+
+    <!-- 主动提醒小卡片：默认不弹，只有规则引擎发现值得说的事才出现 -->
+    <Transition name="assistant-bubble">
+      <aside v-if="!open && !wellnessModalOpen && bubble" class="assistant-bubble" role="region" aria-label="两仪助手主动提醒">
+        <button type="button" class="bubble-open" @click="emit('open')">
+          <span class="bubble-mark"><Bot :size="16" aria-hidden="true" /></span>
+          <span class="bubble-copy">
+            <strong>两仪助手 · {{ formatTime(bubble.at) }}</strong>
+            <span class="bubble-text">{{ bubble.text }}</span>
+          </span>
+        </button>
+        <div class="bubble-actions">
+          <button type="button" class="bubble-primary" @click="emit('open')">展开对话</button>
+          <button type="button" @click="dismissBubble">先不用</button>
+          <button type="button" class="bubble-x" aria-label="关闭这条提醒" @click="dismissBubble">
+            <X :size="14" aria-hidden="true" />
+          </button>
+        </div>
+      </aside>
+    </Transition>
+
+    <!-- 手机/平板没有左侧图标脊，用悬浮按钮进入助手 -->
+    <button
+      v-if="!open && !wellnessModalOpen"
+      id="assistant-fab"
+      type="button"
+      class="assistant-fab"
+      title="两仪助手"
+      aria-label="打开两仪助手"
+      aria-haspopup="dialog"
+      aria-controls="personal-assistant"
+      @click="emit('open')"
+    >
+      <Bot :size="22" aria-hidden="true" />
+      <span v-if="unread" class="fab-badge" aria-hidden="true">{{ unread > 9 ? '9+' : unread }}</span>
+    </button>
+  </Teleport>
+</template>
+
+<script setup lang="ts">
+import { ArrowUp, Bot, ChevronDown, Image, Paperclip, Sparkles, SquarePen, X } from 'lucide-vue-next'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import BaseButton from '@/components/common/BaseButton.vue'
+import { useSupplementReminders } from '@/composables/useSupplementReminders'
+import { useAssistantProactive, type ProactiveLink } from '@/composables/useAssistantProactive'
+import { useWellnessDock } from '@/composables/useWellnessDock'
+import { askAssistant, type AssistantContext } from '@/services/assistant'
+import { canUseLlm, usingDefault, type LlmMessage } from '@/services/llm'
+import { syncState } from '@/services/sync'
+import { useAppStore } from '@/stores/app'
+import { prepareModelImage } from '@/utils/modelImage'
+
+const props = defineProps<{ open: boolean }>()
+const emit = defineEmits<{ (e: 'close'): void; (e: 'open'): void }>()
+
+const store = useAppStore()
+const route = useRoute()
+const router = useRouter()
+const { reminders, toggleReminder } = useSupplementReminders()
+const { history: proactiveHistory, bubble, unread, setPanelOpen, dismissBubble } = useAssistantProactive()
+const { modalOpen: wellnessModalOpen } = useWellnessDock()
+const owner = computed(() => syncState.user?.id || store.userProfile?.id || 'demo-user')
+
+const panelEl = ref<HTMLElement>()
+const conversation = ref<HTMLElement>()
+const inputEl = ref<HTMLTextAreaElement>()
+const fileEl = ref<HTMLInputElement>()
+const input = ref('')
+const photo = ref<{ name: string; url: string } | null>(null)
+const includeData = ref(true)
+const reading = ref(false)
+const busy = ref(false)
+const checking = ref(false)
+const error = ref('')
+const modelReady = computed(() => canUseLlm(store.llmConfig, store.llmDefault))
+const canSend = computed(() => !reading.value && !busy.value && modelReady.value && !!(input.value.trim() || photo.value))
+const ideas = ['看看这周的训练安排', '回顾最近的饮食', '把主题改为深色']
+const changeStatus = { applied: '已应用', discarded: '未应用', stale: '相关记录已变化，请重新发出指令。' }
+const statusLine = computed(() => {
+  if (!modelReady.value) return checking.value ? '正在检查 AI 服务…' : 'AI 服务暂不可用'
+  if (busy.value) return '正在整理答复…'
+  return unread.value ? `${unread.value} 条主动提醒` : '会看计划、饮食和补剂'
+})
+
+interface ChatMessage {
+  id: number
+  role: 'user' | 'assistant'
+  text: string
+  at: number
+  photoName?: string
+  change?: NonNullable<Awaited<ReturnType<typeof askAssistant>>['change']>
+  changeState?: 'pending' | keyof typeof changeStatus
+  owner?: string
+  usedData?: boolean
+}
+
+interface TimelineMessage extends ChatMessage {
+  key: string
+  proactive?: boolean
+  findings?: ProactiveLink[]
+  /** 本地消息的原始响应式对象：修改状态要写回它，时间线副本只负责展示 */
+  source?: ChatMessage
+}
+
+const messages = ref<ChatMessage[]>([])
+/** 点「新对话」后只隐藏此前的主动提醒，不删除历史；新提醒仍会进来 */
+const conversationStart = ref(0)
+let messageId = 0
+let selection = 0
+let request: AbortController | null = null
+let openAnnounced = false
+
+/** 主动消息与本次对话按时间合并；主动消息只读，修改动作只存在于本地消息 */
+const timeline = computed<TimelineMessage[]>(() => {
+  const local: TimelineMessage[] = messages.value.map(message => ({ ...message, key: `m-${message.id}`, source: message }))
+  const proactive: TimelineMessage[] = proactiveHistory.value
+    .filter(message => message.at > conversationStart.value)
+    .map(message => ({
+      id: -1,
+      key: `p-${message.id}`,
+      role: 'assistant',
+      text: message.text,
+      at: message.at,
+      proactive: true,
+      findings: message.findings,
+      usedData: true
+    }))
+  return [...proactive, ...local].sort((a, b) => a.at - b.at)
+})
+const hasConversation = computed(() =>
+  !!messages.value.length || !!input.value || !!photo.value || timeline.value.length > 0)
+
+watch(() => props.open, async open => {
+  if (!open) {
+    setPanelOpen(false)
+    openAnnounced = false
+    return
+  }
+  setPanelOpen(true)
+  if (usingDefault(store.llmConfig) && !modelReady.value) void checkModel()
+  await nextTick()
+  panelEl.value?.focus({ preventScroll: true })
+  // 手机上不要一打开就弹键盘：先让人读主动消息；桌面端直接进入输入状态
+  if (!openAnnounced) {
+    openAnnounced = true
+    if (!window.matchMedia('(max-width: 767px)').matches) inputEl.value?.focus({ preventScroll: true })
+  }
+  scrollToLatest(true)
+})
+
+watch(() => proactiveHistory.value.length, () => {
+  if (props.open) scrollToLatest()
+})
+
+watch([() => syncState.user?.id, owner], () => {
+  resetConversation()
+  close()
+}, { flush: 'sync' })
+
+// 换页时收起浮层：它只是主界面之上的一层，不跟着路由一起搬走
+watch(() => route.fullPath, () => {
+  if (props.open) close()
+})
+
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown)
+  cancel()
+  selection++
+  setPanelOpen(false)
+})
+
+function onKeydown(event: KeyboardEvent) {
+  if (event.key !== 'Escape' || !props.open) return
+  event.preventDefault()
+  close()
+}
+
+async function checkModel() {
+  if (checking.value) return
+  checking.value = true
+  try { await store.refreshLlmStatus() }
+  finally { checking.value = false }
+}
+
+function close() {
+  emit('close')
+}
+
+function cancel() {
+  request?.abort()
+  request = null
+  busy.value = false
+}
+
+function resetConversation() {
+  cancel()
+  selection++
+  reading.value = false
+  messages.value = []
+  input.value = ''
+  error.value = ''
+  photo.value = null
+  conversationStart.value = Date.now()
+}
+
+function useIdea(idea: string) {
+  input.value = idea
+  inputEl.value?.focus()
+}
+
+function handleEnter(event: KeyboardEvent) {
+  if (event.isComposing || event.keyCode === 229 || event.shiftKey) return
+  event.preventDefault()
+  void send()
+}
+
+function onInputFocus() {
+  // 手机键盘弹出后，保证输入区留在可视区域
+  window.setTimeout(() => inputEl.value?.scrollIntoView({ block: 'nearest' }), 260)
+}
+
+async function attachPhoto(event: Event) {
+  const picker = event.target as HTMLInputElement
+  const file = picker.files?.[0]
+  picker.value = ''
+  if (!file) return
+  const attempt = ++selection
+  reading.value = true
+  error.value = ''
+  try {
+    const url = await prepareModelImage(file)
+    if (attempt === selection) photo.value = { url, name: file.name }
+  } catch (cause) {
+    if (attempt === selection) error.value = cause instanceof Error ? cause.message : '无法读取图片。'
+  } finally {
+    if (attempt === selection) reading.value = false
+  }
+}
+
+function scrollToLatest(force = false) {
+  void nextTick(() => {
+    const el = conversation.value
+    if (!el) return
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 140
+    if (force || nearBottom) el.scrollTop = el.scrollHeight
+  })
+}
+
+/** 同一目的地只留一个按钮：三条饮食结论不必出现三个「看饮食」 */
+function uniqueLinks(findings: ProactiveLink[] | undefined): ProactiveLink[] {
+  if (!findings?.length) return []
+  const seen = new Set<string>()
+  return findings.filter(finding => {
+    if (seen.has(finding.route)) return false
+    seen.add(finding.route)
+    return true
+  })
+}
+
+function formatTime(at: number): string {
+  const date = new Date(at)
+  if (!Number.isFinite(date.getTime())) return ''
+  const time = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+  const today = new Date()
+  return date.toDateString() === today.toDateString() ? time : `${date.getMonth() + 1}-${date.getDate()} ${time}`
+}
+
+function go(route: ProactiveLink['route']) {
+  close()
+  void router.push(route)
+}
+
+async function send() {
+  if (!canSend.value || !props.open) return
+  const attached = photo.value
+  const question = input.value.trim() || '看看这张图片。'
+  const withRecords = includeData.value
+  const history: LlmMessage[] = timeline.value
+    .filter(message => withRecords || !message.proactive)
+    .filter(message => withRecords || !message.usedData)
+    .slice(-8)
+    .map(message => ({
+      role: message.role,
+      content: message.text + (message.changeState === 'applied' ? `\n用户已应用：${message.change?.label}` : '')
+    }))
+  const controller = new AbortController()
+  const currentOwner = owner.value
+  const context: AssistantContext = {
+    store, owner: currentOwner,
+    get reminders() { return reminders.value },
+    setReminder: (id, enabled) => {
+      if (reminders.value.some(row => row.id === id && row.enabled !== enabled)) toggleReminder(id)
+    }
+  }
+  request = controller
+  busy.value = true
+  error.value = ''
+  messages.value.push({ id: ++messageId, role: 'user', text: question, at: Date.now(), photoName: attached?.name, usedData: withRecords })
+  input.value = ''
+  photo.value = null
+  scrollToLatest(true)
+  const timeout = setTimeout(() => controller.abort(), 120_000)
+  try {
+    const result = await askAssistant({ config: store.llmConfig, context, includeData: withRecords,
+      history, question, photo: attached?.url, signal: controller.signal })
+    if (request !== controller || owner.value !== currentOwner) return
+    messages.value.push({ id: ++messageId, role: 'assistant', text: result.message + (result.invalidChange ? '\n这项修改无法应用，请核对目标后重试。' : ''),
+      at: Date.now(), change: result.change ?? undefined, changeState: result.change ? 'pending' : undefined, owner: currentOwner, usedData: withRecords })
+  } catch (cause) {
+    if (request !== controller) return
+    error.value = controller.signal.aborted ? 'AI 回复超时，请重试。' : cause instanceof Error ? cause.message : '无法获取 AI 回复。'
+    input.value ||= question
+    photo.value = attached
+    messages.value.pop()
+  } finally {
+    clearTimeout(timeout)
+    if (request === controller) {
+      cancel()
+      scrollToLatest()
+    }
+  }
+}
+
+function applyChange(message: TimelineMessage) {
+  const target = message.source ?? message
+  if (target.changeState !== 'pending' || !target.change || target.owner !== owner.value) return
+  target.changeState = target.change.apply() ? 'applied' : 'stale'
+}
+</script>
+
+<style scoped>
+/* ——— 悬浮聊天面板 ——— */
+.assistant-float {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  /* 比页面模态低一档：弹窗打开时让位，但仍在普通内容和遮罩之上 */
+  z-index: calc(var(--z-modal) - 10);
+  width: min(480px, calc(100vw - 40px));
+  height: min(760px, calc(100dvh - 40px));
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+  background: var(--surface-glass-strong);
+  backdrop-filter: blur(20px) saturate(1.35);
+  -webkit-backdrop-filter: blur(20px) saturate(1.35);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  box-shadow:
+    0 32px 80px -32px rgba(11, 16, 20, 0.66),
+    0 2px 10px rgba(11, 16, 20, 0.16),
+    var(--inner-light);
+  outline: none;
+  transform-origin: bottom right;
+}
+
+.assistant-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--color-divider);
+}
+.assistant-mark {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  flex: none;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+.assistant-title { flex: 1; min-width: 0; }
+.assistant-title h2 { margin: 0; font-size: 17px; font-weight: 650; color: var(--color-ink); line-height: 1.2; }
+.assistant-title p {
+  margin: 2px 0 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  flex: none;
+  color: var(--color-text-secondary);
+}
+.icon-button:hover { background: var(--color-neutral-soft); color: var(--color-ink); }
+.icon-button:disabled { opacity: .45; }
+
+.conversation {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px 16px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  scrollbar-gutter: stable;
+}
+.intro { margin: auto 0; padding: 8px 2px; color: var(--color-ink); }
+.intro h3 { font-size: 22px; margin: 0 0 8px; }
+.intro-copy { margin: 0 0 16px; font-size: 12.5px; line-height: 1.6; color: var(--color-text-muted); }
+.suggestions { display: grid; gap: 8px; }
+.suggestions button {
+  text-align: left;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: var(--color-card);
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  transition: border-color var(--motion-fast), color var(--motion-fast);
+}
+.suggestions button:hover { border-color: var(--color-ink); color: var(--color-ink); }
+
+.message {
+  max-width: 92%;
+  align-self: flex-start;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--color-neutral-soft);
+  color: var(--color-text-primary);
+  font-size: 14px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.message.user {
+  align-self: flex-end;
+  background: var(--color-accent-soft);
+  border: 1px solid var(--color-accent-line);
+}
+.message.proactive {
+  max-width: 100%;
+  background:
+    linear-gradient(135deg, var(--color-accent-soft) 0%, var(--color-card) 72%);
+  border: 1px solid var(--color-accent-line);
+}
+.message .message-text { margin: 0; white-space: pre-wrap; }
+.message-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0 0 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  color: var(--color-accent-strong);
+}
+.message .image-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 4px;
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+.message-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+.message-links button {
+  padding: 5px 9px;
+  border: 1px solid var(--color-accent-line);
+  border-radius: 999px;
+  background: var(--color-card);
+  color: var(--color-accent-strong);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.message-links button:hover { border-color: var(--color-accent); }
+
+.change { display: grid; gap: 8px; margin-top: 10px; padding: 10px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-card); }
+.change-actions, .composer-actions { display: flex; align-items: center; gap: 10px; }
+.text-button, .model-state a { color: var(--color-accent); font-size: 12px; text-decoration: underline; }
+.working, .model-state, .sharing { margin: 0; color: var(--color-text-muted); font-size: 12px; }
+.working { padding-left: 2px; }
+
+.composer {
+  display: grid;
+  gap: 8px;
+  padding: 10px 14px calc(12px + var(--safe-bottom, 0px));
+  border-top: 1px solid var(--color-divider);
+  background: color-mix(in srgb, var(--color-card) 78%, transparent);
+}
+.composer textarea {
+  width: 100%;
+  min-height: 54px;
+  max-height: 26vh;
+  resize: none;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.composer textarea::placeholder { color: var(--color-text-muted); }
+.composer-actions label { flex: 1; display: flex; align-items: center; gap: 5px; color: var(--color-text-secondary); font-size: 12px; }
+.model-state { display: flex; flex-wrap: wrap; gap: 9px; }
+.attachment { display: flex; gap: 8px; align-items: center; padding: 4px 6px; background: var(--color-neutral-soft); border-radius: 8px; font-size: 12px; }
+.attachment img { width: 34px; height: 34px; border-radius: 6px; object-fit: cover; }
+.attachment span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.error { margin: 0; color: var(--color-danger); font-size: 12px; overflow-wrap: anywhere; }
+
+/* ——— 主动提醒小卡片 ——— */
+.assistant-bubble {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  /* 低于模态遮罩：任何页面弹窗打开时，提醒卡片不会压在弹窗上面 */
+  z-index: calc(var(--z-modal-backdrop) - 1);
+  width: min(370px, calc(100vw - 32px));
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  background: var(--surface-glass-strong);
+  backdrop-filter: blur(16px) saturate(1.3);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  box-shadow:
+    0 26px 60px -28px rgba(11, 16, 20, 0.62),
+    0 2px 8px rgba(11, 16, 20, 0.14),
+    var(--inner-light);
+  transform-origin: bottom right;
+}
+.bubble-open {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  border-radius: 10px;
+}
+.bubble-open:hover { background: var(--color-neutral-soft); }
+.bubble-mark {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin: 2px 0 0 2px;
+  border-radius: 9px;
+  flex: none;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+.bubble-copy { display: grid; gap: 3px; min-width: 0; }
+.bubble-copy strong { font-size: 11px; font-weight: 650; letter-spacing: .03em; color: var(--color-accent-strong); }
+.bubble-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--color-text-primary);
+  white-space: pre-wrap;
+}
+.bubble-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 42px;
+}
+.bubble-actions button {
+  padding: 5px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+.bubble-actions button:hover { background: var(--color-neutral-soft); color: var(--color-ink); }
+.bubble-actions .bubble-primary {
+  border: 1px solid var(--color-accent-line);
+  background: var(--color-card);
+  color: var(--color-accent-strong);
+}
+.bubble-actions .bubble-x { margin-left: auto; width: 26px; height: 26px; padding: 0; display: grid; place-items: center; }
+
+/* ——— 手机/平板入口 ——— */
+.assistant-fab {
+  display: none;
+  place-items: center;
+  position: fixed;
+  right: 16px;
+  bottom: 18px;
+  z-index: calc(var(--z-modal-backdrop) - 1);
+  width: 50px;
+  height: 50px;
+  border-radius: 16px;
+  border: 1px solid var(--color-border);
+  background: var(--surface-glass-strong);
+  backdrop-filter: blur(16px) saturate(1.3);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3);
+  color: var(--color-accent);
+  box-shadow:
+    0 18px 38px -20px rgba(11, 16, 20, 0.55),
+    0 2px 8px rgba(11, 16, 20, 0.14),
+    var(--inner-light);
+}
+.assistant-fab:hover { color: var(--color-accent-strong); }
+.fab-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  border: 2px solid var(--color-bg);
+  background: var(--color-danger);
+  color: var(--color-on-danger);
+  font-family: var(--font-num);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* 进场动画都从右下角长出来，和 Tips 小卡片同一套手感 */
+.assistant-pop-enter-active,
+.assistant-pop-leave-active,
+.assistant-bubble-enter-active,
+.assistant-bubble-leave-active {
+  transition: opacity var(--motion-base) var(--easing-ease-out), transform var(--motion-base) var(--easing-ease-out);
+}
+.assistant-pop-enter-from,
+.assistant-pop-leave-to { opacity: 0; transform: translateY(10px) scale(.98); }
+.assistant-bubble-enter-from,
+.assistant-bubble-leave-to { opacity: 0; transform: translateY(8px) scale(.98); }
+
+@media (max-width: 1099px) {
+  .assistant-fab { display: grid; }
+  .assistant-float {
+    right: 16px;
+    bottom: 16px;
+    width: min(460px, calc(100vw - 32px));
+    height: min(720px, calc(100dvh - 32px));
+  }
+  .assistant-bubble {
+    right: 16px;
+    bottom: 82px;
+    width: min(370px, calc(100vw - 32px));
+  }
+}
+
+@media (max-width: 767px) {
+  .assistant-float {
+    left: 8px;
+    right: 8px;
+    bottom: calc(var(--mobile-nav-height) + var(--safe-bottom) + 8px);
+    width: auto;
+    height: min(72dvh, 640px);
+    max-height: calc(100dvh - var(--mobile-nav-height) - var(--safe-bottom) - 24px);
+    border-radius: 18px;
+    transform-origin: bottom center;
+  }
+  .assistant-bubble {
+    left: 10px;
+    right: 10px;
+    bottom: calc(var(--mobile-nav-height) + var(--safe-bottom) + 72px);
+    width: auto;
+  }
+  .assistant-fab {
+    right: 14px;
+    bottom: calc(var(--mobile-nav-height) + var(--safe-bottom) + 14px);
+  }
+  .assistant-head { padding: 10px 12px; }
+  .assistant-title h2 { font-size: 16px; }
+  .conversation { padding: 14px 12px 8px; }
+  .composer { padding: 9px 12px calc(10px + var(--safe-bottom, 0px)); }
+  /* 16px 避免 iOS 聚焦时自动放大页面 */
+  .composer textarea { font-size: 16px; }
+  .sharing { font-size: 10.5px; }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .assistant-float,
+  .assistant-bubble,
+  .assistant-fab {
+    background: var(--color-card);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .assistant-pop-enter-active,
+  .assistant-pop-leave-active,
+  .assistant-bubble-enter-active,
+  .assistant-bubble-leave-active { transition: none; }
+}
+</style>

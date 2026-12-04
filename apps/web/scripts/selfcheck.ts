@@ -19,7 +19,9 @@ import { buildDietPhraseMessages, validateDietPhrases } from '@/services/llm'
 import { dayIntakeFacts, dietFindings, limitImmediate, meetsImmediateGate, meetsSummaryGate, DIET_THRESHOLDS, DIET_RULE_VERSION } from '@/services/dietFeedbackRules'
 import { estimateEnergy, foodTable, isMixedFood, FOOD_SOURCE_LABEL, resolveUnitGrams, searchFoods, unitKey } from '@/services/foodComposition'
 import { validateRecognitionObject, validateRecognitionText } from '@/services/foodRecognition'
-import { askAssistant, assistantSnapshot, prepareAssistantChange, type AssistantContext } from '@/services/assistant'
+import { askAssistant, assistantSnapshot, prepareAssistantChange, resolveCancelIntent, type AssistantContext } from '@/services/assistant'
+import { collectProactiveFindings, composeProactiveMessage } from '@/services/assistantProactive'
+import type { SupplementReminder } from '@/composables/useSupplementReminders'
 import { activeExercises, CAMERA_COUNTABLE, exercises, EXERCISE_CATALOG_VERSION, findExercise, gateReason } from '@/services/exercises'
 import { EXERCISE_VIDEOS, providerLabel, providerSearchUrl, videoCatalogProblems, videoCoverage, videoUrl, videosForExercise } from '@/services/exerciseVideos'
 import { applyPlanOverrides, getDemoExercise, getPhaseText, guideExercise, readPlanOverrides, summarizeSession } from '@/services/demoCameraService'
@@ -408,6 +410,14 @@ ok('调整原因被记录', plan.reason.includes('测试批量改') && plan.reas
 const manualPlan = store.addManualItem(plan.id, { date: '2026-10-13', exerciseName: '球场往返跑', minutes: 25 })
 ok('手工录入可用且不依赖自动推荐', !!manualPlan && plan.items.some(i => i.exerciseName === '球场往返跑'))
 
+const beforeCancel = plan.version
+const removedManual = store.removePlanItems(plan.id, [manualPlan!.id], '测试取消计划项')
+ok('取消未完成项生成新版本，已完成项保留',
+  !!removedManual?.length && plan.version === beforeCancel + 1
+  && !plan.items.some(i => i.id === manualPlan!.id)
+  && plan.items.find(i => i.id === firstItem.id)?.completed === true)
+ok('取消已完成项不会生效', store.removePlanItems(plan.id, [firstItem.id], '测试') === null)
+
 store.setPlanCompletionStyle('strike')
 ok('完成样式偏好落盘', store.planCompletionStyle === 'strike'
   && JSON.parse(mem.get(STORAGE_KEYS.meta) || '{}').planCompletionStyle === 'strike')
@@ -419,7 +429,8 @@ ok('周二仍是休息日', !isPlanDay(iso(1), p({})))
 
 const persistedPlans = JSON.parse(mem.get('twopoles.v1.plans') || '[]')
 const persistedHistory = JSON.parse(mem.get('twopoles.v1.planHistory') || '[]')
-ok('计划与历史一起落盘', persistedPlans.length === 1 && persistedHistory.length === 3,
+// 完成标记 / 批量调整 / 手工录入 / 取消计划项各留下一个历史版本
+ok('计划与历史一起落盘', persistedPlans.length === 1 && persistedHistory.length === 4,
   `plans=${persistedPlans.length} history=${persistedHistory.length}`)
 ok('历史版本也不带模式字段', persistedHistory.every((pl: Plan) => !('mode' in pl)))
 ok('状态按类别拆 key 而不是一个大对象', !mem.has('twopoles_state') && mem.has('twopoles.v1.sessions') && mem.has('twopoles.v1.meals'))
@@ -4077,6 +4088,46 @@ console.log('\n两仪助手 · 资料范围与修改预览')
     prepareAssistantChange(context, { ...action, planId: 'foreign-plan' }) === null
     && prepareAssistantChange(context, { ...action, date: '2026-10-19' }) === null
     && prepareAssistantChange(context, { type: 'profile', key: 'id', value: 'u-other' }) === null)
+  const cancelOpenA: PlanItem = { ...item, id: 'cancel-a', planId: 'cancel-plan', exerciseName: '水瓶弯举' }
+  const cancelOpenB: PlanItem = { ...item, id: 'cancel-b', planId: 'cancel-plan', exerciseName: '侧支撑' }
+  const cancelDone: PlanItem = { ...item, id: 'cancel-done', planId: 'cancel-plan', exerciseName: '已完成的肩环绕', completed: true }
+  const cancelPlan: Plan = { ...plan, id: 'cancel-plan', version: 1, items: [cancelOpenA, cancelOpenB, cancelDone] }
+  let cancelRemoved: readonly string[] = []
+  const cancelContext: AssistantContext = { ...context, store: {
+    ...context.store,
+    plans: [cancelPlan],
+    removePlanItems: (_planId, ids) => {
+      cancelRemoved = [...ids]
+      return cancelPlan.items.filter(row => ids.includes(row.id))
+    }
+  } }
+  const cancelPreview = prepareAssistantChange(cancelContext, { type: 'cancel_day', date: '2026-10-12' })
+  ok('助手可预览取消当天剩余计划并保留已完成项',
+    !!cancelPreview && cancelPreview.label.includes('2 项') && cancelPreview.label.includes('已完成项保留')
+    && cancelPreview.apply() && cancelRemoved.length === 2 && !cancelRemoved.includes('cancel-done'))
+  const singlePreview = prepareAssistantChange(cancelContext, { type: 'remove_item', planId: cancelPlan.id, version: 1, id: 'cancel-b' })
+  ok('助手可预览取消单个未完成项',
+    !!singlePreview && singlePreview.label.includes('侧支撑') && singlePreview.apply()
+    && cancelRemoved.length === 1 && cancelRemoved[0] === 'cancel-b')
+  ok('助手不能取消已完成项或空计划日',
+    prepareAssistantChange(cancelContext, { type: 'remove_item', planId: cancelPlan.id, version: 1, id: 'cancel-done' }) === null
+    && prepareAssistantChange({ ...cancelContext, store: { ...cancelContext.store,
+      plans: [{ ...cancelPlan, items: [cancelDone] }] } }, { type: 'cancel_day', date: '2026-10-12' }) === null)
+
+  const cancelNow = new Date('2026-12-04T19:00:00')
+  const cancelHistory = [{ role: 'assistant' as const, content: '已应用：取消 2026-12-04 剩余的 2 项计划' }]
+  ok('取消意图能按当月日期换算', resolveCancelIntent('把7号的也取消了', cancelHistory, cancelNow) === '2026-12-07')
+  ok('取消意图支持今天/明天/周几',
+    resolveCancelIntent('把今天的训练计划取消', [], cancelNow) === '2026-12-04'
+    && resolveCancelIntent('把明天的也取消了', cancelHistory, cancelNow) === '2026-12-05'
+    && resolveCancelIntent('下周一不练了', [], cancelNow) === '2026-12-07')
+  ok('取消意图拒绝无上下文、否定、问句和别的对象',
+    resolveCancelIntent('把7号的也取消了', [], cancelNow) === null
+    && resolveCancelIntent('不取消7号', [], cancelNow) === null
+    && resolveCancelIntent('能取消7号吗？', [], cancelNow) === null
+    && resolveCancelIntent('取消7号的闹钟', [], cancelNow) === null
+    && resolveCancelIntent('把7号的计划取消', [], cancelNow) === '2026-12-07')
+
   plan.version++
   ok('计划有新版本时旧的助手修改无法应用', preview?.apply() === false && Number(applied) === 1)
 
@@ -4096,6 +4147,97 @@ console.log('\n两仪助手 · 资料范围与修改预览')
   } finally {
     globalThis.fetch = originalFetch
   }
+
+  // 模型只说“已经取消”却没返回 action：本地按明确日期补出预览，或至少明确告知未写入
+  const realNow = new Date()
+  realNow.setHours(12, 0, 0, 0)
+  const todayIso = toISODate(realNow)
+  const weekMonday = weekStart(realNow)
+  const weekEnd = new Date(weekMonday)
+  weekEnd.setDate(weekEnd.getDate() + 6)
+  const todayItem: PlanItem = { id: 'today-item', planId: 'today-plan', date: todayIso,
+    exerciseName: '肩环绕', type: '动态热身', plannedDuration: 1, completed: false }
+  const todayPlan: Plan = { id: 'today-plan', userId: 'u1', version: 1, reason: '', createdAt: todayIso,
+    weekStartDate: toISODate(weekMonday), weekEndDate: toISODate(weekEnd), items: [todayItem] }
+  const todayContext: AssistantContext = { ...context, store: { ...context.store, plans: [todayPlan] } }
+  const originalFetchCancel = globalThis.fetch
+  try {
+    globalThis.fetch = async () => Response.json({ text: JSON.stringify({ message: '好的，我已经取消了今天的计划。' }) })
+    const fallback = await askAssistant({ config: { baseUrl: '', apiKey: '', model: '' }, context: todayContext,
+      includeData: true, history: [], question: '把今天的训练计划取消', signal: new AbortController().signal })
+    ok('模型漏掉 action 时本地补出取消预览',
+      !!fallback.change && fallback.change.label.includes(todayIso) && fallback.message.includes('先确认'))
+    const noPlan = await askAssistant({ config: { baseUrl: '', apiKey: '', model: '' },
+      context: { ...todayContext, store: { ...todayContext.store, plans: [] } },
+      includeData: true, history: [], question: '把今天的训练计划取消', signal: new AbortController().signal })
+    ok('模型声称已取消但没有预览时明确说明未写入',
+      !noPlan.change && noPlan.message.includes('没有生成可应用的修改'))
+  } finally {
+    globalThis.fetch = originalFetchCancel
+  }
+}
+
+console.log('\n两仪助手 · 主动提醒规则')
+{
+  const planned: PlanItem = { id: 'plan-item', planId: 'plan-current', date: '2026-10-12',
+    exerciseName: '水瓶替代弯举', type: '其他', plannedDuration: 3, completed: false }
+  const plan: Plan = { id: 'plan-current', userId: 'u1', version: 1, reason: '', createdAt: '2026-10-12',
+    weekStartDate: '2026-10-12', weekEndDate: '2026-10-18', items: [planned] }
+  const lunch: Meal = { id: 'meal-lunch', userId: 'u1', date: '2026-10-12', mealType: 'lunch', time: '12:10',
+    completeness: 'complete', analyzed: false, createdAt: '2026-10-12T12:10:00', items: [
+      { id: 'mi-1', mealId: 'meal-lunch', foodId: 'food-1', foodName: '米饭', category: '谷薯类', confirmed: true },
+      { id: 'mi-2', mealId: 'meal-lunch', foodId: 'food-2', foodName: '青菜', category: '蔬菜类', confirmed: true }
+    ] }
+  const reminder: SupplementReminder = { id: 'supp-1', name: '维生素D', dosage: '1 粒', times: ['19:00'],
+    enabled: true, createdAt: '2026-10-01', updatedAt: '2026-10-01' }
+  const now = new Date('2026-10-12T18:30:00')
+  const findings = collectProactiveFindings({ now, profile: p({ nickname: '小坡' }), plans: [plan], sessions: [],
+    meals: [lunch], reminders: [reminder] })
+  ok('主动提醒能看到今天没完成的计划与快到点的补剂',
+    findings.some(item => item.id === 'plan-remaining' && item.line.includes('水瓶替代弯举') && item.line.includes('3 分钟'))
+    && findings.some(item => item.id === 'supplement-supp-1-19:00'))
+  ok('计划提醒在傍晚前不催', !collectProactiveFindings({ now: new Date('2026-10-12T12:00:00'),
+    profile: p({}), plans: [plan], sessions: [], meals: [], reminders: [] }).some(item => item.id === 'plan-remaining'))
+  ok('忽略过的提醒当天不再出现', !collectProactiveFindings({ now, profile: p({}), plans: [plan], sessions: [],
+    meals: [lunch], reminders: [reminder], dismissed: ['plan-remaining', 'supplement-supp-1-19:00'] })
+    .some(item => item.id === 'plan-remaining' || item.id === 'supplement-supp-1-19:00'))
+
+  const dinnerMissing = collectProactiveFindings({ now: new Date('2026-10-12T20:45:00'), profile: p({}),
+    plans: [], sessions: [], meals: [lunch], reminders: [] })
+  ok('有记录但缺晚餐时提示补记', dinnerMissing.some(item => item.id === 'diet-dinner-missing'))
+  const breakfastOnly: Meal = { ...lunch, id: 'meal-breakfast', mealType: 'breakfast', time: '07:30' }
+  const lunchMissing = collectProactiveFindings({ now: new Date('2026-10-12T15:30:00'), profile: p({}),
+    plans: [], sessions: [], meals: [breakfastOnly], reminders: [] })
+  ok('过了下午三点仍没午餐记录时提示补记', lunchMissing.some(item => item.id === 'diet-lunch-missing'))
+
+  const noProtein: Meal = { ...lunch, items: [
+    { id: 'mi-3', mealId: 'meal-lunch', foodId: 'food-1', foodName: '米饭', category: '谷薯类', confirmed: true },
+    { id: 'mi-4', mealId: 'meal-lunch', foodId: 'food-3', foodName: '土豆', category: '谷薯类', confirmed: true },
+    { id: 'mi-5', mealId: 'meal-lunch', foodId: 'food-4', foodName: '面条', category: '谷薯类', confirmed: true },
+    { id: 'mi-6', mealId: 'meal-lunch', foodId: 'food-5', foodName: '红薯', category: '谷薯类', confirmed: true }
+  ] }
+  const protein = collectProactiveFindings({ now, profile: p({}), plans: [], sessions: [], meals: [noProtein], reminders: [] })
+  ok('饮食类别规则进入主动提醒，且与已弹过的 Toast 去重',
+    protein.some(item => item.id === 'diet-staple-heavy')
+    && !collectProactiveFindings({ now, profile: p({}), plans: [], sessions: [], meals: [noProtein], reminders: [],
+      dietNotified: ['staple-heavy'] }).some(item => item.id === 'diet-staple-heavy'))
+
+  const missedPlan: Plan = { ...plan, items: [
+    { ...planned, id: 'miss-1', date: '2026-10-12' },
+    { ...planned, id: 'miss-2', date: '2026-10-13' }
+  ] }
+  ok('本周连续两个计划日没落地时才提醒',
+    collectProactiveFindings({ now: new Date('2026-10-14T12:00:00'), profile: p({}), plans: [missedPlan],
+      sessions: [], meals: [], reminders: [] }).some(item => item.id === 'plan-missed-streak')
+    && !collectProactiveFindings({ now: new Date('2026-10-13T12:00:00'), profile: p({}), plans: [missedPlan],
+      sessions: [], meals: [], reminders: [] }).some(item => item.id === 'plan-missed-streak'))
+
+  const heavyPlan: Plan = { ...plan, items: [{ ...planned, id: 'heavy-item', plannedDuration: 20 }] }
+  ok('计划总时长超过档案可用时间时提示调整', collectProactiveFindings({ now, profile: p({ availableTimes: ['5 分钟'] }),
+    plans: [heavyPlan], sessions: [], meals: [], reminders: [] }).some(item => item.id === 'plan-overload'))
+
+  const text = composeProactiveMessage(findings, { now, profile: p({ nickname: '小坡' }) })
+  ok('主动消息带称呼与可核对的事实', text.includes('小坡') && text.includes('水瓶替代弯举') && text.includes('19:00'))
 }
 
 console.log(`\n通过 ${passed} 项，失败 ${failed} 项`)

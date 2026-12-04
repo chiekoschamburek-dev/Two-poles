@@ -96,11 +96,13 @@
     </nav>
 
     <div class="rail-bottom">
-      <button type="button" class="nav-item rail-assistant" title="两仪助手" aria-label="两仪助手"
+      <button id="rail-assistant" type="button" class="nav-item rail-assistant"
+        :title="assistantUnread ? `两仪助手（${assistantUnread} 条主动提醒）` : '两仪助手'" aria-label="两仪助手"
         aria-haspopup="dialog" aria-controls="personal-assistant" :aria-expanded="assistantOpen" @click="emit('assistant')">
         <Bot :size="19" aria-hidden="true" />
         <span class="short">助手</span>
         <span class="full">两仪助手</span>
+        <i v-if="assistantUnread" class="assistant-dot" aria-hidden="true"></i>
       </button>
       <!-- 进站弹窗关掉后落到这里；点它把 Tips 小卡片浮到旁边 -->
       <Transition name="wk-rail">
@@ -165,6 +167,7 @@ import {
   Video
 } from 'lucide-vue-next'
 import { useWellnessDock } from '@/composables/useWellnessDock'
+import { useAssistantProactive } from '@/composables/useAssistantProactive'
 
 defineProps<{ open: boolean; assistantOpen: boolean }>()
 const emit = defineEmits<{ (e: 'close'): void; (e: 'assistant'): void }>()
@@ -178,6 +181,8 @@ function focusGroup(pole: 'movement' | 'nutrition') {
   emit('close')
   router.push({ path: '/', query: { focus: pole } })
 }
+
+const { unread: assistantUnread } = useAssistantProactive()
 
 const {
   ready: wellnessReady,
@@ -341,7 +346,18 @@ nav { display: flex; flex-direction: column; align-items: center; gap: 2px; widt
   flex: none;
 }
 .rail-foot { display: flex; flex-direction: column; align-items: center; gap: 2px; padding-top: 10px; width: 100%; }
+.rail-assistant { position: relative; }
 .rail-assistant[aria-expanded='true'] { color: var(--color-accent); background: var(--color-neutral-soft); }
+.assistant-dot {
+  position: absolute;
+  top: 6px;
+  right: 12px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-danger);
+  box-shadow: 0 0 0 2px var(--surface-glass-strong);
+}
 .rail-foot .nav-item { font-size: 9.5px; padding: 7px 0 6px; }
 
 /* 每日 Tips：不是导航项，是一张可以随时点开的小卡片；默认降权，别抢当前页 */

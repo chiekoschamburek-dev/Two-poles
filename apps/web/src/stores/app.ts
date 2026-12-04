@@ -1279,6 +1279,21 @@ export const useAppStore = defineStore('app', () => {
     bumpVersion(plan, items, `标记「${name}」为${completed ? '已完成' : '未完成'}`, true, { preserveReason: true })
   }
 
+  /**
+   * 取消未完成的计划项：已完成项保留，作为当天实际发生的记录。
+   * 生成新版本并走 plan.create 全量同步，服务端也能看到条目被删除。
+   */
+  function removePlanItems(planId: string, itemIds: readonly string[], reason: string): PlanItem[] | null {
+    const plan = allPlans.value.find(p => p.id === planId)
+    if (!plan) return null
+    const ids = new Set(itemIds)
+    const removed = plan.items.filter(item => ids.has(item.id) && !item.completed)
+    if (!removed.length) return null
+    const kept = plan.items.filter(item => !(ids.has(item.id) && !item.completed))
+    bumpVersion(plan, kept, reason)
+    return removed
+  }
+
   /** 手工录入：不满足自动推荐条件（如未满 18 岁）时的安排入口 */
   function addManualItem(planId: string, input: { date: string; exerciseName: string; minutes: number; note?: string }) {
     const plan = allPlans.value.find(p => p.id === planId)
@@ -1804,6 +1819,7 @@ export const useAppStore = defineStore('app', () => {
     isAdjustmentResolved,
     markItemCompleted,
     addManualItem,
+    removePlanItems,
     clearAllData
   }
 })
