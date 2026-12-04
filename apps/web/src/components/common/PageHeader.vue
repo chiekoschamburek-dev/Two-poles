@@ -159,7 +159,7 @@ const labelText = computed(() => props.label || (
   letter-spacing: -0.04em;
 }
 .ph-lead :deep(span) {
-  font-family: var(--font);
+  font-family: var(--font-family);
   font-size: 13px;
   font-weight: 500;
   letter-spacing: 0;

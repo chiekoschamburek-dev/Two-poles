@@ -283,7 +283,7 @@ console.log('\n跑步相对速度')
   ok('没有成对落地证据或不是侧拍时保留速度缺测',
     !frontal.intervalGroups?.length
     && !estimateRunningPace(viewFrames('side'), strikes.slice(0, 1), fps).intervalGroups?.length
-    && !estimateRunningPace(viewFrames('side'), strikes.map(({ support, ...strike }) => strike), fps).intervalGroups?.length)
+    && !estimateRunningPace(viewFrames('side'), strikes.map(({ support: _support, ...strike }) => strike), fps).intervalGroups?.length)
 }
 
 console.log('\n跑步摆臂测量')

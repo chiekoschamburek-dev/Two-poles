@@ -199,7 +199,7 @@ function remove(id: string) {
 .meta small { color: var(--color-text-muted); font-size: 11px; }
 .badge {
   font-family: var(--font-num); font-size: 10px; letter-spacing: 0.06em; padding: 3px 7px; border-radius: 5px;
-  background: var(--color-accent-soft); color: var(--color-accent-deep, var(--color-accent));
+  background: var(--color-accent-soft); color: var(--color-accent-strong);
 }
 .badge.dim { background: transparent; color: var(--color-text-muted); box-shadow: inset 0 0 0 1px var(--color-border); }
 .acts { display: flex; gap: 4px; }

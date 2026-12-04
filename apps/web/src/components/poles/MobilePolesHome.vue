@@ -297,7 +297,7 @@ const {
 .mh-lead h3 em.nut-num { color: var(--pole-nutrition); }
 .mh-lead h3 span {
   margin-left: 4px;
-  font-family: var(--font);
+  font-family: var(--font-family);
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 0;
@@ -314,7 +314,7 @@ const {
   padding: 0 12px;
   border: 1px solid transparent;
   border-radius: var(--radius-base);
-  font-family: var(--font);
+  font-family: var(--font-family);
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
@@ -360,7 +360,7 @@ const {
   border-radius: var(--radius-lg);
   background: linear-gradient(160deg, #1a2229 0%, #11161a 62%, #0d1114 100%);
   color: var(--color-text-inverse);
-  font-family: var(--font);
+  font-family: var(--font-family);
   text-align: left;
   cursor: pointer;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06);

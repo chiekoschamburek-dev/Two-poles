@@ -117,13 +117,13 @@ function onDismiss() {
 .df-all-good{font-size:13px;color:var(--color-text-secondary);margin:0}
 .df-list{list-style:none;margin:0;padding:0;display:grid;gap:12px}
 .df-item{display:flex;gap:12px;align-items:flex-start}
-.df-icon{width:34px;height:34px;flex:none;display:grid;place-items:center;border-radius:11px;background:var(--pole-nutrition-soft);color:var(--color-teal-strong, var(--color-ink))}
+.df-icon{width:34px;height:34px;flex:none;display:grid;place-items:center;border-radius:11px;background:var(--pole-nutrition-soft);color:var(--pole-nutrition-strong)}
 .df-item-body{flex:1;min-width:0}
 .df-item-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .df-item-head strong{font-size:13.5px}
 .df-engine{font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:999px;border:1px solid var(--color-border);color:var(--color-text-muted)}
 .df-engine.llm{border-color:var(--color-accent-line);color:var(--color-accent)}
-.df-advice{font-size:13px;color:var(--color-text);margin:4px 0 2px}
+.df-advice{font-size:13px;color:var(--color-text-primary);margin:4px 0 2px}
 .df-basis{font-size:11.5px;color:var(--color-text-muted)}
 .df-fine{font-size:11px;color:var(--color-text-muted);margin:14px 0 0;padding-top:10px;border-top:1px solid var(--color-divider)}
 </style>

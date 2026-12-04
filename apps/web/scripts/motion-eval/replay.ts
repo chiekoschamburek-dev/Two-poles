@@ -16,13 +16,11 @@ import {
   analyzeMotion,
   analyzeRep,
   classifyTemplate,
-  detectView,
   type MotionFrame
 } from '@/services/motionAnalysis'
 import { buildMotionFeatureSeries, detectActiveWindows, planAnalysisWindow } from '@/services/motion-engine'
 import { estimateView, viewToAnalysisView } from '@/services/motion-engine/view/estimate'
 import { recognizeAction } from '@/services/motion-engine/recognition/actions'
-import { coarseGridTimes } from '@/services/motion-engine/pipeline/precheck'
 import type { AnalysisAction, AnalysisView, SquatRepPhases } from '@/types/domain'
 
 // esbuild 把产物放到 apps/web 根，import.meta.url 会失真；npm 脚本的 cwd 就是 apps/web 根

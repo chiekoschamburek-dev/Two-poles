@@ -1553,7 +1553,7 @@ onUnmounted(() => {
 @media(max-width:767px){
   .stage-grid{display:block;position:relative}
   .pane-demo{margin-bottom:12px}
-  .pane-cam{position:absolute;top:8px;right:8px;width:min(138px,40vw);z-index:7;box-shadow:var(--shadow-md);border-radius:var(--radius-md)}
+  .pane-cam{position:absolute;top:8px;right:8px;width:min(138px,40vw);z-index:7;box-shadow:var(--shadow-card-lg),0 0 0 1px var(--hair-strong);border-radius:var(--radius-md)}
   .pane-cam .pane-head,.pane-cam .pane-foot{display:none}
   .pane-cam .pane-body{padding:6px}
   .pane-cam .cam-frame{height:calc(min(138px,40vw)*1.5)}

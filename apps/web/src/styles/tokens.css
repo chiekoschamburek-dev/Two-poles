@@ -45,7 +45,7 @@
   /* === 文本 === */
   --color-text-primary: #11161a;
   --color-text-secondary: #3d464d;
-  --color-text-muted: #6b747b;
+  --color-text-muted: #636c73;     /* 4.73 on 纸面 / 5.35 on 白卡 / 4.56 on neutral-soft，全部 ≥ AA 4.5 */
   --color-text-inverse: #d5dde2;
 
   /* === 语义色：只表达状态，且永远与文字/形状同时出现 === */
@@ -56,7 +56,7 @@
   --color-danger: #a5261a;
   --color-danger-strong: #8a1d13;
   --color-danger-soft: #fbe9e6;
-  --color-neutral: #6b747b;
+  --color-neutral: #636c73;          /* 与 text-muted 同值：StatusBadge neutral 变体 4.56 on neutral-soft */
   --color-neutral-soft: #eeede7;
 
   /* === 品牌位 === */

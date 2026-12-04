@@ -48,7 +48,8 @@ class Cdp {
         const s = this.pending.get(m.id)
         if (!s) return
         this.pending.delete(m.id)
-        m.error ? s.reject(new Error(JSON.stringify(m.error))) : s.resolve(m.result)
+        if (m.error) s.reject(new Error(JSON.stringify(m.error)))
+        else s.resolve(m.result)
       } else {
         this.events.push(m)
       }

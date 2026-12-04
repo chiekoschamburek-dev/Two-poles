@@ -163,6 +163,8 @@ function doseOf(item: Exercise): string {
 .search{display:flex;align-items:center;gap:9px;padding:0 13px;border:1px solid var(--color-border);border-radius:12px;background:var(--surface-field);min-height:44px}
 .search :deep(svg){color:var(--color-text-muted);flex:none}
 .search input{flex:1;min-width:0;border:none;outline:none;background:transparent;font-family:inherit;font-size:13.5px;color:var(--color-ink);padding:11px 0}
+/* 输入框自身无边框，焦点环画在外层容器上：键盘 Tab 进来必须看得见自己在哪 */
+.search:focus-within{border-color:var(--color-accent);box-shadow:var(--ring-accent)}
 .search input::-webkit-search-cancel-button{display:none}
 .clear{flex:none;width:26px;height:26px;border-radius:var(--radius-sm);color:var(--color-text-muted);font-size:16px;line-height:1}
 .clear:hover{background:var(--color-neutral-soft);color:var(--color-ink)}
