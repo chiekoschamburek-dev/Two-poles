@@ -1,5 +1,5 @@
 <template>
-  <article class="card" :class="[variant, { interactive, glass }]"><slot /></article>
+  <article class="card" :class="[variant, { interactive }]"><slot /></article>
 </template>
 
 <script setup lang="ts">
@@ -8,15 +8,19 @@
  *   default / flush —— 纸面：白底 + 1px 发丝线 + 顶亮内描边，不再靠投影"浮"起来
  *   ink             —— 仪表面：深墨 + 细网格，只给承载数据仪表的那一块
  * flush 用于自带表头/行分隔的面板（首页时间轴、周报账本），避免两层 padding 打架。
+ *
+ * 已删除的参数：
+ *   glass —— 零调用。它带着 backdrop-filter 与一段 reduced-transparency 分支，
+ *            留着只会让人以为"玻璃面"还是可选表面。
+ *   ink   —— 零调用。深色仪表面唯一的消费者是 TwoPoleDial，而它自己就有 tone="ink"，
+ *            走的是组件内样式，不经过 BaseCard。要恢复时连同 .card.ink 一起加回。
  */
 withDefaults(
   defineProps<{
     interactive?: boolean
-    /** 旧参数：玻璃面。保留是为了不打断现有调用，视觉上已退成半透明纸面 */
-    glass?: boolean
-    variant?: 'default' | 'flush' | 'ink'
+    variant?: 'default' | 'flush'
   }>(),
-  { interactive: false, glass: false, variant: 'default' }
+  { interactive: false, variant: 'default' }
 )
 </script>
 
@@ -42,41 +46,5 @@ withDefaults(
 .card.flush {
   --card-pad: 0;
   overflow: hidden;
-}
-
-.card.ink {
-  overflow: hidden;
-  color: var(--ink-panel-on);
-  border-color: var(--ink-panel-line);
-  background: linear-gradient(180deg, var(--ink-panel-top) 0%, var(--ink-panel) 58%, var(--ink-panel-bottom) 100%);
-  box-shadow: none;
-}
-
-/* 极细网格：只用来交代"这是仪器面"，不做装饰性花纹 */
-.card.ink::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
-  background-size: 22px 22px;
-  mask-image: radial-gradient(120% 100% at 70% 0%, #000 25%, transparent 78%);
-  -webkit-mask-image: radial-gradient(120% 100% at 70% 0%, #000 25%, transparent 78%);
-}
-
-.card.glass {
-  background: var(--surface-glass);
-  backdrop-filter: blur(14px) saturate(1.4);
-  -webkit-backdrop-filter: blur(14px) saturate(1.4);
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .card.glass {
-    background: var(--color-card);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
 }
 </style>
