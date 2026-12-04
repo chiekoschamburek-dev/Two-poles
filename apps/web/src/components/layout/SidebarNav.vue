@@ -96,6 +96,12 @@
     </nav>
 
     <div class="rail-bottom">
+      <button type="button" class="nav-item rail-assistant" title="两仪助手" aria-label="两仪助手"
+        aria-haspopup="dialog" aria-controls="personal-assistant" :aria-expanded="assistantOpen" @click="emit('assistant')">
+        <Bot :size="19" aria-hidden="true" />
+        <span class="short">助手</span>
+        <span class="full">两仪助手</span>
+      </button>
       <!-- 进站弹窗关掉后落到这里；点它把 Tips 小卡片浮到旁边 -->
       <Transition name="wk-rail">
         <button
@@ -145,6 +151,7 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
+  Bot,
   CalendarDays,
   Dumbbell,
   Pill,
@@ -159,8 +166,8 @@ import {
 } from 'lucide-vue-next'
 import { useWellnessDock } from '@/composables/useWellnessDock'
 
-defineProps<{ open: boolean }>()
-const emit = defineEmits<{ (e: 'close'): void }>()
+defineProps<{ open: boolean; assistantOpen: boolean }>()
+const emit = defineEmits<{ (e: 'close'): void; (e: 'assistant'): void }>()
 
 const route = useRoute()
 const router = useRouter()
@@ -334,6 +341,7 @@ nav { display: flex; flex-direction: column; align-items: center; gap: 2px; widt
   flex: none;
 }
 .rail-foot { display: flex; flex-direction: column; align-items: center; gap: 2px; padding-top: 10px; width: 100%; }
+.rail-assistant[aria-expanded='true'] { color: var(--color-accent); background: var(--color-neutral-soft); }
 .rail-foot .nav-item { font-size: 9.5px; padding: 7px 0 6px; }
 
 /* 每日 Tips：不是导航项，是一张可以随时点开的小卡片；默认降权，别抢当前页 */

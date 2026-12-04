@@ -8,7 +8,7 @@
   <WelcomeView v-else-if="!store.hasCompletedOnboarding" />
   <div v-else class="shell">
     <TopBar :menu-open="mobileOpen" @toggle-menu="mobileOpen = !mobileOpen" />
-    <SidebarNav :open="mobileOpen" @close="mobileOpen = false" />
+    <SidebarNav :open="mobileOpen" :assistant-open="assistantOpen" @close="mobileOpen = false" @assistant="openAssistant" />
     <Transition name="fade">
       <div v-if="mobileOpen" class="scrim" @click="mobileOpen = false"></div>
     </Transition>
@@ -28,6 +28,7 @@
       <span>{{ syncProblem }} · 去处理</span>
     </button>
     <WellnessDock />
+    <AssistantDialog :open="assistantOpen" @close="closeAssistant" />
     <PlanDraftDialog />
     <ToastRegion />
   </div>
@@ -43,6 +44,7 @@ import MobileNav from './MobileNav.vue'
 import ToastRegion from '../common/ToastRegion.vue'
 import PlanDraftDialog from '../common/PlanDraftDialog.vue'
 import WellnessDock from '@/components/wellness/WellnessDock.vue'
+import AssistantDialog from '@/components/assistant/AssistantDialog.vue'
 import PoleMark from '@/components/poles/PoleMark.vue'
 import WelcomeView from '@/views/WelcomeView.vue'
 import { useAppStore } from '@/stores/app'
@@ -54,9 +56,22 @@ import { checkAppUpdate, markUpdateNotified, shouldNotifyUpdate } from '@/servic
 import { syncState } from '@/services/sync'
 
 const mobileOpen = ref(false)
+const assistantOpen = ref(false)
 const route = useRoute()
 const router = useRouter()
 const store = useAppStore()
+
+function openAssistant() {
+  mobileOpen.value = false
+  assistantOpen.value = true
+}
+
+function closeAssistant() {
+  assistantOpen.value = false
+  if (window.matchMedia('(max-width: 1099px)').matches) {
+    void nextTick(() => document.querySelector<HTMLButtonElement>('.topbar .menu-btn')?.focus())
+  }
+}
 
 /** 冲突优先于状态：冲突不会自己消失，必须去设置页处理 */
 const syncProblem = computed(() => {

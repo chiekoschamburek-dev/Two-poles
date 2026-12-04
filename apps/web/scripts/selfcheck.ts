@@ -19,6 +19,7 @@ import { buildDietPhraseMessages, validateDietPhrases } from '@/services/llm'
 import { dayIntakeFacts, dietFindings, limitImmediate, meetsImmediateGate, meetsSummaryGate, DIET_THRESHOLDS, DIET_RULE_VERSION } from '@/services/dietFeedbackRules'
 import { estimateEnergy, foodTable, isMixedFood, FOOD_SOURCE_LABEL, resolveUnitGrams, searchFoods, unitKey } from '@/services/foodComposition'
 import { validateRecognitionObject, validateRecognitionText } from '@/services/foodRecognition'
+import { askAssistant, assistantSnapshot, prepareAssistantChange, type AssistantContext } from '@/services/assistant'
 import { activeExercises, CAMERA_COUNTABLE, exercises, EXERCISE_CATALOG_VERSION, findExercise, gateReason } from '@/services/exercises'
 import { EXERCISE_VIDEOS, providerLabel, providerSearchUrl, videoCatalogProblems, videoCoverage, videoUrl, videosForExercise } from '@/services/exerciseVideos'
 import { applyPlanOverrides, getDemoExercise, getPhaseText, guideExercise, readPlanOverrides, summarizeSession } from '@/services/demoCameraService'
@@ -4052,6 +4053,49 @@ console.log('\n动作分析结论')
   ok('未确认跑或走也能核对同脚周期节奏', gaitReading?.title.includes('同脚') && gaitReading.targets.length === 2)
   const [holdReading] = interpretMotion({ action: 'plank', view: 'side', result: plankResult, comparison: plankComparison, actionConfirmed: true })
   ok('只有两张支撑取帧时结论限定在两帧', holdReading?.evidence.includes('两帧') && holdReading.targets.length === 2)
+}
+
+console.log('\n两仪助手 · 资料范围与修改预览')
+{
+  const item: PlanItem = { id: 'assistant-item', planId: 'assistant-plan', date: '2026-10-12',
+    exerciseName: '轻松跑', type: '跑步', plannedDuration: 20, completed: false }
+  const plan: Plan = { id: item.planId, userId: 'u1', version: 4, reason: '', createdAt: '2026-10-12',
+    weekStartDate: '2026-10-12', weekEndDate: '2026-10-18', items: [item] }
+  let applied = 0
+  const context: AssistantContext = { owner: 'u1', reminders: [], setReminder() {}, store: {
+    ...store, userProfile: p({ avatarDataUrl: 'PRIVATE_AVATAR' }),
+    plans: [plan, { ...plan, id: 'foreign-plan', userId: 'u-other', items: [{ ...item, exerciseName: 'FOREIGN_RECORD' }] }],
+    sessions: [], meals: [], analyses: [],
+    acceptAdjustment: () => { applied++; return plan }
+  } }
+  const snapshot = JSON.stringify(assistantSnapshot(context, new Date('2026-10-12T12:00:00')))
+  ok('助手资料排除其他账号的记录与头像内容', snapshot.includes('轻松跑') && !snapshot.includes('PRIVATE_AVATAR') && !snapshot.includes('FOREIGN_RECORD'))
+  const action = { type: 'plan_item', planId: plan.id, version: 4, id: item.id, minutes: 15 }
+  const preview = prepareAssistantChange(context, action)
+  ok('助手解析修改时仅生成预览，调用应用才写入', applied === 0 && !!preview?.label.includes('15 分钟') && preview.apply() && Number(applied) === 1)
+  ok('助手拒绝其他账号、跨周和越权字段的修改',
+    prepareAssistantChange(context, { ...action, planId: 'foreign-plan' }) === null
+    && prepareAssistantChange(context, { ...action, date: '2026-10-19' }) === null
+    && prepareAssistantChange(context, { type: 'profile', key: 'id', value: 'u-other' }) === null)
+  plan.version++
+  ok('计划有新版本时旧的助手修改无法应用', preview?.apply() === false && Number(applied) === 1)
+
+  const originalFetch = globalThis.fetch
+  const received: string[] = []
+  try {
+    globalThis.fetch = async (_input, init) => {
+      received.push(String(init?.body))
+      return Response.json({ text: JSON.stringify(received.length === 1
+        ? { read: { section: 'plans', from: '2026-10-12', to: '2026-10-13' } }
+        : { message: '这周计划有一次轻松跑。' }) })
+    }
+    const response = await askAssistant({ config: { baseUrl: '', apiKey: '', model: '' }, context, includeData: true,
+      history: [], question: '这周安排了什么？', signal: new AbortController().signal })
+    ok('助手可分页读取计划并取得答复，补读请求也排除其他账号', response.message.includes('轻松跑')
+      && received.length === 2 && received[1].includes('按请求补充的资料') && !received.some(body => body.includes('FOREIGN_RECORD')))
+  } finally {
+    globalThis.fetch = originalFetch
+  }
 }
 
 console.log(`\n通过 ${passed} 项，失败 ${failed} 项`)
