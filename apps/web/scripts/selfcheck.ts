@@ -776,6 +776,34 @@ ok('跑姿按步/秒显示步频，保留其他测量', runningResult.metrics.so
   && runningResult.metrics.some(metric => metric.id === 'metric-contact-time')
   && runningResult.metrics.some(metric => metric.id === 'metric-contact-diff')
   && runningResult.metrics.some(metric => metric.id === 'metric-vertical'))
+{
+  const frames = Array.from({ length: 240 }, (_, index) => {
+    const frame = runningFrame((index + 1) * 1000 / 30)
+    const ankle = frame.points.ankle
+    const supportX = (offset: number) => 0.58 - 0.36 * (((frame.timeMs + offset + 300) % 600) - 300) / 1000
+    return { ...frame, points: { ...frame.points,
+      ankle: { left: { ...ankle.left!, x: supportX(0) }, right: { ...ankle.right!, x: supportX(300) } },
+      elbow: { left: pointAt(0.43, 0.24), right: pointAt(0.45, 0.24) },
+      wrist: { left: pointAt(0.48, 0.33), right: pointAt(0.5, 0.33) }
+    } }
+  })
+  const withHiddenArm = frames.map(frame => ({ ...frame, points: { ...frame.points,
+    elbow: { ...frame.points.elbow, left: { ...frame.points.elbow.left, visibility: 0.2 } },
+    wrist: { ...frame.points.wrist, left: { ...frame.points.wrist.left, visibility: 0.2 } }
+  } }))
+  const run = { action: 'running', view: 'side', fps: 30 } as const
+  const normal = analyzeMotion({ ...run, frames })
+  const occluded = analyzeMotion({ ...run, frames: withHiddenArm })
+  const cadenceOf = (result: ReturnType<typeof analyzeMotion>) => result.metrics.find(metric => metric.id === 'metric-cadence')?.value
+  ok('只遮住肘腕时保留双侧步态周期、步频和实测相对速度',
+    normal.runningPace?.status === 'measured' && (normal.runningPace.intervalGroups?.[0]?.length ?? 0) > 0
+      && occluded.gaitReplay?.singleSide === undefined && normal.gaitCycles === occluded.gaitCycles
+      && typeof cadenceOf(normal) === 'number' && cadenceOf(normal) === cadenceOf(occluded)
+      && JSON.stringify(normal.runningPace) === JSON.stringify(occluded.runningPace),
+    JSON.stringify([normal, occluded].map(result => ({
+      cycles: result.gaitCycles, cadence: cadenceOf(result), method: result.gaitReplay?.method, pace: result.runningPace
+    }))))
+}
 const overextendedFrames = Array.from({ length: 120 }, (_, index) => runningFrame((index + 1) * (1000 / 30), { kneeForward: 0.01 }))
 const overextendedResult = analyzeMotion({ action: 'running', view: 'side', fps: 30, frames: overextendedFrames })
 ok('触地膝角过伸命中', overextendedResult.findings.some(finding => finding.ruleId === 'RUN-SE-02'))

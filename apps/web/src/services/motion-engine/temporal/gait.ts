@@ -60,37 +60,31 @@ export const GAIT_EVENT_THRESHOLDS = {
 const finite = (value: number | null | undefined): value is number => typeof value === 'number' && Number.isFinite(value)
 const sides = ['left', 'right'] as const
 const leg = ['hip', 'knee', 'ankle'] as const
-const arm = ['shoulder', 'elbow', 'wrist'] as const
 
-/** 在已确认的侧拍片段里用持续的左右可见度差选侧。 */
+/** 侧拍时，仅当一条腿持续不可测，才切换到单侧步态。 */
 export function selectGaitMeasurementSide(frames: MotionFrame[], fps: number): PoseSide | undefined {
   if (frames.length < Math.max(8, fps)) return undefined
+  const minVisibility = GAIT_EVENT_THRESHOLDS.minVisibility
   const usableLegs = { left: 0, right: 0 }
   const legVotes = { left: 0, right: 0 }
-  const armVotes = { left: 0, right: 0 }
-  const score = (frame: MotionFrame, side: PoseSide, joints: readonly (keyof MotionFrame['points'])[]) =>
-    Math.min(...joints.map(joint => {
-      const point = frame.points[joint]?.[side]
+  const score = (frame: MotionFrame, side: PoseSide) =>
+    Math.min(...leg.map(joint => {
+      const point = frame.points[joint][side]
       return point && pointInFrame(point) ? point.visibility : 0
     }))
   for (const frame of frames) {
-    const left = score(frame, 'left', leg)
-    const right = score(frame, 'right', leg)
-    if (left >= GAIT_EVENT_THRESHOLDS.minVisibility) usableLegs.left++
-    if (right >= GAIT_EVENT_THRESHOLDS.minVisibility) usableLegs.right++
-    if (left >= 0.65 && right < 0.65 && left - right >= 0.22) legVotes.left++
-    if (right >= 0.65 && left < 0.65 && right - left >= 0.22) legVotes.right++
-    const leftArm = score(frame, 'left', arm)
-    const rightArm = score(frame, 'right', arm)
-    if (leftArm >= 0.65 && rightArm < 0.65 && leftArm - rightArm >= 0.22) armVotes.left++
-    if (rightArm >= 0.65 && leftArm < 0.65 && rightArm - leftArm >= 0.22) armVotes.right++
+    const left = score(frame, 'left')
+    const right = score(frame, 'right')
+    if (left >= minVisibility) usableLegs.left++
+    if (right >= minVisibility) usableLegs.right++
+    if (left >= 0.65 && right < minVisibility && left - right >= 0.22) legVotes.left++
+    if (right >= 0.65 && left < minVisibility && right - left >= 0.22) legVotes.right++
   }
-  const dominant = (votes: typeof legVotes) => sides.find(side => {
+  return sides.find(side => {
     const other = side === 'left' ? 'right' : 'left'
     return usableLegs[side] >= 0.6 * frames.length
-      && votes[side] >= Math.max(5, frames.length * 0.3) && votes[side] >= 2 * votes[other]
+      && legVotes[side] >= Math.max(5, frames.length * 0.3) && legVotes[side] >= 2 * legVotes[other]
   })
-  return dominant(legVotes) ?? dominant(armVotes)
 }
 
 /** 归一化踝抬升：(髋高 − 踝高)/躯干长。抬升越小越接近触地。 */
