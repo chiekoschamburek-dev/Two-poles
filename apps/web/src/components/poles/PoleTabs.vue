@@ -84,15 +84,18 @@ function onKeydown(event: KeyboardEvent) {
   flex: 1;
   min-height: 32px;
   padding: 6px 10px;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   color: var(--color-text-muted);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  transition: background var(--motion-fast), color var(--motion-fast), box-shadow var(--motion-fast);
+  transition:
+    background var(--motion-fast),
+    color var(--motion-fast),
+    box-shadow var(--motion-fast);
 }
 .tab:hover {
   color: var(--color-text-secondary);
@@ -105,7 +108,7 @@ function onKeydown(event: KeyboardEvent) {
 }
 .count {
   font-family: var(--font-num);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;

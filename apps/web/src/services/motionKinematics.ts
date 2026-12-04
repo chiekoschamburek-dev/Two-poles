@@ -129,7 +129,11 @@ function fitQuadratic(
   centerIndex: number
 ): QuadraticFit | null {
   const centerTime = samples[centerIndex].timeMs
-  const ata = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]
+  const ata = [
+    [0, 0, 0],
+    [0, 0, 0],
+    [0, 0, 0]
+  ]
   const aty = [0, 0, 0]
   let count = 0
   for (let index = lo; index <= hi; index++) {
@@ -214,9 +218,11 @@ export function savitzkyGolay(
       continue
     }
     const previous = samples[index - 1]
-    if (!isFiniteNumber(previous.value)
-      || sample.timeMs <= previous.timeMs
-      || sample.timeMs - previous.timeMs > maxGapMs) {
+    if (
+      !isFiniteNumber(previous.value) ||
+      sample.timeMs <= previous.timeMs ||
+      sample.timeMs - previous.timeMs > maxGapMs
+    ) {
       flush(runStart, index)
       runStart = index
     }
@@ -258,9 +264,7 @@ function chooseSide(frames: MotionFrame[], joint: JointName): Side | null {
       const points = triple.b ? [triple.a, triple.v, triple.b] : [triple.a, triple.v]
       if (points.some(point => point.visibility < KINEMATICS_CONFIG.minVisibility)) continue
       count++
-      total += joint === 'trunk'
-        ? Math.min(triple.a.visibility, triple.v.visibility)
-        : triple.v.visibility
+      total += joint === 'trunk' ? Math.min(triple.a.visibility, triple.v.visibility) : triple.v.visibility
     }
     return { count, total }
   }
@@ -323,9 +327,7 @@ function buildLinear(frames: MotionFrame[], fps: number): MotionKinematicsLinear
 
   const values = frames.map(frame => {
     const hip = midpoint(frame.points.hip.left, frame.points.hip.right)
-    const value = !hip || hip.visibility < KINEMATICS_CONFIG.minVisibility
-      ? null
-      : -hip.y / scaleLength
+    const value = !hip || hip.visibility < KINEMATICS_CONFIG.minVisibility ? null : -hip.y / scaleLength
     // 图像 y 向下；取负后「向上为正」，深蹲下降段速度为负
     return { timeMs: frame.timeMs, value }
   })
@@ -344,7 +346,11 @@ function buildLinear(frames: MotionFrame[], fps: number): MotionKinematicsLinear
   }
 }
 
-function buildReps(reps: RepAnalysis[], primary: MotionKinematicsJoint, alternate?: MotionKinematicsJoint): MotionKinematicsRep[] {
+function buildReps(
+  reps: RepAnalysis[],
+  primary: MotionKinematicsJoint,
+  alternate?: MotionKinematicsJoint
+): MotionKinematicsRep[] {
   return reps.map(rep => {
     const { phases } = rep
     const startMs = phases?.startMs ?? rep.startMs
@@ -423,7 +429,7 @@ export function computeKinematics(input: {
   }
 }
 
-const maxOf = (values: number[]): number | null => values.length ? Math.max(...values) : null
+const maxOf = (values: number[]): number | null => (values.length ? Math.max(...values) : null)
 
 function peakAbs(samples: { value: number | null }[]): number | null {
   let peak: number | null = null
@@ -439,10 +445,7 @@ function peakAbs(samples: { value: number | null }[]): number | null {
  * 聚合数值指标：只输出非 null，全部以 kin- 开头，供 UI 与通用测量值分离。
  * 这些是测量值，不是 finding；不设阈值、不判断标准与否。
  */
-export function kinematicsMetrics(
-  kinematics: MotionKinematics | null,
-  action: AnalysisAction
-): MotionAnalysisMetric[] {
+export function kinematicsMetrics(kinematics: MotionKinematics | null, action: AnalysisAction): MotionAnalysisMetric[] {
   if (!kinematics) return []
   const metrics: MotionAnalysisMetric[] = []
   const push = (id: string, label: string, value: number | null, unit?: string) => {
@@ -473,13 +476,24 @@ export function kinematicsMetrics(
       push('peak-angular-velocity', `峰值角速度（${jointLabel}）`, maxOf([...flexionPeaks, ...extensionPeaks]), '°/s')
       push('peak-angular-acceleration', `峰值角加速度（${jointLabel}）`, maxOf(accelerationPeaks), '°/s²')
     } else if (action === 'running') {
-      push('peak-angular-velocity', `峰值角速度（${jointLabel}）`, peakAbs(primary.samples.map(sample => ({ value: sample.angularVelocity }))), '°/s')
-      push('peak-angular-acceleration', `峰值角加速度（${jointLabel}）`, peakAbs(primary.samples.map(sample => ({ value: sample.angularAcceleration }))), '°/s²')
+      push(
+        'peak-angular-velocity',
+        `峰值角速度（${jointLabel}）`,
+        peakAbs(primary.samples.map(sample => ({ value: sample.angularVelocity }))),
+        '°/s'
+      )
+      push(
+        'peak-angular-acceleration',
+        `峰值角加速度（${jointLabel}）`,
+        peakAbs(primary.samples.map(sample => ({ value: sample.angularAcceleration }))),
+        '°/s²'
+      )
     }
   }
 
   if (flexionPeaks.length) push('eccentric-peak-angular-velocity', `${downLabel}峰值角速度`, maxOf(flexionPeaks), '°/s')
-  if (extensionPeaks.length) push('concentric-peak-angular-velocity', `${upLabel}峰值角速度`, maxOf(extensionPeaks), '°/s')
+  if (extensionPeaks.length)
+    push('concentric-peak-angular-velocity', `${upLabel}峰值角速度`, maxOf(extensionPeaks), '°/s')
 
   if (extensionPeaks.length >= 2) {
     const first = extensionPeaks[0]
@@ -494,10 +508,22 @@ export function kinematicsMetrics(
   if (kinematics.linear) {
     const ranges = kinematics.reps.filter(rep => Number.isFinite(rep.startMs) && Number.isFinite(rep.endMs))
     const samples = ranges.length
-      ? kinematics.linear.samples.filter(sample => ranges.some(rep => sample.timeMs >= rep.startMs && sample.timeMs <= rep.endMs))
+      ? kinematics.linear.samples.filter(sample =>
+          ranges.some(rep => sample.timeMs >= rep.startMs && sample.timeMs <= rep.endMs)
+        )
       : kinematics.linear.samples
-    push('linear-peak-velocity', '髋部峰值竖直速度', peakAbs(samples.map(sample => ({ value: sample.velocity }))), '躯干长/秒')
-    push('linear-peak-acceleration', '髋部峰值竖直加速度', peakAbs(samples.map(sample => ({ value: sample.acceleration }))), '躯干长/秒²')
+    push(
+      'linear-peak-velocity',
+      '髋部峰值竖直速度',
+      peakAbs(samples.map(sample => ({ value: sample.velocity }))),
+      '躯干长/秒'
+    )
+    push(
+      'linear-peak-acceleration',
+      '髋部峰值竖直加速度',
+      peakAbs(samples.map(sample => ({ value: sample.acceleration }))),
+      '躯干长/秒²'
+    )
   }
 
   return metrics

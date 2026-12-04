@@ -1,5 +1,5 @@
 <template>
-  <div class="rolling-report" role="tabpanel" id="report-panel-four-weeks" aria-labelledby="report-tab-four-weeks">
+  <div id="report-panel-four-weeks" class="rolling-report" role="tabpanel" aria-labelledby="report-tab-four-weeks">
     <PeriodReport
       :report="report"
       kicker="ROLLING 4 WEEKS"
@@ -19,12 +19,11 @@ import { allPlannedDates } from '@/services/weekRules'
 
 const store = useAppStore()
 const now = new Date()
-const report = computed(() => buildRollingFourWeeksReport(
-  store.sessions,
-  store.meals,
-  now,
-  { plannedDates: allPlannedDates([...store.planHistory, ...store.plans]) }
-))
+const report = computed(() =>
+  buildRollingFourWeeksReport(store.sessions, store.meals, now, {
+    plannedDates: allPlannedDates([...store.planHistory, ...store.plans])
+  })
+)
 const md = (iso: string): string => {
   const [, m, d] = iso.split('-')
   return `${Number(m)}.${Number(d)}`

@@ -38,7 +38,8 @@ export interface MotionReport {
   disclaimer: string
 }
 
-export const MOTION_REPORT_DISCLAIMER = '解读只是把测量结果换一种说法，不新增结论。阈值由本项目自行翻译，未经运动医学或体能专业人士审核；不构成诊断或训练处方。'
+export const MOTION_REPORT_DISCLAIMER =
+  '解读只是把测量结果换一种说法，不新增结论。阈值由本项目自行翻译，未经运动医学或体能专业人士审核；不构成诊断或训练处方。'
 
 export function buildMotionReport(input: {
   action: AnalysisAction
@@ -65,13 +66,14 @@ export function buildMotionReport(input: {
     confidence: finding.confidence,
     keyframeRef: finding.keyframeRef
   }))
-  const counted = input.repCount !== null
-    ? `识别到 ${input.repCount} 次完整重复`
-    : input.gaitCycles !== null
-      ? `识别到 ${input.gaitCycles} 个步态周期`
-      : input.holdSeconds !== null && input.holdSeconds !== undefined
-        ? `分析区间 ${Math.round(input.holdSeconds * 10) / 10} 秒`
-        : '已完成分析'
+  const counted =
+    input.repCount !== null
+      ? `识别到 ${input.repCount} 次完整重复`
+      : input.gaitCycles !== null
+        ? `识别到 ${input.gaitCycles} 个步态周期`
+        : input.holdSeconds !== null && input.holdSeconds !== undefined
+          ? `分析区间 ${Math.round(input.holdSeconds * 10) / 10} 秒`
+          : '已完成分析'
   const emptyLabel = template.findingsReady ? '本次没有命中关注项' : '本次只提供测量值'
   const headline = lines.length
     ? `${template.label} · ${counted} · ${lines.length} 项关注`
@@ -116,11 +118,19 @@ export function buildMotionReportMessages(report: MotionReport): MotionReportMes
         ? `步态周期：${report.gaitCycles} 个`
         : '静态保持或测量型动作：见下方测量值',
     '',
-    `规则结论：${JSON.stringify(report.lines.map(line => ({
-      id: line.id, title: line.title, text: line.ruleText,
-      measured: line.measured, unit: line.unit ?? null,
-      threshold: line.thresholdLabel, confidence: line.confidence ?? null
-    })), null, 2)}`,
+    `规则结论：${JSON.stringify(
+      report.lines.map(line => ({
+        id: line.id,
+        title: line.title,
+        text: line.ruleText,
+        measured: line.measured,
+        unit: line.unit ?? null,
+        threshold: line.thresholdLabel,
+        confidence: line.confidence ?? null
+      })),
+      null,
+      2
+    )}`,
     '',
     `测量值：${report.metrics.map(metric => `${metric.label} ${metric.value}${metric.unit ?? ''}`).join('；') || '（无）'}`
   ].join('\n')

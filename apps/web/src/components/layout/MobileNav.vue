@@ -1,7 +1,10 @@
 <template>
   <nav
     class="mobile-nav"
-    :class="[context === 'movement' ? 'ctx-movement' : context === 'nutrition' ? 'ctx-nutrition' : '', { five: items.length > 4 }]"
+    :class="[
+      context === 'movement' ? 'ctx-movement' : context === 'nutrition' ? 'ctx-nutrition' : '',
+      { five: items.length > 4 }
+    ]"
     aria-label="底部导航"
   >
     <RouterLink
@@ -13,7 +16,7 @@
       :aria-current="item.active ? 'page' : undefined"
     >
       <PoleMark v-if="item.pole" :pole="item.pole" :size="19" />
-      <component v-else-if="item.icon" :is="item.icon" :size="19" />
+      <component :is="item.icon" v-else-if="item.icon" :size="19" />
       <span>{{ item.label }}</span>
     </RouterLink>
   </nav>
@@ -94,7 +97,9 @@ const items = computed<NavItem[]>(() => {
 </script>
 
 <style scoped>
-.mobile-nav { display: none; }
+.mobile-nav {
+  display: none;
+}
 
 @media (max-width: 767px) {
   .mobile-nav {
@@ -113,21 +118,26 @@ const items = computed<NavItem[]>(() => {
     -webkit-backdrop-filter: blur(16px) saturate(1.3);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-xl);
-    box-shadow: 0 12px 30px -20px rgba(17, 22, 26, .5), var(--inner-light);
+    box-shadow:
+      0 12px 30px -20px rgba(17, 22, 26, 0.5),
+      var(--inner-light);
   }
 
   /* 极上下文：首项上方一小段极色，底栏本身仍保持单一纸面 */
   .mobile-nav::before {
-    content: "";
+    content: '';
     display: none;
     position: absolute;
     top: -1px;
     width: 28px;
     height: 2.5px;
-    border-radius: 0 0 3px 3px;
+    border-radius: 0 0 var(--radius-sm) var(--radius-sm);
     background: var(--pole-movement);
   }
-  .mobile-nav.ctx-movement::before { display: block; left: 27px; }
+  .mobile-nav.ctx-movement::before {
+    display: block;
+    left: 27px;
+  }
   .mobile-nav.ctx-nutrition::before {
     display: block;
     /* 饮食上下文现在是 4 格：饮食 / 记录 / 补剂 / 我的 */
@@ -147,25 +157,37 @@ const items = computed<NavItem[]>(() => {
     padding: 5px 2px;
     border-radius: var(--radius-md);
     color: var(--color-text-muted);
-    font-size: 9.5px;
+    font-size: 11px;
     font-weight: 500;
-    letter-spacing: .01em;
+    letter-spacing: var(--tracking-normal);
     line-height: 1.2;
     text-decoration: none;
     white-space: nowrap;
-    transition: color var(--motion-fast), background var(--motion-fast), box-shadow var(--motion-fast);
+    transition:
+      color var(--motion-fast),
+      background var(--motion-fast),
+      box-shadow var(--motion-fast);
   }
   .nav-item :deep(svg) {
     width: 19px;
     height: 19px;
     flex: none;
   }
-  .mobile-nav.five .nav-item { font-size: 9px; }
-  .mobile-nav.five .nav-item :deep(svg) { width: 18px; height: 18px; }
+  .mobile-nav.five .nav-item {
+    font-size: 9px;
+  }
+  .mobile-nav.five .nav-item :deep(svg) {
+    width: 18px;
+    height: 18px;
+  }
 
   /* 极图标本身保留自己的颜色；文字只在激活时染色 */
-  .nav-item.move { color: var(--color-text-muted); }
-  .nav-item.nut { color: var(--color-text-muted); }
+  .nav-item.move {
+    color: var(--color-text-muted);
+  }
+  .nav-item.nut {
+    color: var(--color-text-muted);
+  }
 
   .nav-item.on.move {
     color: var(--pole-movement-strong);

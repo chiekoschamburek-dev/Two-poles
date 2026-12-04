@@ -23,16 +23,14 @@ function openDb(): Promise<IDBDatabase> {
   })
 }
 
-function run<T>(
-  db: IDBDatabase,
-  mode: IDBTransactionMode,
-  fn: (store: IDBObjectStore) => IDBRequest<T>
-): Promise<T> {
+function run<T>(db: IDBDatabase, mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, mode)
     let result: T
     const req = fn(tx.objectStore(STORE_NAME))
-    req.onsuccess = () => { result = req.result }
+    req.onsuccess = () => {
+      result = req.result
+    }
     req.onerror = () => reject(req.error || new Error('本机关键帧操作失败'))
     tx.oncomplete = () => resolve(result)
     tx.onabort = () => reject(tx.error || new Error('本机关键帧操作被中止'))

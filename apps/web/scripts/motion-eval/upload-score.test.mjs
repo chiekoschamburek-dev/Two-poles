@@ -8,7 +8,10 @@ const half = { startMs: 2000, endMs: 2800, kind: 'descent-only' }
 const falseRep = { startMs: 2100, bottomMs: 2400, endMs: 2700 }
 const truth = { action: 'curl', reps: [full], partialRepetitions: [half], annotationStatus: 'provisional' }
 const observation = {
-  prepared: true, step: 'result', action: 'curl', actionConfident: true,
+  prepared: true,
+  step: 'result',
+  action: 'curl',
+  actionConfident: true,
   trace: { action: 'curl', expected: { repCount: 1, reps: [full] } }
 }
 

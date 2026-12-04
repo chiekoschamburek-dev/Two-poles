@@ -2,9 +2,11 @@
   <BaseCard class="pace-panel">
     <h2>分段速度</h2>
     <p v-if="!rows.length" class="muted">
-      {{ pace.status === 'unavailable' && pace.reason === 'view'
-        ? '需要清楚的侧面画面才能估计各段速度。'
-        : '这段视频里没有找到连续且清楚的左右脚落地画面。' }}
+      {{
+        pace.status === 'unavailable' && pace.reason === 'view'
+          ? '需要清楚的侧面画面才能估计各段速度。'
+          : '这段视频里没有找到连续且清楚的左右脚落地画面。'
+      }}
     </p>
     <template v-else>
       <p class="muted">每个连续片段的第一段记为 100，120 表示约快 20%。遇到缺测时，从下一个连续片段重新比较。</p>
@@ -29,9 +31,14 @@
               </td>
               <td v-else class="muted">未测得</td>
               <td v-if="canReplay">
-                <BaseButton v-if="row.interval" size="sm" variant="ghost"
+                <BaseButton
+                  v-if="row.interval"
+                  size="sm"
+                  variant="ghost"
                   :aria-label="'回放 ' + rangeLabel(row) + ' 的测量画面'"
-                  @click="$emit('seek', row.interval.sampleTimeMs, '分段速度测量画面')">查看</BaseButton>
+                  @click="$emit('seek', row.interval.sampleTimeMs, '分段速度测量画面')"
+                  >查看</BaseButton
+                >
               </td>
             </tr>
           </tbody>
@@ -39,7 +46,10 @@
       </div>
       <details class="pace-guide">
         <summary>速度是怎么估计的</summary>
-        <p>根据落地时身体相对支撑脚的移动来估计速度。每段取 2 到 4 次连续落地，按同一人的身体大小折算。换算成米/秒需要已知的实际距离。</p>
+        <p>
+          根据落地时身体相对支撑脚的移动来估计速度。每段取 2 到 4
+          次连续落地，按同一人的身体大小折算。换算成米/秒需要已知的实际距离。
+        </p>
       </details>
     </template>
   </BaseCard>
@@ -90,19 +100,65 @@ function changeLabel(speedIndex: number) {
 </script>
 
 <style scoped>
-.pace-panel h2 { margin: 0 0 8px; font-size: 1.2rem; }
-.muted, .pace-guide p { color: var(--color-text-secondary); font-size: .86rem; line-height: 1.6; }
-.pace-panel > p { margin: 0 0 8px; }
-.pace-panel > p:last-child { margin-bottom: 0; }
-.pace-table-scroll { max-height: 20rem; overflow: auto; }
-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--color-divider); }
-thead th { font-size: .8rem; color: var(--color-text-secondary); }
-tbody th { font-size: .88rem; font-weight: 500; }
-td strong { margin-inline-end: 6px; }
-small { color: var(--color-text-secondary); white-space: nowrap; font-weight: 400; }
-tbody th small { display: block; margin-top: 2px; }
-.pace-guide { margin-top: 10px; font-size: .85rem; }
-.pace-guide summary { cursor: pointer; }
-.pace-guide p { margin-bottom: 0; }
+.pace-panel h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+.muted,
+.pace-guide p {
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.pace-panel > p {
+  margin: 0 0 8px;
+}
+.pace-panel > p:last-child {
+  margin-bottom: 0;
+}
+.pace-table-scroll {
+  max-height: 20rem;
+  overflow: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+th,
+td {
+  text-align: left;
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--color-divider);
+}
+thead th {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+tbody th {
+  font-size: 14px;
+  font-weight: 500;
+}
+td strong {
+  margin-inline-end: 6px;
+}
+small {
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  font-weight: 400;
+}
+tbody th small {
+  display: block;
+  margin-top: 2px;
+}
+.pace-guide {
+  margin-top: 10px;
+  font-size: 14px;
+}
+.pace-guide summary {
+  cursor: pointer;
+}
+.pace-guide p {
+  margin-bottom: 0;
+}
 </style>

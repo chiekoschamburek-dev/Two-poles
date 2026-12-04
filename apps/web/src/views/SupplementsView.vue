@@ -18,14 +18,30 @@
         <h2>系统通知</h2>
         <span>{{ permissionLabel }}</span>
       </div>
-      <p v-if="isNativeSupplements" class="sup-copy">后台提醒由手机系统发送。开启横幅通知后，使用其他 App 时也能看到提醒。</p>
+      <p v-if="isNativeSupplements" class="sup-copy">
+        后台提醒由手机系统发送。开启横幅通知后，使用其他 App 时也能看到提醒。
+      </p>
       <p v-else class="sup-copy">浏览器页面停止运行后，提醒可能无法送达。安卓 App 支持系统后台提醒。</p>
-      <p v-if="isNativeSupplements && (scheduleStatus.error || permission === 'granted')" class="sup-hint" role="status">
+      <p
+        v-if="isNativeSupplements && (scheduleStatus.error || permission === 'granted')"
+        class="sup-hint"
+        role="status"
+      >
         <template v-if="scheduleStatus.error">系统提醒预约失败：{{ scheduleStatus.error }}</template>
-        <template v-else-if="scheduleStatus.count">已预约 {{ scheduleStatus.count }} 条每日提醒<span v-if="nextFireLabel">，下次 {{ nextFireLabel }}</span><span v-if="scheduleStatus.exact === false">，系统可能延后送达</span>。</template>
+        <template v-else-if="scheduleStatus.count"
+          >已预约 {{ scheduleStatus.count }} 条每日提醒<span v-if="nextFireLabel">，下次 {{ nextFireLabel }}</span
+          ><span v-if="scheduleStatus.exact === false">，系统可能延后送达</span>。</template
+        >
         <template v-else>暂无已预约的每日提醒。</template>
       </p>
-      <p v-if="scheduleStatus.channelImportance !== null && scheduleStatus.channelImportance > 0 && scheduleStatus.channelImportance < ANDROID_HIGH_IMPORTANCE" class="sup-hint warn">
+      <p
+        v-if="
+          scheduleStatus.channelImportance !== null &&
+          scheduleStatus.channelImportance > 0 &&
+          scheduleStatus.channelImportance < ANDROID_HIGH_IMPORTANCE
+        "
+        class="sup-hint warn"
+      >
         「补剂提醒」当前只会显示在通知栏。请在通知设置中开启横幅或悬浮通知。
       </p>
       <ul v-if="checks.length" class="sup-checks">
@@ -36,11 +52,18 @@
         </li>
       </ul>
       <p v-if="testCountdown !== null" class="sup-hint" role="status">
-        <template v-if="testCountdown > 0">测试提醒将在 {{ testCountdown }} 秒后送达，请现在按 Home 键回到桌面。<template v-if="scheduleStatus.exact === false">（未开启准时提醒，系统可能延后送达）</template></template>
+        <template v-if="testCountdown > 0"
+          >测试提醒将在 {{ testCountdown }} 秒后送达，请现在按 Home 键回到桌面。<template
+            v-if="scheduleStatus.exact === false"
+            >（未开启准时提醒，系统可能延后送达）</template
+          ></template
+        >
         <template v-else>已到测试时间，请查看顶部横幅或通知栏。</template>
       </p>
       <p v-if="testOutcome !== 'idle'" class="sup-hint" :class="{ warn: testOutcome === 'queued' }" role="status">
-        <template v-if="testOutcome === 'fired'">这条测试通知已交给系统。如果只出现在通知栏，请检查「补剂提醒」类别的横幅通知设置。</template>
+        <template v-if="testOutcome === 'fired'"
+          >这条测试通知已交给系统。如果只出现在通知栏，请检查「补剂提醒」类别的横幅通知设置。</template
+        >
         <template v-else>约定时间已过，这条测试提醒仍在等待交付。</template>
       </p>
       <p v-if="isNativeSupplements" class="sup-hint">最近一次交给系统的通知：{{ lastTriggerLabel }}</p>
@@ -50,12 +73,39 @@
           type="button"
           class="sup-btn dark"
           @click="enableNotifications"
-        >{{ isNativeSupplements ? '开启系统通知' : '开启浏览器通知' }}</button>
-        <button type="button" class="sup-btn ghost" @click="testNotification">{{ isNativeSupplements ? '测试后台提醒' : '发送测试提醒' }}</button>
-        <button v-if="isAndroidSupplements && scheduleStatus.exact === false" type="button" class="sup-btn ghost" @click="enableExactAlarms">开启准时提醒</button>
-        <button v-if="isAndroidSupplements" type="button" class="sup-btn ghost" @click="openNotificationSettings">通知设置</button>
-        <button v-if="isAndroidSupplements && diagnostics && !diagnostics.batteryUnrestricted" type="button" class="sup-btn ghost" @click="allowBattery">允许后台运行</button>
-        <button v-if="isNativeSupplements && permission === 'granted'" type="button" class="sup-btn ghost" @click="syncNativeSchedule(true)">重建系统提醒</button>
+        >
+          {{ isNativeSupplements ? '开启系统通知' : '开启浏览器通知' }}
+        </button>
+        <button type="button" class="sup-btn ghost" @click="testNotification">
+          {{ isNativeSupplements ? '测试后台提醒' : '发送测试提醒' }}
+        </button>
+        <button
+          v-if="isAndroidSupplements && scheduleStatus.exact === false"
+          type="button"
+          class="sup-btn ghost"
+          @click="enableExactAlarms"
+        >
+          开启准时提醒
+        </button>
+        <button v-if="isAndroidSupplements" type="button" class="sup-btn ghost" @click="openNotificationSettings">
+          通知设置
+        </button>
+        <button
+          v-if="isAndroidSupplements && diagnostics && !diagnostics.batteryUnrestricted"
+          type="button"
+          class="sup-btn ghost"
+          @click="allowBattery"
+        >
+          允许后台运行
+        </button>
+        <button
+          v-if="isNativeSupplements && permission === 'granted'"
+          type="button"
+          class="sup-btn ghost"
+          @click="syncNativeSchedule(true)"
+        >
+          重建系统提醒
+        </button>
       </div>
       <p v-if="permission === 'denied'" class="sup-hint warn">{{ permissionSettingsHint }}</p>
       <p v-else-if="permission === 'unsupported'" class="sup-hint">当前浏览器不支持系统通知，仍会使用页面内提示。</p>
@@ -71,7 +121,13 @@
       </div>
 
       <div v-if="reminders.length" class="sup-list">
-        <article v-for="reminder in reminders" :key="reminder.id" class="sup-item" :class="{ off: !reminder.enabled, focus: focusedId === reminder.id }" :data-reminder-id="reminder.id">
+        <article
+          v-for="reminder in reminders"
+          :key="reminder.id"
+          class="sup-item"
+          :class="{ off: !reminder.enabled, focus: focusedId === reminder.id }"
+          :data-reminder-id="reminder.id"
+        >
           <div class="sup-item-top">
             <span class="sup-item-ic"><Pill :size="15" /></span>
             <div class="sup-item-id">
@@ -85,7 +141,9 @@
               :aria-checked="reminder.enabled"
               :aria-label="`${reminder.name}提醒${reminder.enabled ? '已开启' : '已暂停'}`"
               @click="toggleReminder(reminder.id)"
-            ><i></i></button>
+            >
+              <i></i>
+            </button>
           </div>
           <div class="sup-item-times">
             <span v-for="time in reminder.times" :key="time">{{ time }}</span>
@@ -128,7 +186,9 @@
                 type="button"
                 class="sup-suggest-btn"
                 @click="form.name = name"
-              >{{ name }}</button>
+              >
+                {{ name }}
+              </button>
             </div>
             <label class="sup-field">
               <span class="sup-label">剂量 / 备注（选填）</span>
@@ -152,16 +212,22 @@
                   :class="{ active: form.times.includes(preset.time) }"
                   :aria-pressed="form.times.includes(preset.time)"
                   @click="togglePreset(preset.time)"
-                >{{ preset.label }} {{ preset.time }}</button>
+                >
+                  {{ preset.label }} {{ preset.time }}
+                </button>
               </div>
               <div class="sup-time-add">
                 <input v-model="newTime" type="time" class="sup-time-input" aria-label="自定义提醒时间" />
-                <button type="button" class="sup-btn ghost small" @click="addTime"><Plus :size="13" />自定义添加</button>
+                <button type="button" class="sup-btn ghost small" @click="addTime">
+                  <Plus :size="13" />自定义添加
+                </button>
               </div>
             </div>
             <p v-if="error" class="sup-error" role="alert">{{ error }}</p>
             <div class="sup-form-actions">
-              <button type="button" class="sup-btn dark" @click="save">{{ editingId ? '保存修改' : '添加提醒' }}</button>
+              <button type="button" class="sup-btn dark" @click="save">
+                {{ editingId ? '保存修改' : '添加提醒' }}
+              </button>
               <button type="button" class="sup-btn ghost" @click="closeForm">取消</button>
             </div>
           </div>
@@ -244,10 +310,18 @@ let testCheckTimer: number | undefined
 const TEST_PENDING_KEY = 'twopoles.v1.supplementTestPending'
 
 function rememberTest(at: number, id: number) {
-  try { localStorage.setItem(TEST_PENDING_KEY, JSON.stringify({ at, id })) } catch { /* 隐私模式忽略 */ }
+  try {
+    localStorage.setItem(TEST_PENDING_KEY, JSON.stringify({ at, id }))
+  } catch {
+    /* 隐私模式忽略 */
+  }
 }
 function forgetTest() {
-  try { localStorage.removeItem(TEST_PENDING_KEY) } catch { /* 同上 */ }
+  try {
+    localStorage.removeItem(TEST_PENDING_KEY)
+  } catch {
+    /* 同上 */
+  }
 }
 function restoreTest() {
   try {
@@ -269,7 +343,9 @@ let clockTimer: number | undefined
 let focusTimer: number | undefined
 
 onMounted(() => {
-  clockTimer = window.setInterval(() => { nowTick.value = Date.now() }, 1_000)
+  clockTimer = window.setInterval(() => {
+    nowTick.value = Date.now()
+  }, 1_000)
   void refreshNotificationDiagnostics()
   document.addEventListener('visibilitychange', onVisibilityChange)
   restoreTest()
@@ -277,10 +353,13 @@ onMounted(() => {
   if (target) {
     focusedId.value = target
     window.setTimeout(() => {
-      document.querySelector(`[data-reminder-id="${CSS.escape(target)}"]`)
+      document
+        .querySelector(`[data-reminder-id="${CSS.escape(target)}"]`)
         ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
     }, 150)
-    focusTimer = window.setTimeout(() => { focusedId.value = null }, 5_000)
+    focusTimer = window.setTimeout(() => {
+      focusedId.value = null
+    }, 5_000)
   }
 })
 onBeforeUnmount(() => {
@@ -299,7 +378,12 @@ const testCountdown = computed(() => {
 
 function scheduleTestOutcomeCheck(at: number) {
   if (testCheckTimer !== undefined) window.clearTimeout(testCheckTimer)
-  testCheckTimer = window.setTimeout(() => { void checkTestOutcome() }, Math.max(0, at - Date.now()) + 8_000)
+  testCheckTimer = window.setTimeout(
+    () => {
+      void checkTestOutcome()
+    },
+    Math.max(0, at - Date.now()) + 8_000
+  )
 }
 
 async function checkTestOutcome() {
@@ -458,7 +542,7 @@ function closeForm() {
 }
 
 // 弹窗关闭（X / 取消 / 蒙层）以外的意外卸载也要释放滚动锁
-watch(formOpen, (open) => {
+watch(formOpen, open => {
   if (!open && formScrollLock) {
     unlockBodyScroll(formScrollLock)
     formScrollLock = null
@@ -619,9 +703,10 @@ async function testNotification() {
       store.showToast({
         type: exact === false ? 'warning' : 'success',
         title: '测试提醒已预约',
-        message: exact === false
-          ? '系统未授予「闹钟和提醒」权限，后台可能延后送达。请点下方「开启准时提醒」授权后再测。'
-          : '按下 Home 键回到桌面或锁屏，约 12 秒后应出现顶部横幅；只出现在通知栏说明横幅被系统关掉了。',
+        message:
+          exact === false
+            ? '系统未授予「闹钟和提醒」权限，后台可能延后送达。请点下方「开启准时提醒」授权后再测。'
+            : '按下 Home 键回到桌面或锁屏，约 12 秒后应出现顶部横幅；只出现在通知栏说明横幅被系统关掉了。',
         duration: 6000
       })
     } catch (error) {
@@ -646,7 +731,13 @@ async function testNotification() {
 </script>
 
 <style scoped>
-.sup-page { max-width: var(--page-max-width); margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+.sup-page {
+  max-width: var(--page-max-width);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
 
 /* 页头由 PageHeader 统一负责；这里只留本页的权限小标 */
 .sup-chip {
@@ -665,25 +756,76 @@ async function testNotification() {
   color: var(--color-text-secondary);
   white-space: nowrap;
 }
-.sup-chip i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
-.sup-chip.ok { background: var(--pole-nutrition-soft); border-color: var(--pole-nutrition-line); color: var(--pole-nutrition-strong); }
-.sup-chip.warn { background: var(--color-caution-soft); border-color: rgba(138, 90, 0, .26); color: var(--color-caution); }
+.sup-chip i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.sup-chip.ok {
+  background: var(--pole-nutrition-soft);
+  border-color: var(--pole-nutrition-line);
+  color: var(--pole-nutrition-strong);
+}
+.sup-chip.warn {
+  background: var(--color-caution-soft);
+  border-color: rgba(138, 90, 0, 0.26);
+  color: var(--color-caution);
+}
 /* 卡片内的小标（页头那层已交给 PageHeader） */
-.micro { display: block; font-family: var(--font-num); font-size: 8.5px; font-weight: 600; letter-spacing: .14em; color: var(--color-text-muted); }
-.micro.nut { color: var(--pole-nutrition-strong); }
+.micro {
+  display: block;
+  font-family: var(--font-num);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: var(--tracking-eyebrow);
+  color: var(--color-text-muted);
+}
+.micro.nut {
+  color: var(--pole-nutrition-strong);
+}
 
 .sup-card {
   padding: 13px 14px 14px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-xl);
   background: var(--color-card);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
-.sup-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--color-divider); margin-bottom: 10px; }
-.sup-card-head h2 { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: -.005em; }
-.sup-card-head > span { font-family: var(--font-num); font-size: 8.5px; letter-spacing: .04em; color: var(--color-text-muted); white-space: nowrap; }
-.sup-copy { margin: 0; font-size: 10px; line-height: 1.65; color: var(--color-text-muted); }
-.sup-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.sup-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--color-divider);
+  margin-bottom: 10px;
+}
+.sup-card-head h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: var(--tracking-tight);
+}
+.sup-card-head > span {
+  font-family: var(--font-num);
+  font-size: 9px;
+  letter-spacing: var(--tracking-normal);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.sup-copy {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.65;
+  color: var(--color-text-muted);
+}
+.sup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
 .sup-btn {
   display: inline-flex;
   align-items: center;
@@ -694,28 +836,89 @@ async function testNotification() {
   border: 1px solid transparent;
   border-radius: var(--radius-base);
   font-family: inherit;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
 }
-.sup-btn.dark { background: var(--color-ink); color: var(--color-on-accent); }
-.sup-btn.ghost { background: var(--color-card); border-color: var(--hair-strong); color: var(--color-text-secondary); }
-.sup-btn.ghost:hover { color: var(--color-ink); border-color: var(--color-ink); }
-.sup-btn.small { height: 29px; padding: 0 9px; font-size: 9.5px; }
-.sup-hint { margin: 9px 0 0; font-size: 9.5px; line-height: 1.6; color: var(--color-text-muted); }
-.sup-hint.warn { color: var(--color-caution); }
+.sup-btn.dark {
+  background: var(--color-ink);
+  color: var(--color-on-accent);
+}
+.sup-btn.ghost {
+  background: var(--color-card);
+  border-color: var(--hair-strong);
+  color: var(--color-text-secondary);
+}
+.sup-btn.ghost:hover {
+  color: var(--color-ink);
+  border-color: var(--color-ink);
+}
+.sup-btn.small {
+  height: 29px;
+  padding: 0 9px;
+  font-size: 11px;
+}
+.sup-hint {
+  margin: 9px 0 0;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--color-text-muted);
+}
+.sup-hint.warn {
+  color: var(--color-caution);
+}
 /* 通知自检：逐环列出，缺席的环用文字说明而不是只靠颜色 */
-.sup-checks { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 5px; }
-.sup-checks li { display: flex; align-items: baseline; gap: 7px; font-size: 9.5px; line-height: 1.6; color: var(--color-text-secondary); }
-.sup-checks li i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--pole-movement); transform: translateY(-1px); }
-.sup-checks li.bad i { background: transparent; box-shadow: inset 0 0 0 1.5px var(--color-caution); }
-.sup-checks li strong { flex: none; font-weight: 600; color: var(--color-ink); }
-.sup-checks li em { font-style: normal; color: var(--color-text-muted); }
-.sup-checks li.bad em { color: var(--color-caution); }
+.sup-checks {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 5px;
+}
+.sup-checks li {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--color-text-secondary);
+}
+.sup-checks li i {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pole-movement);
+  transform: translateY(-1px);
+}
+.sup-checks li.bad i {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--color-caution);
+}
+.sup-checks li strong {
+  flex: none;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.sup-checks li em {
+  font-style: normal;
+  color: var(--color-text-muted);
+}
+.sup-checks li.bad em {
+  color: var(--color-caution);
+}
 
-.sup-field { display: block; margin-top: 10px; }
-.sup-label { display: block; margin-bottom: 6px; font-size: 9px; color: var(--color-text-muted); }
+.sup-field {
+  display: block;
+  margin-top: 10px;
+}
+.sup-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 9px;
+  color: var(--color-text-muted);
+}
 .sup-input,
 .sup-time-input {
   width: 100%;
@@ -729,20 +932,33 @@ async function testNotification() {
   font-size: 12px;
 }
 .sup-input:focus,
-.sup-time-input:focus { outline: none; border-color: var(--pole-nutrition); box-shadow: 0 0 0 3px var(--pole-nutrition-soft); }
-.sup-suggest { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+.sup-time-input:focus {
+  outline: none;
+  border-color: var(--pole-nutrition);
+  box-shadow: 0 0 0 3px var(--pole-nutrition-soft);
+}
+.sup-suggest {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 7px;
+}
 .sup-suggest-btn {
   height: 25px;
   padding: 0 9px;
   border: 1px solid var(--color-border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--color-card);
   color: var(--color-text-secondary);
   font-family: inherit;
   font-size: 9px;
   cursor: pointer;
 }
-.sup-suggest-btn:hover { border-color: var(--pole-nutrition-line); color: var(--pole-nutrition-strong); background: var(--pole-nutrition-soft); }
+.sup-suggest-btn:hover {
+  border-color: var(--pole-nutrition-line);
+  color: var(--pole-nutrition-strong);
+  background: var(--pole-nutrition-soft);
+}
 .sup-suggest-btn.active,
 .sup-suggest-btn.active:hover {
   border-color: var(--pole-nutrition);
@@ -750,7 +966,13 @@ async function testNotification() {
   color: var(--pole-nutrition-strong);
   font-weight: 600;
 }
-.sup-time-list { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-height: 26px; }
+.sup-time-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+}
 .sup-time-chip {
   display: inline-flex;
   align-items: center;
@@ -758,81 +980,275 @@ async function testNotification() {
   height: 25px;
   padding: 0 8px;
   border: 1px solid var(--pole-nutrition-line);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--pole-nutrition-soft);
   color: var(--pole-nutrition-strong);
   font-family: var(--font-num);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
 }
-.sup-time-chip button { display: grid; place-items: center; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
-.sup-time-add { display: flex; align-items: center; gap: 6px; margin-top: 7px; }
-.sup-time-input { width: 128px; flex: none; }
-.sup-head-right { display: flex; align-items: center; gap: 9px; }
-.sup-count { font-size: 10.5px; color: var(--color-text-muted); }
+.sup-time-chip button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.sup-time-add {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 7px;
+}
+.sup-time-input {
+  width: 128px;
+  flex: none;
+}
+.sup-head-right {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.sup-count {
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
 .sup-scrim {
-  position: fixed; inset: 0; z-index: var(--z-modal-backdrop);
-  background: rgba(17, 22, 26, .46); backdrop-filter: blur(3px);
-  display: grid; place-items: center; padding: 16px;
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal-backdrop);
+  background: rgba(17, 22, 26, 0.46);
+  backdrop-filter: blur(3px);
+  display: grid;
+  place-items: center;
+  padding: 16px;
 }
 .sup-dlg {
   width: min(560px, 100%);
   max-height: min(88vh, 940px);
-  display: flex; flex-direction: column;
+  display: flex;
+  flex-direction: column;
   background: var(--color-card);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-xl);
-  box-shadow: 0 30px 80px -40px rgba(11, 16, 20, .65);
+  box-shadow: 0 30px 80px -40px rgba(11, 16, 20, 0.65);
   overflow: hidden;
 }
 .sup-dlg-head {
-  display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
-  padding: 16px 18px 12px; border-bottom: 1px solid var(--color-divider);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px 12px;
+  border-bottom: 1px solid var(--color-divider);
 }
-.sup-dlg-head h2 { font-size: 17px; margin: 5px 0 0; letter-spacing: -.01em; }
+.sup-dlg-head h2 {
+  font-size: 18px;
+  margin: 5px 0 0;
+  letter-spacing: var(--tracking-tight);
+}
 .sup-dlg-x {
-  width: 30px; height: 30px; border-radius: 9px; flex: none;
-  color: var(--color-text-muted); font-size: 13px;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-md);
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: 13px;
 }
-.sup-dlg-x:hover { background: var(--color-neutral-soft); color: var(--color-ink); }
+.sup-dlg-x:hover {
+  background: var(--color-neutral-soft);
+  color: var(--color-ink);
+}
 .sup-dlg-body {
-  overflow-y: auto; padding: 14px 18px 18px; flex: 1; min-height: 0;
-  display: grid; gap: 12px; align-content: start;
+  overflow-y: auto;
+  padding: 14px 18px 18px;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  gap: 12px;
+  align-content: start;
 }
-.sup-muted { font-size: 9px; color: var(--color-text-muted); }
-.sup-error { margin: 9px 0 0; font-size: 10px; line-height: 1.6; color: var(--color-danger); }
-.sup-form-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 11px; }
+.sup-muted {
+  font-size: 9px;
+  color: var(--color-text-muted);
+}
+.sup-error {
+  margin: 9px 0 0;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--color-danger);
+}
+.sup-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 11px;
+}
 
-.sup-list { display: flex; flex-direction: column; }
-.sup-item { padding: 9px 0; border-bottom: 1px solid var(--hair-soft); }
-.sup-item:first-child { padding-top: 1px; }
-.sup-item:last-child { border-bottom: 0; padding-bottom: 2px; }
-.sup-item.off { opacity: .62; }
+.sup-list {
+  display: flex;
+  flex-direction: column;
+}
+.sup-item {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--hair-soft);
+}
+.sup-item:first-child {
+  padding-top: 1px;
+}
+.sup-item:last-child {
+  border-bottom: 0;
+  padding-bottom: 2px;
+}
+.sup-item.off {
+  opacity: 0.62;
+}
 /* 从通知点进来时，圈出对应的那一条，几秒后自动褪去 */
-.sup-item.focus { background: var(--pole-nutrition-soft); box-shadow: inset 3px 0 0 var(--pole-nutrition); padding-left: 9px; border-radius: var(--radius-sm); }
-.sup-item-top { display: flex; align-items: center; gap: 8px; }
-.sup-item-ic { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border: 1px solid var(--pole-nutrition-line); border-radius: var(--radius-base); background: var(--pole-nutrition-soft); color: var(--pole-nutrition-strong); }
-.sup-item-id { flex: 1; min-width: 0; }
-.sup-item-id h3 { margin: 0; font-size: 12px; font-weight: 600; line-height: 1.3; }
-.sup-item-id p { margin: 2px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 9px; color: var(--color-text-muted); }
-.sup-switch { position: relative; width: 36px; height: 20px; flex: none; border: 1px solid var(--color-border); border-radius: 999px; background: var(--color-neutral-soft); cursor: pointer; }
-.sup-switch i { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--color-text-muted); transition: left var(--motion-fast), background var(--motion-fast); }
-.sup-switch[aria-checked="true"] { border-color: var(--pole-nutrition); background: var(--pole-nutrition); }
-.sup-switch[aria-checked="true"] i { left: 18px; background: var(--color-on-accent); }
-.sup-item-times { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
-.sup-item-times span { height: 21px; display: inline-flex; align-items: center; padding: 0 7px; border: 1px solid var(--pole-nutrition-line); border-radius: 999px; background: var(--pole-nutrition-soft); font-family: var(--font-num); font-size: 9px; font-weight: 600; color: var(--pole-nutrition-strong); }
-.sup-item-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 7px; }
-.sup-next { font-family: var(--font-num); font-size: 8.5px; color: var(--color-text-muted); }
-.sup-item-actions { display: flex; align-items: center; gap: 8px; }
-.sup-text { padding: 0; border: 0; background: none; color: var(--color-text-muted); font-family: inherit; font-size: 9px; cursor: pointer; }
-.sup-text:hover { color: var(--color-ink); }
-.sup-text.danger { color: var(--color-danger); }
-.sup-empty { margin: 2px 0 0; font-size: 10px; line-height: 1.6; color: var(--color-text-muted); }
-.sup-note { margin: 1px 2px 0; font-size: 9px; line-height: 1.7; color: var(--color-text-muted); }
+.sup-item.focus {
+  background: var(--pole-nutrition-soft);
+  box-shadow: inset 3px 0 0 var(--pole-nutrition);
+  padding-left: 9px;
+  border-radius: var(--radius-sm);
+}
+.sup-item-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sup-item-ic {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--pole-nutrition-line);
+  border-radius: var(--radius-base);
+  background: var(--pole-nutrition-soft);
+  color: var(--pole-nutrition-strong);
+}
+.sup-item-id {
+  flex: 1;
+  min-width: 0;
+}
+.sup-item-id h3 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.sup-item-id p {
+  margin: 2px 0 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 9px;
+  color: var(--color-text-muted);
+}
+.sup-switch {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  flex: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-neutral-soft);
+  cursor: pointer;
+}
+.sup-switch i {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--color-text-muted);
+  transition:
+    left var(--motion-fast),
+    background var(--motion-fast);
+}
+.sup-switch[aria-checked='true'] {
+  border-color: var(--pole-nutrition);
+  background: var(--pole-nutrition);
+}
+.sup-switch[aria-checked='true'] i {
+  left: 18px;
+  background: var(--color-on-accent);
+}
+.sup-item-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 7px;
+}
+.sup-item-times span {
+  height: 21px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 7px;
+  border: 1px solid var(--pole-nutrition-line);
+  border-radius: var(--radius-pill);
+  background: var(--pole-nutrition-soft);
+  font-family: var(--font-num);
+  font-size: 9px;
+  font-weight: 600;
+  color: var(--pole-nutrition-strong);
+}
+.sup-item-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 7px;
+}
+.sup-next {
+  font-family: var(--font-num);
+  font-size: 9px;
+  color: var(--color-text-muted);
+}
+.sup-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sup-text {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  font-family: inherit;
+  font-size: 9px;
+  cursor: pointer;
+}
+.sup-text:hover {
+  color: var(--color-ink);
+}
+.sup-text.danger {
+  color: var(--color-danger);
+}
+.sup-empty {
+  margin: 2px 0 0;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--color-text-muted);
+}
+.sup-note {
+  margin: 1px 2px 0;
+  font-size: 9px;
+  line-height: 1.7;
+  color: var(--color-text-muted);
+}
 
 @media (max-width: 767px) {
-  .sup-page { gap: 10px; }
-  .sup-card { padding: 12px 13px 13px; }
-  .sup-time-add { flex-wrap: wrap; }
+  .sup-page {
+    gap: 10px;
+  }
+  .sup-card {
+    padding: 12px 13px 13px;
+  }
+  .sup-time-add {
+    flex-wrap: wrap;
+  }
 }
 </style>

@@ -11,7 +11,10 @@ const UI_ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '../..')
 const REPO_ROOT = resolve(UI_ROOT, '../..')
 const PORT = 9351
 const args = process.argv.slice(2)
-const flag = (name, fallback) => { const i = args.indexOf(`--${name}`); return i >= 0 && args[i + 1] ? args[i + 1] : fallback }
+const flag = (name, fallback) => {
+  const i = args.indexOf(`--${name}`)
+  return i >= 0 && args[i + 1] ? args[i + 1] : fallback
+}
 const clipPath = resolve(REPO_ROOT, flag('clip', 'apps/web/public/demo-videos/dumbbell-curl.mp4'))
 const baseUrl = flag('url', 'http://127.0.0.1:5173')
 const knownAction = flag('action', null)
@@ -22,12 +25,18 @@ const sleep = ms => new Promise(r => setTimeout(r, ms))
 let failed = 0
 function ok(name, cond, extra = '') {
   if (cond) console.log(`  ok  ${name}`)
-  else { failed++; console.log(`FAIL  ${name}${extra ? ' — ' + extra : ''}`) }
+  else {
+    failed++
+    console.log(`FAIL  ${name}${extra ? ' — ' + extra : ''}`)
+  }
 }
 
 async function uploadForResult(cdp) {
   const { root } = await cdp.send('DOM.getDocument')
-  const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '.analysis-page input[type=file]' })
+  const { nodeId } = await cdp.send('DOM.querySelector', {
+    nodeId: root.nodeId,
+    selector: '.analysis-page input[type=file]'
+  })
   if (!nodeId) return { step: 'missing-input' }
   await cdp.send('DOM.setFileInputFiles', { files: [clipPath], nodeId })
   return cdp.evaluate(`(async () => {
@@ -64,19 +73,39 @@ async function uploadForResult(cdp) {
 }
 
 async function main() {
-  if (!existsSync(clipPath)) { console.error(`素材不存在：${clipPath}`); process.exitCode = 1; return }
+  if (!existsSync(clipPath)) {
+    console.error(`素材不存在：${clipPath}`)
+    process.exitCode = 1
+    return
+  }
   const binary = chromePath()
-  if (!binary) { console.error('找不到 Chrome'); process.exitCode = 1; return }
-  const chrome = spawn(binary, ['--headless=new', `--remote-debugging-port=${PORT}`, '--no-first-run',
-    '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required',
-    '--user-data-dir=' + resolve(UI_ROOT, '.eval-ui-chrome'), 'about:blank'], { stdio: 'ignore' })
+  if (!binary) {
+    console.error('找不到 Chrome')
+    process.exitCode = 1
+    return
+  }
+  const chrome = spawn(
+    binary,
+    [
+      '--headless=new',
+      `--remote-debugging-port=${PORT}`,
+      '--no-first-run',
+      '--enable-unsafe-swiftshader',
+      '--autoplay-policy=no-user-gesture-required',
+      '--user-data-dir=' + resolve(UI_ROOT, '.eval-ui-chrome'),
+      'about:blank'
+    ],
+    { stdio: 'ignore' }
+  )
 
   const version = await waitForDebugger(PORT)
   const cdp = await Cdp.connect(version.webSocketDebuggerUrl)
   const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' })
   const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true })
   cdp.sessionId = sessionId
-  await cdp.send('Page.enable'); await cdp.send('Runtime.enable'); await cdp.send('DOM.enable')
+  await cdp.send('Page.enable')
+  await cdp.send('Runtime.enable')
+  await cdp.send('DOM.enable')
   // 每次从干净存储开始：Chrome profile 会跨运行保留开关与记录，否则「默认关闭」测的是上一次的残留
   await cdp.send('Page.navigate', { url: `${baseUrl}/analysis` })
   await sleep(2500)
@@ -95,7 +124,12 @@ async function main() {
   const upload = await uploadForResult(cdp)
   ok('上传后显示可访问的分析进度', upload.sawProgress)
   ok('视频可解码并生成结果', upload.prepared && upload.step === 'result', JSON.stringify(upload))
-  if (upload.step !== 'result') { cdp.close(); chrome.kill(); process.exitCode = 1; return }
+  if (upload.step !== 'result') {
+    cdp.close()
+    chrome.kill()
+    process.exitCode = 1
+    return
+  }
 
   const result = await cdp.evaluate(`(async () => {
     const main = document.querySelector('main');
@@ -134,12 +168,20 @@ async function main() {
     return null;
   })()`)
   if (['squat', 'deadlift', 'curl', 'sit-to-stand'].includes(result.action)) {
-    ok('点动作阶段可定位本机原片', replay?.source.startsWith('blob:') && Number.isFinite(replay.time), JSON.stringify(replay))
+    ok(
+      '点动作阶段可定位本机原片',
+      replay?.source.startsWith('blob:') && Number.isFinite(replay.time),
+      JSON.stringify(replay)
+    )
   }
 
   console.log('\nU3. 结果页：置信度与解读')
   ok('只有动作已确认时才显示 AI 解读', result.explainPanel === result.actionConfirmed)
-  ok('解读默认标注规则原文', result.engineTags.length === 0 || result.engineTags.every(t => t === '规则原文'), JSON.stringify(result.engineTags))
+  ok(
+    '解读默认标注规则原文',
+    result.engineTags.length === 0 || result.engineTags.every(t => t === '规则原文'),
+    JSON.stringify(result.engineTags)
+  )
   // 「不评分」是产品口号本身，不能当成评分证据；只查真正的分数表达
   ok('结果页不给分数', !/得分|总分|\d{1,3}\s*分(?!钟|\/)/.test(result.text.replace(/不评分/g, '')))
 
@@ -166,7 +208,7 @@ async function main() {
   })()`)
   ok('分析记录进入历史列表', hist.historyItems >= 1, String(hist.historyItems))
   const supportsTrend = ['squat', 'deadlift', 'running'].includes(result.action)
-  ok('长期趋势按动作模板显示', (hist.trendCards > 0) === supportsTrend, String(hist.trendCards))
+  ok('长期趋势按动作模板显示', hist.trendCards > 0 === supportsTrend, String(hist.trendCards))
   if (supportsTrend) ok('样本不足时如实标注', hist.text.includes('样本不足'))
 
   console.log('\nU6. 设置页：新开关默认关闭')
@@ -246,8 +288,12 @@ async function main() {
   }
 
   console.log(`\nUI 验证：失败 ${failed} 项`)
-  cdp.close(); chrome.kill()
+  cdp.close()
+  chrome.kill()
   process.exitCode = failed ? 1 : 0
 }
 
-main().catch(e => { console.error(e); process.exitCode = 1 })
+main().catch(e => {
+  console.error(e)
+  process.exitCode = 1
+})

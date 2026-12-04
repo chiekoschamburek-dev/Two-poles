@@ -50,24 +50,26 @@ function byDateAsc(a: { date: string }, b: { date: string }): number {
 
 export function trendPoints(analyses: MotionAnalysis[], sessions: TrainingSession[]): TrendPoint[] {
   const sessionById = new Map(sessions.map(session => [session.id, session]))
-  return analyses.map(analysis => {
-    const session = analysis.sessionId ? sessionById.get(analysis.sessionId) : undefined
-    return {
-      id: analysis.id,
-      date: analysis.date,
-      ruleVersion: analysis.ruleVersion,
-      engineVersion: analysis.engineVersion ?? analysis.ruleVersion,
-      repCount: analysis.repCount,
-      gaitCycles: analysis.gaitCycles,
-      findingCount: analysis.findings.filter(finding => finding.level !== 'reference').length,
-      lowConfidence: analysis.status === 'low-confidence',
-      usableRatio: analysis.usableRatio ?? null,
-      rpe: session?.rpe ?? null,
-      discomfort: session ? session.discomfort : null,
-      calibrated: session?.calibratedNeutral !== undefined && session?.calibratedNeutral !== null,
-      sessionId: analysis.sessionId ?? null
-    }
-  }).sort(byDateAsc)
+  return analyses
+    .map(analysis => {
+      const session = analysis.sessionId ? sessionById.get(analysis.sessionId) : undefined
+      return {
+        id: analysis.id,
+        date: analysis.date,
+        ruleVersion: analysis.ruleVersion,
+        engineVersion: analysis.engineVersion ?? analysis.ruleVersion,
+        repCount: analysis.repCount,
+        gaitCycles: analysis.gaitCycles,
+        findingCount: analysis.findings.filter(finding => finding.level !== 'reference').length,
+        lowConfidence: analysis.status === 'low-confidence',
+        usableRatio: analysis.usableRatio ?? null,
+        rpe: session?.rpe ?? null,
+        discomfort: session ? session.discomfort : null,
+        calibrated: session?.calibratedNeutral !== undefined && session?.calibratedNeutral !== null,
+        sessionId: analysis.sessionId ?? null
+      }
+    })
+    .sort(byDateAsc)
 }
 
 /** 相邻记录 ruleVersion 或 engineVersion 不同就开新段，图上表现为断线 */
@@ -75,14 +77,22 @@ export function segmentByVersion(points: TrendPoint[]): TrendSegment[] {
   const segments: TrendSegment[] = []
   for (const point of points) {
     const last = segments[segments.length - 1]
-    if (last && last.ruleVersion === point.ruleVersion && last.engineVersion === point.engineVersion) last.points.push(point)
+    if (last && last.ruleVersion === point.ruleVersion && last.engineVersion === point.engineVersion)
+      last.points.push(point)
     else segments.push({ ruleVersion: point.ruleVersion, engineVersion: point.engineVersion, points: [point] })
   }
   return segments
 }
 
-export function buildActionTrend(action: AnalysisAction, analyses: MotionAnalysis[], sessions: TrainingSession[]): ActionTrend {
-  const points = trendPoints(analyses.filter(analysis => analysis.action === action), sessions)
+export function buildActionTrend(
+  action: AnalysisAction,
+  analyses: MotionAnalysis[],
+  sessions: TrainingSession[]
+): ActionTrend {
+  const points = trendPoints(
+    analyses.filter(analysis => analysis.action === action),
+    sessions
+  )
   const segments = segmentByVersion(points)
   const latest = segments[segments.length - 1]
   let latestChange: ActionTrend['latestChange'] = null
@@ -134,10 +144,12 @@ export function recoveryObservations(analyses: MotionAnalysis[], sessions: Train
   const sessionById = new Map(sessions.map(session => [session.id, session]))
   const out: RecoveryObservation[] = []
   for (const action of findingsTemplates().map(template => template.id)) {
-    const relevant = analyses.filter(analysis => analysis.action === action
-      && analysis.findings.some(finding => finding.ruleId.includes('-CN-')))
+    const relevant = analyses.filter(
+      analysis => analysis.action === action && analysis.findings.some(finding => finding.ruleId.includes('-CN-'))
+    )
     if (!relevant.length) continue
-    const linked = relevant.map(analysis => analysis.sessionId ? sessionById.get(analysis.sessionId) : undefined)
+    const linked = relevant
+      .map(analysis => (analysis.sessionId ? sessionById.get(analysis.sessionId) : undefined))
       .filter((session): session is TrainingSession => Boolean(session))
     const highRpeCount = linked.filter(session => session.rpe !== null && session.rpe >= 8).length
     const discomfortCount = linked.filter(session => session.discomfort).length
@@ -146,10 +158,11 @@ export function recoveryObservations(analyses: MotionAnalysis[], sessions: Train
       occurrences: relevant.length,
       highRpeCount,
       discomfortCount,
-      note: `近 ${relevant.length} 次记录出现组内一致性下降`
-        + (highRpeCount ? `，其中 ${highRpeCount} 次主观负荷偏高` : '')
-        + (discomfortCount ? `，${discomfortCount} 次报告不适` : '')
-        + '。可结合自身感受与恢复情况调整训练节奏；这不构成疲劳诊断，也不指向任何营养或补剂结论。'
+      note:
+        `近 ${relevant.length} 次记录出现组内一致性下降` +
+        (highRpeCount ? `，其中 ${highRpeCount} 次主观负荷偏高` : '') +
+        (discomfortCount ? `，${discomfortCount} 次报告不适` : '') +
+        '。可结合自身感受与恢复情况调整训练节奏；这不构成疲劳诊断，也不指向任何营养或补剂结论。'
     })
   }
   return out

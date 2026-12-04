@@ -30,16 +30,26 @@ function uprightFalseLeg(frame: MotionFrame, side: PoseSide, torso: Position, sc
   const otherHip = frame.points.hip[other]
   const otherKnee = frame.points.knee[other]
   const otherAnkle = frame.points.ankle[other]
-  if (!observed(hip) || !observed(knee) || !observed(ankle) || !observed(otherHip) || !observed(otherAnkle)) return false
+  if (!observed(hip) || !observed(knee) || !observed(ankle) || !observed(otherHip) || !observed(otherAnkle))
+    return false
   if (otherAnkle.y - otherHip.y <= 0.9 * scale) return false
   const leg = relativeTo(ankle, hip, aspect)
   const angle = angleAtExact(hip, knee, ankle, aspect) ?? 0
-  const nearlyHorizontal = Math.abs(knee.y - hip.y) < 0.25 * scale && Math.abs(leg.y) < 0.25 * scale
-    && Math.abs(leg.x) > 0.8 * scale && angle > 155
+  const nearlyHorizontal =
+    Math.abs(knee.y - hip.y) < 0.25 * scale &&
+    Math.abs(leg.y) < 0.25 * scale &&
+    Math.abs(leg.x) > 0.8 * scale &&
+    angle > 155
   if (nearlyHorizontal) return true
 
-  if (!observed(otherKnee) || Math.abs(leg.x) <= 0.65 * scale || Math.abs(leg.y) >= 0.65 * scale
-    || Math.abs(knee.y - hip.y) >= 0.4 * scale || angle <= 140) return false
+  if (
+    !observed(otherKnee) ||
+    Math.abs(leg.x) <= 0.65 * scale ||
+    Math.abs(leg.y) >= 0.65 * scale ||
+    Math.abs(knee.y - hip.y) >= 0.4 * scale ||
+    angle <= 140
+  )
+    return false
   const shank = relativeTo(ankle, knee, aspect)
   const reference = relativeTo(otherAnkle, otherKnee, aspect)
   // A much shorter projected shank makes angles from the raised side unreliable.
@@ -92,7 +102,11 @@ export function createPoseTrackFilter() {
       }
     }
     if (points === frame.points) return frame
-    const visibility = core.reduce((sum, joint) => sum + (points[joint].left?.visibility ?? 0) + (points[joint].right?.visibility ?? 0), 0) / 8
+    const visibility =
+      core.reduce(
+        (sum, joint) => sum + (points[joint].left?.visibility ?? 0) + (points[joint].right?.visibility ?? 0),
+        0
+      ) / 8
     return { ...frame, points, visibility, poseOutlier: true }
   }
 }

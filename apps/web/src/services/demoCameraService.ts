@@ -37,7 +37,7 @@ export interface DemoExercise {
 /** 跟练页剪影的姿态类别；有摄像头计数规则的动作与规则关节保持一致 */
 export type FigureKind = 'knee' | 'elbow' | 'shoulder' | 'calf' | 'hip'
 
-const CONF = [0.88, 0.92, 0.90, 0.93, 0.89, 0.91]
+const CONF = [0.88, 0.92, 0.9, 0.93, 0.89, 0.91]
 
 function buildSet(
   reps: number,
@@ -62,7 +62,12 @@ function buildSet(
       count: rep
     })
     if (occlusionAfterMs && start < occlusionAfterMs && start + countOffset >= occlusionAfterMs) {
-      events.push({ time: start + countOffset + 300, state: 'occluded', confidence: 0.45, message: '身体被遮挡，请保持全身入镜' })
+      events.push({
+        time: start + countOffset + 300,
+        state: 'occluded',
+        confidence: 0.45,
+        message: '身体被遮挡，请保持全身入镜'
+      })
       events.push({ time: start + countOffset + 900, state: otherOn, confidence: CONF[rep % CONF.length] })
     }
   }
@@ -179,9 +184,8 @@ function readInt(value: unknown, min: number, max: number): number | undefined {
 }
 
 export function readPlanOverrides(query: Record<string, unknown>): PlanExerciseOverride {
-  const planItemId = typeof query.planItemId === 'string' && query.planItemId.trim()
-    ? query.planItemId.trim().slice(0, 120)
-    : undefined
+  const planItemId =
+    typeof query.planItemId === 'string' && query.planItemId.trim() ? query.planItemId.trim().slice(0, 120) : undefined
   return {
     planItemId,
     sets: readInt(query.sets, 1, 20),
@@ -197,10 +201,9 @@ function rebuildRepTimeline(base: DemoExercise, reps: number): DemoEvent[] {
   if (!countEvent) return base.setEvents
   const countIndex = base.setEvents.indexOf(countEvent)
   const countOn = countEvent.state
-  const otherOn = [...base.setEvents.slice(0, countIndex)]
-    .reverse()
-    .find(e => e.state !== 'ready' && e.state !== 'occluded')?.state
-    ?? (countOn === 'down' ? 'up' : 'down')
+  const otherOn =
+    [...base.setEvents.slice(0, countIndex)].reverse().find(e => e.state !== 'ready' && e.state !== 'occluded')
+      ?.state ?? (countOn === 'down' ? 'up' : 'down')
   return buildSet(reps, countOn, otherOn, base.repMs)
 }
 
@@ -250,9 +253,9 @@ export function guideExercise(base: DemoExercise | undefined, guide: TrainingGui
     if (base.mode === 'steps') return applyPlanOverrides(base, { minutes })
     return applyPlanOverrides(base, { sets })
   }
-  let seconds = hold ?? (minutes ? Math.max(1, Math.round(minutes * 60 / sets)) : undefined)
+  let seconds = hold ?? (minutes ? Math.max(1, Math.round((minutes * 60) / sets)) : undefined)
   if (seconds === undefined && !distance && base) {
-    if (base.mode === 'reps') seconds = Math.ceil(base.repMs * (reps ?? base.repsPerSet) / 1000)
+    if (base.mode === 'reps') seconds = Math.ceil((base.repMs * (reps ?? base.repsPerSet)) / 1000)
     else if (base.mode === 'steps') seconds = base.setDuration / 1000
     else seconds = base.holdSeconds
   }
@@ -264,11 +267,15 @@ export function guideExercise(base: DemoExercise | undefined, guide: TrainingGui
 }
 
 export function timedSetLabel(exercise: DemoExercise): string {
-  return [
-    exercise.holdSeconds && `${exercise.holdSeconds} 秒`,
-    exercise.targetReps && `目标 ${exercise.targetReps} 次`,
-    exercise.targetDistance && `目标 ${exercise.targetDistance} 米`
-  ].filter(Boolean).join(' · ') || '自由计时'
+  return (
+    [
+      exercise.holdSeconds && `${exercise.holdSeconds} 秒`,
+      exercise.targetReps && `目标 ${exercise.targetReps} 次`,
+      exercise.targetDistance && `目标 ${exercise.targetDistance} 米`
+    ]
+      .filter(Boolean)
+      .join(' · ') || '自由计时'
+  )
 }
 
 /** 阶段文案按姿态类别区分：同一个 'down'，蹲类是"下蹲"，弯举类是"弯起" */
@@ -380,7 +387,7 @@ export function summarizeSession(input: SessionInput): Omit<TrainingSession, 'id
   const allSetsDone = setsCompleted >= exercise.sets && repsBySet.length === exercise.sets
   return {
     ...base,
-    countedReps: input.cameraUsed ? input.countedReps ?? 0 : undefined,
+    countedReps: input.cameraUsed ? (input.countedReps ?? 0) : undefined,
     actualReps,
     completionStatus: allSetsDone && actualReps >= plannedReps ? 'completed' : 'partial',
     confidence: Math.round(input.averageConfidence * 100) / 100,

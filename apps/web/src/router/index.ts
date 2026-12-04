@@ -100,7 +100,7 @@ const router = createRouter({
 })
 
 // Update document title based on route
-router.afterEach((to) => {
+router.afterEach(to => {
   const title = to.meta.title as string
   if (title) {
     document.title = `${title} - 两仪·TwoPoles`

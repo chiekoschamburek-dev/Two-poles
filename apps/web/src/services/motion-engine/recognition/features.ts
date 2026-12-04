@@ -81,12 +81,17 @@ function finite(value: number | null | undefined): value is number {
 
 function sideAngle(frame: MotionFrame, joint: 'knee' | 'hip' | 'elbow', side: Side): number | null {
   const { shoulder, elbow, wrist, hip, knee, ankle } = frame.points
-  if (joint === 'knee') return hip[side] && knee[side] && ankle[side]
-    ? angleAtExact(hip[side] as MotionPoint, knee[side] as MotionPoint, ankle[side] as MotionPoint, frame.aspect) : null
-  if (joint === 'hip') return shoulder[side] && hip[side] && knee[side]
-    ? angleAtExact(shoulder[side] as MotionPoint, hip[side] as MotionPoint, knee[side] as MotionPoint, frame.aspect) : null
+  if (joint === 'knee')
+    return hip[side] && knee[side] && ankle[side]
+      ? angleAtExact(hip[side] as MotionPoint, knee[side] as MotionPoint, ankle[side] as MotionPoint, frame.aspect)
+      : null
+  if (joint === 'hip')
+    return shoulder[side] && hip[side] && knee[side]
+      ? angleAtExact(shoulder[side] as MotionPoint, hip[side] as MotionPoint, knee[side] as MotionPoint, frame.aspect)
+      : null
   return shoulder[side] && elbow?.[side] && wrist?.[side]
-    ? angleAtExact(shoulder[side] as MotionPoint, elbow[side] as MotionPoint, wrist[side] as MotionPoint, frame.aspect) : null
+    ? angleAtExact(shoulder[side] as MotionPoint, elbow[side] as MotionPoint, wrist[side] as MotionPoint, frame.aspect)
+    : null
 }
 
 function midpointY(a: MotionPoint | null, b: MotionPoint | null): number | null {
@@ -130,7 +135,7 @@ function rangeOf(values: number[]): number | null {
   return lo === null || hi === null ? null : Math.round((hi - lo) * 10) / 10
 }
 
-const round1 = (value: number | null) => value === null ? null : Math.round(value * 10) / 10
+const round1 = (value: number | null) => (value === null ? null : Math.round(value * 10) / 10)
 
 /**
  * 从帧序列提取识别特征。
@@ -156,13 +161,13 @@ export function extractRecognitionFeatures(frames: MotionFrame[], fps: number): 
     kneeLeft.push(kneeL)
     kneeRight.push(kneeR)
     // 主信号取两侧平均（都有效时），避免单侧遮挡把幅度砍半
-    const knee = kneeL !== null && kneeR !== null ? (kneeL + kneeR) / 2 : kneeL ?? kneeR
+    const knee = kneeL !== null && kneeR !== null ? (kneeL + kneeR) / 2 : (kneeL ?? kneeR)
     const hipL = sideAngle(frame, 'hip', 'left')
     const hipR = sideAngle(frame, 'hip', 'right')
-    const hip = hipL !== null && hipR !== null ? (hipL + hipR) / 2 : hipL ?? hipR
+    const hip = hipL !== null && hipR !== null ? (hipL + hipR) / 2 : (hipL ?? hipR)
     const elbowL = sideAngle(frame, 'elbow', 'left')
     const elbowR = sideAngle(frame, 'elbow', 'right')
-    const elbow = elbowL !== null && elbowR !== null ? (elbowL + elbowR) / 2 : elbowL ?? elbowR
+    const elbow = elbowL !== null && elbowR !== null ? (elbowL + elbowR) / 2 : (elbowL ?? elbowR)
     const shoulderMidY = midpointY(frame.points.shoulder.left, frame.points.shoulder.right)
     const hipMidY = midpointY(frame.points.hip.left, frame.points.hip.right)
     const ankleMidY = midpointY(frame.points.ankle.left, frame.points.ankle.right)
@@ -200,30 +205,36 @@ export function extractRecognitionFeatures(frames: MotionFrame[], fps: number): 
   const hipBottom = percentile(hipPrimary, 0.05)
   const hipTop = percentile(hipPrimary, 0.95)
   const bottomBand = kneeBottom === null ? null : kneeBottom + 12
-  const wristAtBottom = bottomBand === null ? [] : usable.flatMap(frame => {
-    const kneeL = sideAngle(frame, 'knee', 'left')
-    const kneeR = sideAngle(frame, 'knee', 'right')
-    const knee = kneeL !== null && kneeR !== null ? (kneeL + kneeR) / 2 : kneeL ?? kneeR
-    if (knee === null || knee > bottomBand) return []
-    const kneeMid = midpointY(frame.points.knee.left, frame.points.knee.right)
-    const wristMid = midpointYAvailable(
-      visibleWrist(frame.points.wrist?.left),
-      visibleWrist(frame.points.wrist?.right)
-    )
-    const shoulderMid = midpointY(frame.points.shoulder.left, frame.points.shoulder.right)
-    const hipMid = midpointY(frame.points.hip.left, frame.points.hip.right)
-    if (kneeMid === null || wristMid === null || shoulderMid === null || hipMid === null) return []
-    const torso = Math.abs(hipMid - shoulderMid)
-    return torso > 0.02 ? [(wristMid - kneeMid) / torso] : []
-  })
-  const trunkAtBottom = bottomBand === null ? [] : usable.flatMap(frame => {
-    const kneeL = sideAngle(frame, 'knee', 'left')
-    const kneeR = sideAngle(frame, 'knee', 'right')
-    const knee = kneeL !== null && kneeR !== null ? (kneeL + kneeR) / 2 : kneeL ?? kneeR
-    if (knee === null || knee > bottomBand) return []
-    const value = trunkAngleAt(frame.points.shoulder.left, frame.points.hip.left, frame.aspect)
-    return value === null ? [] : [value]
-  })
+  const wristAtBottom =
+    bottomBand === null
+      ? []
+      : usable.flatMap(frame => {
+          const kneeL = sideAngle(frame, 'knee', 'left')
+          const kneeR = sideAngle(frame, 'knee', 'right')
+          const knee = kneeL !== null && kneeR !== null ? (kneeL + kneeR) / 2 : (kneeL ?? kneeR)
+          if (knee === null || knee > bottomBand) return []
+          const kneeMid = midpointY(frame.points.knee.left, frame.points.knee.right)
+          const wristMid = midpointYAvailable(
+            visibleWrist(frame.points.wrist?.left),
+            visibleWrist(frame.points.wrist?.right)
+          )
+          const shoulderMid = midpointY(frame.points.shoulder.left, frame.points.shoulder.right)
+          const hipMid = midpointY(frame.points.hip.left, frame.points.hip.right)
+          if (kneeMid === null || wristMid === null || shoulderMid === null || hipMid === null) return []
+          const torso = Math.abs(hipMid - shoulderMid)
+          return torso > 0.02 ? [(wristMid - kneeMid) / torso] : []
+        })
+  const trunkAtBottom =
+    bottomBand === null
+      ? []
+      : usable.flatMap(frame => {
+          const kneeL = sideAngle(frame, 'knee', 'left')
+          const kneeR = sideAngle(frame, 'knee', 'right')
+          const knee = kneeL !== null && kneeR !== null ? (kneeL + kneeR) / 2 : (kneeL ?? kneeR)
+          if (knee === null || knee > bottomBand) return []
+          const value = trunkAngleAt(frame.points.shoulder.left, frame.points.hip.left, frame.aspect)
+          return value === null ? [] : [value]
+        })
 
   // 底部平台：膝角在最低 12° 带内连续停留的最长时间
   let bottomPlateauMs = 0
@@ -249,38 +260,53 @@ export function extractRecognitionFeatures(frames: MotionFrame[], fps: number): 
     minProminence: Math.max(12, 0.2 * (kneeRange ?? 0)),
     minDistanceMs: 500
   })
-  const hipPts = hipHeightsWithTime.map((sample, index) => ({ timeMs: sample.timeMs, value: hipPrimary[index] ?? null }))
-  const hipPeaks = findPeaks(hipPts.map(point => point.value), hipPts.map(point => point.timeMs), {
-    direction: 'max',
-    minProminence: Math.max(10, 0.2 * (hipRange ?? 0)),
-    minDistanceMs: 500
-  })
+  const hipPts = hipHeightsWithTime.map((sample, index) => ({
+    timeMs: sample.timeMs,
+    value: hipPrimary[index] ?? null
+  }))
+  const hipPeaks = findPeaks(
+    hipPts.map(point => point.value),
+    hipPts.map(point => point.timeMs),
+    {
+      direction: 'max',
+      minProminence: Math.max(10, 0.2 * (hipRange ?? 0)),
+      minDistanceMs: 500
+    }
+  )
   const cycleCount = Math.max(kneeValleys.length, hipPeaks.length)
 
   const startCount = Math.max(3, Math.floor(usable.length * 0.08))
-  const startKnee = mean(usable.slice(0, startCount).flatMap(frame => {
-    const value = sideAngle(frame, 'knee', 'left') ?? sideAngle(frame, 'knee', 'right')
-    return value === null ? [] : [value]
-  }))
-  const endKnee = mean(usable.slice(-startCount).flatMap(frame => {
-    const value = sideAngle(frame, 'knee', 'left') ?? sideAngle(frame, 'knee', 'right')
-    return value === null ? [] : [value]
-  }))
+  const startKnee = mean(
+    usable.slice(0, startCount).flatMap(frame => {
+      const value = sideAngle(frame, 'knee', 'left') ?? sideAngle(frame, 'knee', 'right')
+      return value === null ? [] : [value]
+    })
+  )
+  const endKnee = mean(
+    usable.slice(-startCount).flatMap(frame => {
+      const value = sideAngle(frame, 'knee', 'left') ?? sideAngle(frame, 'knee', 'right')
+      return value === null ? [] : [value]
+    })
+  )
   const startHipHeight = mean(hipHeightsWithTime.slice(0, startCount).map(sample => sample.value))
   const endHipHeight = mean(hipHeightsWithTime.slice(-startCount).map(sample => sample.value))
   // 末段坐着：2D 投影下"坐着"的膝角可能只有 130–140°（斜侧/背向时大腿被压缩），
-// 不能按 90° 的教科书值卡；同时要求髋高明显低于开始，避免把站立收尾当成坐着。
-  const seatedEnd = endKnee !== null && endKnee < 140
-    && startHipHeight !== null && endHipHeight !== null
-    && endHipHeight <= startHipHeight - 0.25
+  // 不能按 90° 的教科书值卡；同时要求髋高明显低于开始，避免把站立收尾当成坐着。
+  const seatedEnd =
+    endKnee !== null &&
+    endKnee < 140 &&
+    startHipHeight !== null &&
+    endHipHeight !== null &&
+    endHipHeight <= startHipHeight - 0.25
   // 单向行程：首尾必须出现"姿势层级"的变化（不只是首尾几帧的噪声差），
   // 例如从站直坐到低位、或从底部开始没有再下放。要求髋高也随方向一起变。
-  const oneWayTrip = startKnee !== null && endKnee !== null
-    && Math.abs(startKnee - endKnee) > 25
-    && startHipHeight !== null && endHipHeight !== null
-    && (endKnee < startKnee
-      ? endHipHeight <= startHipHeight - 0.25
-      : endHipHeight >= startHipHeight + 0.25)
+  const oneWayTrip =
+    startKnee !== null &&
+    endKnee !== null &&
+    Math.abs(startKnee - endKnee) > 25 &&
+    startHipHeight !== null &&
+    endHipHeight !== null &&
+    (endKnee < startKnee ? endHipHeight <= startHipHeight - 0.25 : endHipHeight >= startHipHeight + 0.25)
 
   // 识别和正式分析使用同样的可见踝点、步态事件和周期。
   const gaitEstimate = estimateGaitEvents(frames, fps)
@@ -312,8 +338,8 @@ export function extractRecognitionFeatures(frames: MotionFrame[], fps: number): 
     elbowTop: round1(percentile(elbowPrimary, 0.95)),
     trunkBottom: round1(median(trunkAtBottom)),
     trunkMean: round1(mean(trunkLeanSeries)),
-    hipKneeRomRatio: kneeRange !== null && kneeRange > 1 && hipRange !== null
-      ? Math.round((hipRange / kneeRange) * 100) / 100 : null,
+    hipKneeRomRatio:
+      kneeRange !== null && kneeRange > 1 && hipRange !== null ? Math.round((hipRange / kneeRange) * 100) / 100 : null,
     wristBelowKneeMax: wristBelow.length ? Math.round(Math.max(...wristBelow) * 100) / 100 : null,
     wristBelowKneeBottom: round1(median(wristAtBottom)),
     startKnee: round1(startKnee),
@@ -340,11 +366,13 @@ export function extractRecognitionFeatures(frames: MotionFrame[], fps: number): 
 
 /** 便捷判断：是否有足够的周期/行程证据支撑"识别到了动作" */
 export function hasMovements(features: RecognitionFeatures): boolean {
-  return features.cycleCount >= 1
-    || features.oneWayTrip
-    || features.seatedEnd
-    || features.gait.cycles >= 1
-    || (features.kneeRange ?? 0) >= 30
-    || (features.hipRange ?? 0) >= 30
-    || (features.elbowRange ?? 0) >= 45
+  return (
+    features.cycleCount >= 1 ||
+    features.oneWayTrip ||
+    features.seatedEnd ||
+    features.gait.cycles >= 1 ||
+    (features.kneeRange ?? 0) >= 30 ||
+    (features.hipRange ?? 0) >= 30 ||
+    (features.elbowRange ?? 0) >= 45
+  )
 }

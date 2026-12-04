@@ -89,30 +89,38 @@ function loadStore(owner: string, date: string): ProactiveStore {
     const data = JSON.parse(raw) as Partial<ProactiveStore>
     const messages = Array.isArray(data.messages)
       ? data.messages
-        .filter((message): message is ProactiveMessage =>
-          !!message
-          && typeof message.id === 'string'
-          && typeof message.at === 'number'
-          && typeof message.text === 'string'
-          && Array.isArray(message.findings))
-        .map(message => ({
-          ...message,
-          findings: message.findings.filter(finding =>
-            !!finding
-            && typeof finding.id === 'string'
-            && typeof finding.title === 'string'
-            && typeof finding.actionLabel === 'string'
-            && typeof finding.route === 'string')
-        }))
+          .filter(
+            (message): message is ProactiveMessage =>
+              !!message &&
+              typeof message.id === 'string' &&
+              typeof message.at === 'number' &&
+              typeof message.text === 'string' &&
+              Array.isArray(message.findings)
+          )
+          .map(message => ({
+            ...message,
+            findings: message.findings.filter(
+              finding =>
+                !!finding &&
+                typeof finding.id === 'string' &&
+                typeof finding.title === 'string' &&
+                typeof finding.actionLabel === 'string' &&
+                typeof finding.route === 'string'
+            )
+          }))
       : []
     const sameDay = data.date === date
     return {
       owner,
       date,
-      shown: sameDay && Array.isArray(data.shown) ? data.shown.filter((id): id is string => typeof id === 'string') : [],
-      dismissed: sameDay && Array.isArray(data.dismissed) ? data.dismissed.filter((id): id is string => typeof id === 'string') : [],
+      shown:
+        sameDay && Array.isArray(data.shown) ? data.shown.filter((id): id is string => typeof id === 'string') : [],
+      dismissed:
+        sameDay && Array.isArray(data.dismissed)
+          ? data.dismissed.filter((id): id is string => typeof id === 'string')
+          : [],
       // 跨天后把旧消息标记已读：它们已经过期，不该在角标上继续催
-      messages: messages.slice(-MAX_MESSAGES).map(message => sameDay ? message : { ...message, read: true })
+      messages: messages.slice(-MAX_MESSAGES).map(message => (sameDay ? message : { ...message, read: true }))
     }
   } catch {
     return emptyStore(owner, date)
@@ -149,24 +157,32 @@ function ownerId(): string {
 
 function mealSignature(): string {
   if (!store) return ''
-  return store.meals.map(meal => [
-    meal.id,
-    meal.date,
-    meal.mealType,
-    meal.items.length,
-    meal.items.map(item => `${item.foodName}:${item.category}`).join(',')
-  ].join('|')).join('\n')
+  return store.meals
+    .map(meal =>
+      [
+        meal.id,
+        meal.date,
+        meal.mealType,
+        meal.items.length,
+        meal.items.map(item => `${item.foodName}:${item.category}`).join(',')
+      ].join('|')
+    )
+    .join('\n')
 }
 
 function planSignature(): string {
   if (!store) return ''
-  return store.plans.map(plan => [
-    plan.id,
-    plan.version,
-    plan.weekStartDate,
-    plan.weekEndDate,
-    plan.items.map(item => `${item.id}:${item.date}:${item.completed ? 1 : 0}`).join(',')
-  ].join('|')).join('\n')
+  return store.plans
+    .map(plan =>
+      [
+        plan.id,
+        plan.version,
+        plan.weekStartDate,
+        plan.weekEndDate,
+        plan.items.map(item => `${item.id}:${item.date}:${item.completed ? 1 : 0}`).join(',')
+      ].join('|')
+    )
+    .join('\n')
 }
 
 function reminderSignature(): string {
@@ -234,10 +250,12 @@ function phraseMessages(findings: readonly ProactiveFinding[], now: Date) {
       role: 'user' as const,
       content: JSON.stringify({
         now: `${toISODate(now)} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
-        profile: store.userProfile ? {
-          nickname: store.userProfile.nickname ?? '',
-          goal: store.userProfile.goal ?? ''
-        } : null,
+        profile: store.userProfile
+          ? {
+              nickname: store.userProfile.nickname ?? '',
+              goal: store.userProfile.goal ?? ''
+            }
+          : null,
         findings: facts
       })
     }
@@ -255,9 +273,10 @@ async function refine(message: ProactiveMessage, findings: readonly ProactiveFin
     const result = await callLlmChat(store.llmConfig, messages, { signal: controller.signal, temperature: 0.3 })
     if (result.error) return
     const parsed = extractJson(result.text)
-    const text = parsed && typeof parsed === 'object' && typeof (parsed as Record<string, unknown>).message === 'string'
-      ? ((parsed as Record<string, unknown>).message as string).trim()
-      : ''
+    const text =
+      parsed && typeof parsed === 'object' && typeof (parsed as Record<string, unknown>).message === 'string'
+        ? ((parsed as Record<string, unknown>).message as string).trim()
+        : ''
     // 模型只负责润色：过长、过短或含换行轰炸都不替换规则文案
     if (text.length < 8 || text.length > 180 || text.split('\n').length > 4) return
     const stored = history.value.find(item => item.id === message.id)
@@ -389,7 +408,10 @@ export function initAssistantProactive() {
   history.value = state.messages
 
   stopWatches = [
-    watch(() => ownerId(), next => switchOwner(next)),
+    watch(
+      () => ownerId(),
+      next => switchOwner(next)
+    ),
     watch(mealSignature, () => {
       if (dietTimer !== undefined) window.clearTimeout(dietTimer)
       dietTimer = window.setTimeout(() => {
@@ -399,10 +421,16 @@ export function initAssistantProactive() {
     }),
     watch(planSignature, () => scheduleCheck(DATA_DEBOUNCE_MS)),
     watch(reminderSignature, () => scheduleCheck(DATA_DEBOUNCE_MS)),
-    watch(() => store?.userProfile?.availableTimes?.join(','), () => scheduleCheck(DATA_DEBOUNCE_MS)),
-    watch(() => store?.hasCompletedOnboarding, completed => {
-      if (completed === false) clearInMemory()
-    })
+    watch(
+      () => store?.userProfile?.availableTimes?.join(','),
+      () => scheduleCheck(DATA_DEBOUNCE_MS)
+    ),
+    watch(
+      () => store?.hasCompletedOnboarding,
+      completed => {
+        if (completed === false) clearInMemory()
+      }
+    )
   ]
 
   visibilityHandler = () => {

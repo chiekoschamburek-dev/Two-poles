@@ -42,11 +42,14 @@ export default defineConfigWithVueTs(
       // 模板里 v-for 与 v-if 同层的写法在本站有多处（列表为空时直接不渲染），保留
       'vue/no-v-for-v-if-on-same-element': 'off',
       // 未使用变量：下划线前缀放行（解构占位、回调签名需要）
-      '@typescript-eslint/no-unused-vars': ['error', {
-        argsIgnorePattern: '^_',
-        varsIgnorePattern: '^_',
-        caughtErrorsIgnorePattern: '^_'
-      }],
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        {
+          argsIgnorePattern: '^_',
+          varsIgnorePattern: '^_',
+          caughtErrorsIgnorePattern: '^_'
+        }
+      ],
       // any 在识别结果/远端快照处无法避免（服务端 JSON 无 schema），降为警告
       '@typescript-eslint/no-explicit-any': 'warn'
     }

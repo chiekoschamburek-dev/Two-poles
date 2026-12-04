@@ -19,17 +19,21 @@ function accept(result: AuthResult): AuthResult {
 }
 
 export async function register(identifier: string, password: string): Promise<AuthResult> {
-  return accept(await request<AuthResult>('/auth/register', {
-    method: 'POST',
-    body: { identifier, password }
-  }))
+  return accept(
+    await request<AuthResult>('/auth/register', {
+      method: 'POST',
+      body: { identifier, password }
+    })
+  )
 }
 
 export async function login(identifier: string, password: string): Promise<AuthResult> {
-  return accept(await request<AuthResult>('/auth/login', {
-    method: 'POST',
-    body: { identifier, password }
-  }))
+  return accept(
+    await request<AuthResult>('/auth/login', {
+      method: 'POST',
+      body: { identifier, password }
+    })
+  )
 }
 
 export async function device(): Promise<AuthResult> {

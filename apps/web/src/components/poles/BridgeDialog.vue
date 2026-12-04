@@ -33,7 +33,13 @@
               <div class="sum nutrition">
                 <span class="micro">饮食 · 今天</span>
                 <b>{{ day.recordedSlots }}<em>/3 餐</em></b>
-                <p>{{ day.recordedSlots ? `覆盖 ${day.coverage.length}/8 类${day.missing.length ? ` · 还缺 ${day.missing.slice(0, 3).join('、')}` : ' · 八类都出现过'}` : '今天还没记录' }}</p>
+                <p>
+                  {{
+                    day.recordedSlots
+                      ? `覆盖 ${day.coverage.length}/8 类${day.missing.length ? ` · 还缺 ${day.missing.slice(0, 3).join('、')}` : ' · 八类都出现过'}`
+                      : '今天还没记录'
+                  }}
+                </p>
               </div>
               <div class="sum both">
                 <span class="micro">本周 · 两边都有记录</span>
@@ -63,7 +69,8 @@
                 </div>
               </div>
               <p v-else class="cross-empty">
-                两组各需至少 2 天记录。目前有训练记录 {{ week.trainingSampleDays }} 天，仅有饮食记录 {{ week.restSampleDays }} 天。
+                两组各需至少 2 天记录。目前有训练记录 {{ week.trainingSampleDays }} 天，仅有饮食记录
+                {{ week.restSampleDays }} 天。
               </p>
             </section>
 
@@ -92,7 +99,6 @@
                 <li v-for="limit in BRIDGE_LIMITS" :key="limit">{{ limit }}</li>
               </ul>
             </details>
-
           </div>
         </section>
       </div>
@@ -169,20 +175,23 @@ function onKeydown(event: KeyboardEvent) {
   }
 }
 
-watch(() => props.open, async (open) => {
-  if (open) {
-    previousActive = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    scrollLock = lockBodyScroll()
-    window.addEventListener('keydown', onKeydown)
-    await nextTick()
-    panel.value?.focus()
-  } else {
-    unlockBodyScroll(scrollLock)
-    scrollLock = null
-    window.removeEventListener('keydown', onKeydown)
-    previousActive?.focus?.()
+watch(
+  () => props.open,
+  async open => {
+    if (open) {
+      previousActive = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      scrollLock = lockBodyScroll()
+      window.addEventListener('keydown', onKeydown)
+      await nextTick()
+      panel.value?.focus()
+    } else {
+      unlockBodyScroll(scrollLock)
+      scrollLock = null
+      window.removeEventListener('keydown', onKeydown)
+      previousActive?.focus?.()
+    }
   }
-})
+)
 
 onBeforeUnmount(() => {
   unlockBodyScroll(scrollLock)
@@ -233,7 +242,7 @@ onBeforeUnmount(() => {
 .dlg-title h2 {
   margin: 2px 0 0;
   font-size: 18px;
-  letter-spacing: -0.015em;
+  letter-spacing: var(--tracking-tight);
 }
 .close {
   display: grid;
@@ -244,7 +253,9 @@ onBeforeUnmount(() => {
   border: 1px solid var(--color-border);
   color: var(--color-text-secondary);
   background: var(--color-card);
-  transition: border-color var(--motion-fast), color var(--motion-fast);
+  transition:
+    border-color var(--motion-fast),
+    color var(--motion-fast);
 }
 .close:hover {
   border-color: var(--color-ink);
@@ -269,18 +280,24 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-lg);
   background: var(--color-card);
 }
-.sum.movement { border-top: 3px solid var(--pole-movement); }
-.sum.nutrition { border-top: 3px solid var(--pole-nutrition); }
-.sum.both { border-top: 3px solid var(--color-ink); }
+.sum.movement {
+  border-top: 3px solid var(--pole-movement);
+}
+.sum.nutrition {
+  border-top: 3px solid var(--pole-nutrition);
+}
+.sum.both {
+  border-top: 3px solid var(--color-ink);
+}
 .sum b {
   display: block;
   margin-top: 6px;
   font-family: var(--font-num);
-  font-size: 30px;
+  font-size: 34px;
   line-height: 1;
   font-weight: 600;
   color: var(--color-ink);
-  letter-spacing: -0.04em;
+  letter-spacing: var(--tracking-display);
   font-variant-numeric: tabular-nums;
 }
 .sum b em {
@@ -292,7 +309,7 @@ onBeforeUnmount(() => {
 }
 .sum p {
   margin: 5px 0 0;
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.5;
   color: var(--color-text-muted);
 }
@@ -314,8 +331,8 @@ onBeforeUnmount(() => {
 }
 .cross-head h3 {
   margin: 0;
-  font-size: 13.5px;
-  letter-spacing: -0.01em;
+  font-size: 14px;
+  letter-spacing: var(--tracking-tight);
 }
 .cross-head .micro {
   text-align: right;
@@ -338,28 +355,28 @@ onBeforeUnmount(() => {
   display: block;
   margin-top: 4px;
   font-family: var(--font-num);
-  font-size: 19px;
+  font-size: 22px;
   font-weight: 600;
   color: var(--color-ink);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
+  letter-spacing: var(--tracking-tight);
 }
 .cross-grid b em {
   margin-left: 2px;
   font-style: normal;
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--color-text-muted);
   letter-spacing: 0;
 }
 .cross-grid small {
   display: block;
   margin-top: 2px;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--color-text-muted);
 }
 .cross-empty {
   margin: 0;
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.7;
   color: var(--color-text-muted);
 }
@@ -384,19 +401,28 @@ onBeforeUnmount(() => {
   display: inline-grid;
   place-items: center;
   min-height: 22px;
-  border-radius: 4px;
-  font-size: 10px;
+  border-radius: var(--radius-sm);
+  font-size: 11px;
   font-weight: 700;
   color: var(--color-text-muted);
   background: var(--color-card);
   border: 1px solid var(--color-border);
 }
-.sig-list li.movement .sig-tag { color: var(--pole-movement); border-color: var(--pole-movement-line); }
-.sig-list li.nutrition .sig-tag { color: var(--pole-nutrition); border-color: var(--pole-nutrition-line); }
-.sig-list li.caution .sig-tag { color: var(--color-caution); border-color: rgba(138, 90, 0, 0.26); }
+.sig-list li.movement .sig-tag {
+  color: var(--pole-movement);
+  border-color: var(--pole-movement-line);
+}
+.sig-list li.nutrition .sig-tag {
+  color: var(--pole-nutrition);
+  border-color: var(--pole-nutrition-line);
+}
+.sig-list li.caution .sig-tag {
+  color: var(--color-caution);
+  border-color: rgba(138, 90, 0, 0.26);
+}
 .sig-copy strong {
   display: block;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--color-ink);
   font-weight: 600;
 }
@@ -414,7 +440,7 @@ onBeforeUnmount(() => {
   padding: 0 8px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--hair-strong);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   color: var(--color-text-secondary);
   white-space: nowrap;
@@ -438,7 +464,7 @@ onBeforeUnmount(() => {
 .limits li {
   position: relative;
   padding-left: 14px;
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.7;
   color: var(--color-text-secondary);
 }
@@ -457,7 +483,9 @@ onBeforeUnmount(() => {
 }
 .bridge-pop-enter-active .dialog,
 .bridge-pop-leave-active .dialog {
-  transition: transform var(--motion-base) var(--easing-ease-out), opacity var(--motion-base);
+  transition:
+    transform var(--motion-base) var(--easing-ease-out),
+    opacity var(--motion-base);
 }
 .bridge-pop-enter-from,
 .bridge-pop-leave-to {
@@ -470,7 +498,10 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 767px) {
-  .overlay { padding: 0; place-items: stretch; }
+  .overlay {
+    padding: 0;
+    place-items: stretch;
+  }
   .dialog {
     width: 100%;
     max-height: 100dvh;
@@ -478,13 +509,34 @@ onBeforeUnmount(() => {
     border-radius: 0;
     border: 0;
   }
-  .dlg-head { padding: 12px 14px; }
-  .dlg-body { padding: 12px 12px 18px; }
-  .summary-grid { grid-template-columns: 1fr 1fr; }
-  .sum.both { grid-column: 1 / -1; }
-  .cross-grid { grid-template-columns: 1fr 1fr; }
-  .cross-grid > div:nth-child(3) { grid-column: 1 / -1; border-left: 0; padding-left: 0; border-top: 1px solid var(--hair-soft); padding-top: 8px; }
-  .sig-list li { grid-template-columns: 40px minmax(0, 1fr); }
-  .sig-act { grid-column: 2; justify-self: start; }
+  .dlg-head {
+    padding: 12px 14px;
+  }
+  .dlg-body {
+    padding: 12px 12px 18px;
+  }
+  .summary-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .sum.both {
+    grid-column: 1 / -1;
+  }
+  .cross-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .cross-grid > div:nth-child(3) {
+    grid-column: 1 / -1;
+    border-left: 0;
+    padding-left: 0;
+    border-top: 1px solid var(--hair-soft);
+    padding-top: 8px;
+  }
+  .sig-list li {
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+  .sig-act {
+    grid-column: 2;
+    justify-self: start;
+  }
 }
 </style>

@@ -24,7 +24,14 @@ function stanceSpeed(frames: MotionFrame[], strike: GaitStrike, support: Support
     if (projectedView(frame) !== 'side') return []
     const { hip, shoulder, ankle } = frame.points
     const foot = ankle[strike.side]
-    if (!visible(hip.left) || !visible(hip.right) || !visible(shoulder.left) || !visible(shoulder.right) || !visible(foot)) return []
+    if (
+      !visible(hip.left) ||
+      !visible(hip.right) ||
+      !visible(shoulder.left) ||
+      !visible(shoulder.right) ||
+      !visible(foot)
+    )
+      return []
     const aspect = frame.aspect ?? 16 / 9
     const hipX = (hip.left.x + hip.right.x) / 2
     const hipY = (hip.left.y + hip.right.y) / 2
@@ -36,8 +43,12 @@ function stanceSpeed(frames: MotionFrame[], strike: GaitStrike, support: Support
   if (samples.length < 3 || samples.length / frames.length < 0.8) return null
   const first = samples[0]
   const last = samples[samples.length - 1]
-  if (first.timeMs - support.startMs > maxGapMs || support.endMs - last.timeMs > maxGapMs
-    || samples.some((sample, i) => i > 0 && sample.timeMs - samples[i - 1].timeMs > maxGapMs)) return null
+  if (
+    first.timeMs - support.startMs > maxGapMs ||
+    support.endMs - last.timeMs > maxGapMs ||
+    samples.some((sample, i) => i > 0 && sample.timeMs - samples[i - 1].timeMs > maxGapMs)
+  )
+    return null
   const scale = median(samples.map(sample => sample.scale))
   if (samples.some(sample => Math.abs(sample.scale / scale - 1) > 0.18)) return null
 
@@ -46,11 +57,11 @@ function stanceSpeed(frames: MotionFrame[], strike: GaitStrike, support: Support
   const elapsedMs = last.timeMs - first.timeMs
   if (Math.abs(dx) < 0.08 * scale || elapsedMs < 45) return null
   const err = samples.reduce((sum, sample) => {
-    const expected = first.x + dx * (sample.timeMs - first.timeMs) / elapsedMs
+    const expected = first.x + (dx * (sample.timeMs - first.timeMs)) / elapsedMs
     return sum + (sample.x - expected) ** 2
   }, 0)
   if (Math.sqrt(err / samples.length) / Math.abs(dx) > 0.2) return null
-  return dx * 1000 / (elapsedMs * scale)
+  return (dx * 1000) / (elapsedMs * scale)
 }
 
 function segmentPace(run: Step[]): RunningPaceInterval[] {
@@ -68,14 +79,13 @@ function segmentPace(run: Step[]): RunningPaceInterval[] {
     const speed = size === 3 ? (speeds[0] + 2 * speeds[1] + speeds[2]) / 4 : median(speeds)
     if (i === 0) baseline = speed
     // 相邻分段在两次支撑之间分界，避免把正常腾空误标成缺测。
-    const endMs = Math.round(next === run.length
-      ? run[next - 1].endMs : (run[next - 1].endMs + run[next].startMs) / 2)
+    const endMs = Math.round(next === run.length ? run[next - 1].endMs : (run[next - 1].endMs + run[next].startMs) / 2)
     intervals.push({
       startMs,
       endMs,
       sampleTimeMs: run[i].timeMs,
       stepCount: next - i,
-      speedIndex: Math.round(speed / baseline * 100)
+      speedIndex: Math.round((speed / baseline) * 100)
     })
     startMs = endMs
     i = next
@@ -88,23 +98,33 @@ export function estimateRunningPace(frames: MotionFrame[], strikes: readonly Gai
   const padMs = 500 / fps
   const sideCount = frames.filter(frame => projectedView(frame) === 'side').length
   if (sideCount < fps) return { status: 'unavailable', reason: 'view' }
-  const maxGapMs = 1.75 * 1000 / fps + 1
+  const maxGapMs = (1.75 * 1000) / fps + 1
   const runs: Step[][] = []
   let best: Step[] = []
   let run: Step[] = []
   for (const strike of strikes) {
     const support = strike.support
-    const speed = support ? stanceSpeed(
-      frames.filter(frame => frame.timeMs >= support.startMs - padMs && frame.timeMs <= support.endMs + padMs),
-      strike, support, maxGapMs
-    ) : null
+    const speed = support
+      ? stanceSpeed(
+          frames.filter(frame => frame.timeMs >= support.startMs - padMs && frame.timeMs <= support.endMs + padMs),
+          strike,
+          support,
+          maxGapMs
+        )
+      : null
     if (!support || speed === null) {
       run = []
       continue
     }
     const previous = run[run.length - 1]
-    if (previous && (strike.side === previous.side || Math.sign(speed) !== Math.sign(previous.speed)
-      || support.startMs <= previous.endMs || support.startMs - previous.startMs > MAX_STEP_GAP_MS)) run = []
+    if (
+      previous &&
+      (strike.side === previous.side ||
+        Math.sign(speed) !== Math.sign(previous.speed) ||
+        support.startMs <= previous.endMs ||
+        support.startMs - previous.startMs > MAX_STEP_GAP_MS)
+    )
+      run = []
     if (!run.length) runs.push(run)
     run.push({ ...support, side: strike.side, timeMs: strike.timeMs, speed })
     if (run.length > best.length) best = run

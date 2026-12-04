@@ -57,7 +57,9 @@
                   :class="{ on: answers[q.id] === opt }"
                   :aria-pressed="answers[q.id] === opt"
                   @click="answers[q.id] = opt"
-                >{{ opt }}</button>
+                >
+                  {{ opt }}
+                </button>
               </div>
               <input
                 v-model="answers[q.id]"
@@ -68,12 +70,16 @@
               />
             </section>
           </div>
-          <p class="fine">回答完所有问题后才能生成计划；也可以跳过，模型会按档案里的默认频次安排（每周 4–5 个训练日）。</p>
+          <p class="fine">
+            回答完所有问题后才能生成计划；也可以跳过，模型会按档案里的默认频次安排（每周 4–5 个训练日）。
+          </p>
         </template>
 
         <template v-else-if="state.adjustment">
           <p class="reason">{{ state.adjustment.reason }}</p>
-          <p class="fine">目标周 {{ weekIsoDates[0] }} 至 {{ weekIsoDates[6] }} · 当前版本 v{{ state.adjustment.baseVersion }}</p>
+          <p class="fine">
+            目标周 {{ weekIsoDates[0] }} 至 {{ weekIsoDates[6] }} · 当前版本 v{{ state.adjustment.baseVersion }}
+          </p>
           <div v-if="state.adjustment.changes.length" class="days">
             <section v-for="(change, index) in state.adjustment.changes" :key="index" class="feedback-change">
               <b>{{ !change.before ? '新增项目' : !change.after ? '移除项目' : '修改项目' }}</b>
@@ -87,7 +93,9 @@
               </div>
             </section>
           </div>
-          <p v-if="state.adjustment.changes.length" class="fine">同意后才会启用新版本。已锁定、已完成及未列出的项目会保留，原计划可在版本历史中查看。</p>
+          <p v-if="state.adjustment.changes.length" class="fine">
+            同意后才会启用新版本。已锁定、已完成及未列出的项目会保留，原计划可在版本历史中查看。
+          </p>
         </template>
 
         <!-- 可审核、可修改的草稿 -->
@@ -113,9 +121,17 @@
           <div class="days">
             <section v-for="day in local.days" :key="day.date" class="day">
               <div class="day-head">
-                <span class="date">{{ day.date }}<i>{{ weekday(day.date) }}</i></span>
-                <span class="sum"><template v-if="!imageImport || minutesOf(day)">{{ imageImport ? '已注明 ' : '' }}{{ minutesOf(day) }} 分钟 · </template>{{ day.items.length }} 项</span>
-                <button v-if="editing && !local.dayDate" class="rm" type="button" @click="removeDay(day)">移除这天</button>
+                <span class="date"
+                  >{{ day.date }}<i>{{ weekday(day.date) }}</i></span
+                >
+                <span class="sum"
+                  ><template v-if="!imageImport || minutesOf(day)"
+                    >{{ imageImport ? '已注明 ' : '' }}{{ minutesOf(day) }} 分钟 · </template
+                  >{{ day.items.length }} 项</span
+                >
+                <button v-if="editing && !local.dayDate" class="rm" type="button" @click="removeDay(day)">
+                  移除这天
+                </button>
               </div>
               <div class="item-head">
                 <span>动作</span><span>类型</span><span>时长</span><span>组</span><span>次</span><span></span>
@@ -134,14 +150,57 @@
                   <select v-model="it.type" class="type-input" aria-label="动作类型">
                     <option v-for="t in TRAINING_TYPES" :key="t" :value="t">{{ t }}</option>
                   </select>
-                  <input v-model.number="it.plannedDuration" class="n" type="number" min="1" :max="imageImport ? undefined : 180" aria-label="时长（分钟）" />
-                  <input v-model.number="it.plannedSets" class="n" type="number" min="1" :max="imageImport ? undefined : 20" aria-label="组数" />
-                  <input v-model.number="it.plannedReps" class="n" type="number" :min="imageImport ? 1 : 0" :max="imageImport ? undefined : 200" aria-label="次数" />
+                  <input
+                    v-model.number="it.plannedDuration"
+                    class="n"
+                    type="number"
+                    min="1"
+                    :max="imageImport ? undefined : 180"
+                    aria-label="时长（分钟）"
+                  />
+                  <input
+                    v-model.number="it.plannedSets"
+                    class="n"
+                    type="number"
+                    min="1"
+                    :max="imageImport ? undefined : 20"
+                    aria-label="组数"
+                  />
+                  <input
+                    v-model.number="it.plannedReps"
+                    class="n"
+                    type="number"
+                    :min="imageImport ? 1 : 0"
+                    :max="imageImport ? undefined : 200"
+                    aria-label="次数"
+                  />
                   <button class="rm" type="button" @click="removeItem(day, i)">删</button>
                   <div v-if="imageImport" class="image-specs">
-                    <label>秒 <input v-model.number="it.plannedHoldSeconds" class="n" type="number" min="1" aria-label="单组秒数" /></label>
-                    <label>米 <input v-model.number="it.plannedDistance" class="n" type="number" min="1" aria-label="距离（米）" /></label>
-                    <input v-model="it.note" class="name-input" type="text" placeholder="原文备注" aria-label="原文备注" />
+                    <label
+                      >秒
+                      <input
+                        v-model.number="it.plannedHoldSeconds"
+                        class="n"
+                        type="number"
+                        min="1"
+                        aria-label="单组秒数"
+                    /></label>
+                    <label
+                      >米
+                      <input
+                        v-model.number="it.plannedDistance"
+                        class="n"
+                        type="number"
+                        min="1"
+                        aria-label="距离（米）"
+                    /></label>
+                    <input
+                      v-model="it.note"
+                      class="name-input"
+                      type="text"
+                      placeholder="原文备注"
+                      aria-label="原文备注"
+                    />
                   </div>
                 </template>
                 <template v-else>
@@ -154,7 +213,10 @@
                   <span class="num-cell">{{ it.plannedSets !== undefined ? `${it.plannedSets} 组` : '—' }}</span>
                   <span class="num-cell">{{ it.plannedReps !== undefined ? `${it.plannedReps} 次` : '—' }}</span>
                   <span></span>
-                  <small v-if="imageImport && (it.plannedHoldSeconds || it.plannedDistance || it.note)" class="image-specs">
+                  <small
+                    v-if="imageImport && (it.plannedHoldSeconds || it.plannedDistance || it.note)"
+                    class="image-specs"
+                  >
                     <span v-if="it.plannedHoldSeconds">{{ it.plannedHoldSeconds }} 秒</span>
                     <span v-if="it.plannedDistance">{{ it.plannedDistance }} 米</span>
                     <span v-if="it.note">{{ it.note }}</span>
@@ -178,7 +240,10 @@
             <template v-if="imageImport">请对照图片核对动作、数量和日期。可通过「修改计划」修正识别结果。</template>
             <template v-else>模型只负责排课，不构成医疗或训练处方。可通过「修改计划」调整项目。</template>
             <template v-if="local.dayDate">确认后会把这些项目追加到 {{ local.dayDate }}，保留已有安排。</template>
-            <template v-else>确认后会用这份草稿更新 {{ weekIsoDates[0] }} 至 {{ weekIsoDates[6] }} 的整周安排，原计划保留在版本历史中。</template>
+            <template v-else
+              >确认后会用这份草稿更新 {{ weekIsoDates[0] }} 至
+              {{ weekIsoDates[6] }} 的整周安排，原计划保留在版本历史中。</template
+            >
           </p>
           <datalist id="plan-exercise-names">
             <option v-for="n in exerciseNames" :key="n" :value="n" />
@@ -198,7 +263,12 @@
             <button class="btn ghost" type="button" @click="regen">重新生成</button>
             <span class="spacer"></span>
             <button class="btn ghost" type="button" @click="close">暂不调整</button>
-            <button v-if="state.adjustment.changes.length" class="btn primary" type="button" @click="store.acceptPlanFeedback()">
+            <button
+              v-if="state.adjustment.changes.length"
+              class="btn primary"
+              type="button"
+              @click="store.acceptPlanFeedback()"
+            >
               同意并启用新计划
             </button>
           </template>
@@ -207,9 +277,7 @@
             <button v-if="state.questions.length" class="btn ghost" type="button" @click="reask">重新提问</button>
             <span class="spacer"></span>
             <button class="btn ghost" type="button" @click="close">先不录入</button>
-            <button class="btn primary" type="button" :disabled="!totalItems" @click="confirm">
-              确认并录入计划
-            </button>
+            <button class="btn primary" type="button" :disabled="!totalItems" @click="confirm">确认并录入计划</button>
           </template>
           <template v-else-if="state.status === 'error'">
             <button class="btn ghost" type="button" @click="retry">重试</button>
@@ -249,14 +317,20 @@ const answers = ref<Record<string, string>>({})
 const exerciseNames = activeExercises().map(e => e.name)
 const weekIsoDates = computed(() => state.value.weekDates ?? weekDates(weekStart(new Date())).map(toISODate))
 const addDate = ref('')
-const addableDates = computed(() => local.value?.dayDate ? [] : weekIsoDates.value.filter(d => !local.value?.days.some(x => x.date === d)))
-watch(addableDates, dates => {
-  if (!dates.includes(addDate.value)) addDate.value = dates[0] ?? ''
-}, { immediate: true })
+const addableDates = computed(() =>
+  local.value?.dayDate ? [] : weekIsoDates.value.filter(d => !local.value?.days.some(x => x.date === d))
+)
+watch(
+  addableDates,
+  dates => {
+    if (!dates.includes(addDate.value)) addDate.value = dates[0] ?? ''
+  },
+  { immediate: true }
+)
 
 watch(
   () => state.value.draft,
-  (d) => {
+  d => {
     local.value = d ? JSON.parse(JSON.stringify(d)) : null
     editing.value = false
   },
@@ -293,14 +367,24 @@ const title = computed(() => {
   return '这份计划要录入吗？'
 })
 
-const totalItems = computed(() => local.value?.days.reduce((n, d) => n
-  + d.items.filter(i => i.exerciseName.trim() && (imageImport.value || Number(i.plannedDuration) > 0)).length, 0) ?? 0)
-const allAnswered = computed(() => state.value.questions.length > 0
-  && state.value.questions.every(q => (answers.value[q.id] ?? '').trim().length > 0))
-const answerSummary = computed(() => state.value.questions
-  .map(q => ({ q: q.question, a: state.value.answers[q.id]?.trim() ?? '' }))
-  .filter(x => x.a)
-  .map(x => `${x.q}：${x.a}`))
+const totalItems = computed(
+  () =>
+    local.value?.days.reduce(
+      (n, d) =>
+        n + d.items.filter(i => i.exerciseName.trim() && (imageImport.value || Number(i.plannedDuration) > 0)).length,
+      0
+    ) ?? 0
+)
+const allAnswered = computed(
+  () =>
+    state.value.questions.length > 0 && state.value.questions.every(q => (answers.value[q.id] ?? '').trim().length > 0)
+)
+const answerSummary = computed(() =>
+  state.value.questions
+    .map(q => ({ q: q.question, a: state.value.answers[q.id]?.trim() ?? '' }))
+    .filter(x => x.a)
+    .map(x => `${x.q}：${x.a}`)
+)
 
 const WEEKDAY = ['日', '一', '二', '三', '四', '五', '六']
 function weekday(iso: string): string {
@@ -319,8 +403,12 @@ function feedbackSpec(item: FeedbackFields): string {
     item.plannedReps && `每组 ${item.plannedReps} 次`,
     item.plannedHoldSeconds && `每组 ${item.plannedHoldSeconds} 秒`,
     item.plannedDistance && `${item.plannedDistance} 米`,
-    item.plannedTargetMinutes && item.plannedTargetMinutes !== item.plannedDuration && `目标 ${item.plannedTargetMinutes} 分钟`
-  ].filter(Boolean).join(' · ')
+    item.plannedTargetMinutes &&
+      item.plannedTargetMinutes !== item.plannedDuration &&
+      `目标 ${item.plannedTargetMinutes} 分钟`
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 function blankItem(): PlanDraftItem {
@@ -393,7 +481,8 @@ function cleanItem(item: PlanDraftItem): PlanDraftItem | null {
   const exerciseName = item.exerciseName.trim()
   if (!exerciseName) return null
   if (imageImport.value) {
-    const positive = (value: number | undefined) => value && Number.isSafeInteger(value) && value > 0 ? value : undefined
+    const positive = (value: number | undefined) =>
+      value && Number.isSafeInteger(value) && value > 0 ? value : undefined
     return {
       ...item,
       exerciseName,
@@ -435,124 +524,553 @@ function confirm() {
 
 <style scoped>
 .scrim {
-  position: fixed; inset: 0; z-index: var(--z-modal-backdrop); background: rgba(17, 22, 26, 0.46);
-  backdrop-filter: blur(3px); display: grid; place-items: center; padding: 24px;
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal-backdrop);
+  background: rgba(17, 22, 26, 0.46);
+  backdrop-filter: blur(3px);
+  display: grid;
+  place-items: center;
+  padding: 24px;
 }
 .dlg {
-  width: min(840px, 100%); max-height: min(90vh, 950px); display: flex; flex-direction: column;
-  background: var(--color-card); border-radius: var(--radius-xl); border: 1px solid var(--color-border);
-  box-shadow: 0 30px 80px -40px rgba(11, 16, 20, 0.65); overflow: hidden;
+  width: min(840px, 100%);
+  max-height: min(90vh, 950px);
+  display: flex;
+  flex-direction: column;
+  background: var(--color-card);
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--color-border);
+  box-shadow: 0 30px 80px -40px rgba(11, 16, 20, 0.65);
+  overflow: hidden;
 }
-.dlg-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 20px 22px 14px; border-bottom: 1px solid var(--color-divider); }
-.dlg-head h2 { font-size: 19px; margin: 6px 0 0; letter-spacing: -0.01em; }
-.x { width: 32px; height: 32px; border-radius: 9px; color: var(--color-text-muted); font-size: 14px; flex: none; }
-.x:hover { background: var(--color-neutral-soft); color: var(--color-ink); }
+.dlg-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 22px 14px;
+  border-bottom: 1px solid var(--color-divider);
+}
+.dlg-head h2 {
+  font-size: 22px;
+  margin: 6px 0 0;
+  letter-spacing: var(--tracking-tight);
+}
+.x {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  color: var(--color-text-muted);
+  font-size: 14px;
+  flex: none;
+}
+.x:hover {
+  background: var(--color-neutral-soft);
+  color: var(--color-ink);
+}
 
-.state { padding: 34px 22px; text-align: center; }
-.state p { font-size: 14px; color: var(--color-ink); margin: 0 0 8px; }
-.state small { font-size: 12px; color: var(--color-text-muted); line-height: 1.7; display: block; }
-.state.err p { color: var(--color-danger); }
+.state {
+  padding: 34px 22px;
+  text-align: center;
+}
+.state p {
+  font-size: 14px;
+  color: var(--color-ink);
+  margin: 0 0 8px;
+}
+.state small {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  line-height: 1.7;
+  display: block;
+}
+.state.err p {
+  color: var(--color-danger);
+}
 .spin {
-  display: inline-block; width: 22px; height: 22px; margin-bottom: 14px; border-radius: 50%;
-  border: 2px solid var(--pole-movement-soft); border-top-color: var(--pole-movement);
+  display: inline-block;
+  width: 22px;
+  height: 22px;
+  margin-bottom: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--pole-movement-soft);
+  border-top-color: var(--pole-movement);
   animation: spin 900ms linear infinite;
 }
-@keyframes spin { to { transform: rotate(360deg); } }
-
-.reason { font-size: 13.5px; line-height: 1.7; color: var(--color-text-secondary); margin: 14px 22px 0; }
-.warns { margin: 10px 22px 0; padding-left: 18px; font-size: 12px; color: var(--color-caution); line-height: 1.7; }
-.answers-summary { list-style: none; margin: 10px 22px 0; padding: 0; display: grid; gap: 5px; }
-.answers-summary li { font-size: 11.5px; line-height: 1.6; color: var(--color-text-secondary); padding: 6px 9px; border-radius: 7px; background: var(--color-neutral-soft); }
-.draft-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 22px 0; }
-.edit-toggle { padding: 6px 11px; border-radius: 8px; font-size: 11.5px; font-weight: 600; color: var(--pole-movement-strong); background: var(--pole-movement-soft); box-shadow: inset 0 0 0 1px var(--pole-movement-line); }
-.edit-toggle:hover { background: var(--pole-movement-line); }
-
-.questions { overflow-y: auto; flex: 1; min-height: 0; padding: 8px 22px 4px; display: grid; gap: 12px; }
-.question { padding: 12px; border-radius: var(--radius-md); background: var(--color-neutral-soft); box-shadow: inset 0 0 0 1px var(--color-border); }
-.q-head { display: flex; align-items: baseline; gap: 8px; }
-.q-no { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; flex: none; font-family: var(--font-num); font-size: 10px; font-weight: 700; color: var(--pole-movement-strong); background: var(--pole-movement-soft); }
-.q-head p { margin: 0; font-size: 13px; font-weight: 600; color: var(--color-ink); line-height: 1.6; }
-.q-why { display: block; margin: 4px 0 0 28px; font-size: 11px; color: var(--color-text-muted); line-height: 1.6; }
-.q-options { display: flex; flex-wrap: wrap; gap: 6px; margin: 9px 0 0 28px; }
-.q-options button { padding: 6px 10px; border-radius: 8px; font-size: 11.5px; color: var(--color-text-secondary); background: var(--color-card); box-shadow: inset 0 0 0 1px var(--color-border); }
-.q-options button.on { color: var(--pole-movement-strong); background: var(--pole-movement-soft); box-shadow: inset 0 0 0 1px var(--pole-movement-line); font-weight: 600; }
-.q-input { width: calc(100% - 28px); margin: 8px 0 0 28px; padding: 8px 10px; border: 1px solid var(--color-border); border-radius: 8px; font-size: 12.5px; font-family: inherit; color: var(--color-ink); background: var(--surface-field); }
-
-.days { overflow-y: auto; padding: 8px 22px 4px; flex: 1; min-height: 0; }
-.day { padding: 12px 0; border-top: 1px solid var(--color-divider); }
-.day:first-child { border-top: 0; }
-.feedback-change { padding: 12px 0; border-top: 1px solid var(--color-divider); font-size: 13px; }
-.feedback-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
-.feedback-pair > div { display: grid; align-content: start; gap: 4px; background: var(--color-neutral-soft); border-radius: 8px; padding: 8px; overflow-wrap: anywhere; }
-.feedback-pair span, .feedback-pair small { font-size: 11.5px; color: var(--color-text-secondary); }
-.day-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
-.date { font-family: var(--font-num); font-size: 13px; font-weight: 600; color: var(--color-ink); letter-spacing: 0.01em; }
-.date i { font-style: normal; font-size: 11px; color: var(--color-text-muted); margin-left: 6px; }
-.sum { font-size: 11.5px; color: var(--color-text-muted); margin-left: auto; }
-.item, .item-head {
-  display: grid; grid-template-columns: minmax(0, 1.5fr) 92px 66px 52px 52px 32px; gap: 8px;
-  align-items: center; justify-content: start; padding: 5px 0;
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
-.item-head { padding-bottom: 2px; }
-.item-head span { font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--color-text-muted); }
-.item-head span:not(:first-child) { text-align: center; }
-.name { font-size: 13px; color: var(--color-ink); display: flex; align-items: center; gap: 7px; min-width: 0; overflow-wrap: anywhere; }
-.name .flag { font-style: normal; font-size: 10px; color: var(--color-caution); background: var(--color-caution-soft); padding: 2px 6px; border-radius: 4px; white-space: nowrap; }
-.type-cell { font-size: 11.5px; color: var(--color-text-secondary); white-space: nowrap; }
-.num-cell { font-family: var(--font-num); font-size: 11.5px; color: var(--color-text-secondary); white-space: nowrap; text-align: center; font-variant-numeric: tabular-nums; }
-.image-specs { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 12px; color: var(--color-text-secondary); font-size: 11.5px; }
-.image-specs label { display: flex; align-items: center; gap: 4px; }
-.image-specs .n { width: 66px; }
-.image-specs .name-input { flex: 1 1 160px; }
+
+.reason {
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--color-text-secondary);
+  margin: 14px 22px 0;
+}
+.warns {
+  margin: 10px 22px 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--color-caution);
+  line-height: 1.7;
+}
+.answers-summary {
+  list-style: none;
+  margin: 10px 22px 0;
+  padding: 0;
+  display: grid;
+  gap: 5px;
+}
+.answers-summary li {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--color-text-secondary);
+  padding: 6px 9px;
+  border-radius: var(--radius-base);
+  background: var(--color-neutral-soft);
+}
+.draft-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 22px 0;
+}
+.edit-toggle {
+  padding: 6px 11px;
+  border-radius: var(--radius-base);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--pole-movement-strong);
+  background: var(--pole-movement-soft);
+  box-shadow: inset 0 0 0 1px var(--pole-movement-line);
+}
+.edit-toggle:hover {
+  background: var(--pole-movement-line);
+}
+
+.questions {
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  padding: 8px 22px 4px;
+  display: grid;
+  gap: 12px;
+}
+.question {
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--color-neutral-soft);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}
+.q-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.q-no {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: none;
+  font-family: var(--font-num);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--pole-movement-strong);
+  background: var(--pole-movement-soft);
+}
+.q-head p {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-ink);
+  line-height: 1.6;
+}
+.q-why {
+  display: block;
+  margin: 4px 0 0 28px;
+  font-size: 11px;
+  color: var(--color-text-muted);
+  line-height: 1.6;
+}
+.q-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 9px 0 0 28px;
+}
+.q-options button {
+  padding: 6px 10px;
+  border-radius: var(--radius-base);
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  background: var(--color-card);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}
+.q-options button.on {
+  color: var(--pole-movement-strong);
+  background: var(--pole-movement-soft);
+  box-shadow: inset 0 0 0 1px var(--pole-movement-line);
+  font-weight: 600;
+}
+.q-input {
+  width: calc(100% - 28px);
+  margin: 8px 0 0 28px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-base);
+  font-size: 13px;
+  font-family: inherit;
+  color: var(--color-ink);
+  background: var(--surface-field);
+}
+
+.days {
+  overflow-y: auto;
+  padding: 8px 22px 4px;
+  flex: 1;
+  min-height: 0;
+}
+.day {
+  padding: 12px 0;
+  border-top: 1px solid var(--color-divider);
+}
+.day:first-child {
+  border-top: 0;
+}
+.feedback-change {
+  padding: 12px 0;
+  border-top: 1px solid var(--color-divider);
+  font-size: 13px;
+}
+.feedback-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.feedback-pair > div {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  background: var(--color-neutral-soft);
+  border-radius: var(--radius-base);
+  padding: 8px;
+  overflow-wrap: anywhere;
+}
+.feedback-pair span,
+.feedback-pair small {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+.day-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.date {
+  font-family: var(--font-num);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-ink);
+  letter-spacing: var(--tracking-normal);
+}
+.date i {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--color-text-muted);
+  margin-left: 6px;
+}
+.sum {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  margin-left: auto;
+}
+.item,
+.item-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) 92px 66px 52px 52px 32px;
+  gap: 8px;
+  align-items: center;
+  justify-content: start;
+  padding: 5px 0;
+}
+.item-head {
+  padding-bottom: 2px;
+}
+.item-head span {
+  font-size: 11px;
+  letter-spacing: var(--tracking-eyebrow);
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+.item-head span:not(:first-child) {
+  text-align: center;
+}
+.name {
+  font-size: 13px;
+  color: var(--color-ink);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.name .flag {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--color-caution);
+  background: var(--color-caution-soft);
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+}
+.type-cell {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+.num-cell {
+  font-family: var(--font-num);
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.image-specs {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+.image-specs label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.image-specs .n {
+  width: 66px;
+}
+.image-specs .name-input {
+  flex: 1 1 160px;
+}
 .n {
-  width: 100%; padding: 6px 4px; border: 1px solid var(--color-border); border-radius: 8px; text-align: center;
-  font-size: 12.5px; font-family: var(--font-num); color: var(--color-ink); background: var(--surface-field);
+  width: 100%;
+  padding: 6px 4px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-base);
+  text-align: center;
+  font-size: 13px;
+  font-family: var(--font-num);
+  color: var(--color-ink);
+  background: var(--surface-field);
 }
-.name-input, .type-input {
-  width: 100%; padding: 6px 8px; border: 1px solid var(--color-border); border-radius: 8px;
-  font-size: 12.5px; font-family: inherit; color: var(--color-ink); background: var(--surface-field); min-width: 0;
+.name-input,
+.type-input {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-base);
+  font-size: 13px;
+  font-family: inherit;
+  color: var(--color-ink);
+  background: var(--surface-field);
+  min-width: 0;
 }
-.rm { font-size: 11px; color: var(--color-text-muted); padding: 4px 6px; border-radius: 6px; white-space: nowrap; }
-.rm:hover { color: var(--color-danger); background: var(--color-danger-soft); }
-.add-item { margin-top: 5px; padding: 5px 9px; border-radius: 7px; font-size: 11px; font-weight: 600; color: var(--pole-movement-strong); background: var(--pole-movement-soft); }
-.add-day { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 22px 0; padding: 9px 11px; border-radius: 9px; background: var(--color-neutral-soft); }
-.add-label { font-size: 11.5px; color: var(--color-text-secondary); }
-.add-day select { padding: 6px 8px; border: 1px solid var(--color-border); border-radius: 7px; font-size: 12px; font-family: inherit; color: var(--color-ink); background: var(--surface-field); }
-.add-day button { padding: 6px 10px; border-radius: 7px; font-size: 11.5px; font-weight: 600; color: var(--pole-movement-strong); background: var(--pole-movement-soft); }
-button:focus-visible, input:focus-visible, textarea:focus-visible { outline-color: var(--pole-movement); }
-.day-empty { font-size: 12px; color: var(--color-text-muted); margin: 2px 0 6px; }
-.fine { font-size: 11.5px; color: var(--color-text-muted); line-height: 1.7; margin: 10px 22px 14px; }
-.image-reading summary { cursor: pointer; color: var(--color-text-secondary); }
-.image-reading p { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12rem; overflow: auto; margin: 6px 0 0; }
+.rm {
+  font-size: 11px;
+  color: var(--color-text-muted);
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+}
+.rm:hover {
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
+}
+.add-item {
+  margin-top: 5px;
+  padding: 5px 9px;
+  border-radius: var(--radius-base);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--pole-movement-strong);
+  background: var(--pole-movement-soft);
+}
+.add-day {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 4px 22px 0;
+  padding: 9px 11px;
+  border-radius: var(--radius-md);
+  background: var(--color-neutral-soft);
+}
+.add-label {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+.add-day select {
+  padding: 6px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-base);
+  font-size: 12px;
+  font-family: inherit;
+  color: var(--color-ink);
+  background: var(--surface-field);
+}
+.add-day button {
+  padding: 6px 10px;
+  border-radius: var(--radius-base);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--pole-movement-strong);
+  background: var(--pole-movement-soft);
+}
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline-color: var(--pole-movement);
+}
+.day-empty {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  margin: 2px 0 6px;
+}
+.fine {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  line-height: 1.7;
+  margin: 10px 22px 14px;
+}
+.image-reading summary {
+  cursor: pointer;
+  color: var(--color-text-secondary);
+}
+.image-reading p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 12rem;
+  overflow: auto;
+  margin: 6px 0 0;
+}
 
-.dlg-foot { display: flex; align-items: center; gap: 10px; padding: 14px 22px; border-top: 1px solid var(--color-divider); background: var(--color-neutral-soft); flex-wrap: wrap; }
-.spacer { flex: 1; }
-.btn { min-height: 42px; padding: 0 18px; border-radius: 11px; font-size: 13.5px; font-weight: 600; }
-.btn.ghost { color: var(--color-ink); border: 1px solid var(--color-border); background: var(--color-card); }
-.btn.primary { background: var(--color-ink); color: var(--color-card); }
-.btn.primary:disabled { opacity: 0.45; cursor: not-allowed; }
+.dlg-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 22px;
+  border-top: 1px solid var(--color-divider);
+  background: var(--color-neutral-soft);
+  flex-wrap: wrap;
+}
+.spacer {
+  flex: 1;
+}
+.btn {
+  min-height: 42px;
+  padding: 0 18px;
+  border-radius: var(--radius-md);
+  font-size: 14px;
+  font-weight: 600;
+}
+.btn.ghost {
+  color: var(--color-ink);
+  border: 1px solid var(--color-border);
+  background: var(--color-card);
+}
+.btn.primary {
+  background: var(--color-ink);
+  color: var(--color-card);
+}
+.btn.primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 
 @media (max-width: 720px) {
-  .scrim { padding: 0; }
-  .dlg { width: 100%; max-height: 94vh; border-radius: 16px 16px 0 0; align-self: end; }
-  .dlg-head { padding: 16px 16px 12px; }
-  .reason { margin: 12px 16px 0; }
-  .warns { margin: 8px 16px 0; }
-  .answers-summary { margin: 8px 16px 0; }
-  .draft-bar { padding: 12px 16px 0; }
-  .questions { padding: 8px 16px 4px; }
-  .q-input { width: calc(100% - 28px); }
-  .days { padding: 6px 16px 4px; }
-  .item-head { display: none; }
-  .item { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0; }
-  .image-specs { flex: 1 1 100%; }
-  .name-input, .name { flex: 1 1 100%; }
-  .type-input, .type-cell { flex: 1 1 110px; }
-  .n { width: 64px; flex: none; }
-  .rm { margin-left: auto; }
-  .add-day { margin: 4px 16px 0; }
-  .fine { margin: 10px 16px 12px; }
-  .dlg-foot { padding: 12px 16px; }
-  .dlg-foot .btn { flex: 1 1 auto; padding: 0 12px; }
+  .scrim {
+    padding: 0;
+  }
+  .dlg {
+    width: 100%;
+    max-height: 94vh;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    align-self: end;
+  }
+  .dlg-head {
+    padding: 16px 16px 12px;
+  }
+  .reason {
+    margin: 12px 16px 0;
+  }
+  .warns {
+    margin: 8px 16px 0;
+  }
+  .answers-summary {
+    margin: 8px 16px 0;
+  }
+  .draft-bar {
+    padding: 12px 16px 0;
+  }
+  .questions {
+    padding: 8px 16px 4px;
+  }
+  .q-input {
+    width: calc(100% - 28px);
+  }
+  .days {
+    padding: 6px 16px 4px;
+  }
+  .item-head {
+    display: none;
+  }
+  .item {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px 0;
+  }
+  .image-specs {
+    flex: 1 1 100%;
+  }
+  .name-input,
+  .name {
+    flex: 1 1 100%;
+  }
+  .type-input,
+  .type-cell {
+    flex: 1 1 110px;
+  }
+  .n {
+    width: 64px;
+    flex: none;
+  }
+  .rm {
+    margin-left: auto;
+  }
+  .add-day {
+    margin: 4px 16px 0;
+  }
+  .fine {
+    margin: 10px 16px 12px;
+  }
+  .dlg-foot {
+    padding: 12px 16px;
+  }
+  .dlg-foot .btn {
+    flex: 1 1 auto;
+    padding: 0 12px;
+  }
 }
 </style>

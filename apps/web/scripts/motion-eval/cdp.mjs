@@ -2,14 +2,16 @@ import { existsSync } from 'node:fs'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 export function chromePath() {
-  return [
-    process.env.CHROME_PATH,
-    'C:/Program Files/Google/Chrome/Application/chrome.exe',
-    'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
-    '/usr/bin/google-chrome',
-    '/usr/bin/chromium',
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
-  ].find(path => path && existsSync(path)) ?? null
+  return (
+    [
+      process.env.CHROME_PATH,
+      'C:/Program Files/Google/Chrome/Application/chrome.exe',
+      'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+      '/usr/bin/google-chrome',
+      '/usr/bin/chromium',
+      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+    ].find(path => path && existsSync(path)) ?? null
+  )
 }
 
 export async function waitForDebugger(port) {
@@ -18,7 +20,9 @@ export async function waitForDebugger(port) {
     try {
       const response = await fetch('http://127.0.0.1:' + port + '/json/version', { signal: AbortSignal.timeout(1000) })
       if (response.ok) return await response.json()
-    } catch { /* Chrome 尚未就绪 */ }
+    } catch {
+      /* Chrome 尚未就绪 */
+    }
     await sleep(300)
   }
   throw new Error('Chrome 调试端口 ' + port + ' 未就绪')
@@ -81,5 +85,7 @@ export class Cdp {
     this.sessionId = sessionId
   }
 
-  close() { this.ws.close() }
+  close() {
+    this.ws.close()
+  }
 }

@@ -1,9 +1,5 @@
 <template>
-  <article
-    class="pole"
-    :class="`pole-${pole}`"
-    :aria-labelledby="`${pole}-title`"
-  >
+  <article class="pole" :class="`pole-${pole}`" :aria-labelledby="`${pole}-title`">
     <header class="pole-head">
       <div class="identity">
         <PoleMark :pole="pole" :size="30" class="mark" />
@@ -11,9 +7,7 @@
           <span class="micro">{{ eyebrow }}</span>
           <h2 :id="`${pole}-title`">{{ title }}</h2>
         </div>
-        <span v-if="chip" class="chip" :class="chipTone">
-          <i class="dot"></i>{{ chip }}
-        </span>
+        <span v-if="chip" class="chip" :class="chipTone"> <i class="dot"></i>{{ chip }} </span>
         <button class="bridge-btn" type="button" title="打开运动 × 饮食的同期对照" @click="emit('open-bridge')">
           <Link2 :size="13" aria-hidden="true" />
           <span>协同</span>
@@ -84,7 +78,11 @@ const emit = defineEmits<{
   flex-direction: column;
   overflow: hidden;
   /* 栏底色只给 4% 极色，内容卡仍是白纸：靠间隙与栏顶线区分两极，不把整页刷成两色 */
-  background: linear-gradient(180deg, color-mix(in srgb, var(--pole-color) 4%, var(--color-card)) 0%, var(--color-card) 260px);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--pole-color) 4%, var(--color-card)) 0%,
+    var(--color-card) 260px
+  );
   border: 1px solid var(--color-border);
   border-radius: var(--radius-xl);
   box-shadow: var(--inner-light);
@@ -103,14 +101,18 @@ const emit = defineEmits<{
   inset: 0 0 auto;
   height: 4px;
   background: linear-gradient(90deg, var(--pole-color), color-mix(in srgb, var(--pole-color) 22%, transparent));
-  z-index: 1;
+  z-index: var(--z-local-base);
 }
 
 .pole-head {
   flex: none;
   padding: 17px 18px 12px;
   border-bottom: 1px solid var(--color-divider);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--pole-color) 8%, var(--color-card)), var(--color-card) 180px);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--pole-color) 8%, var(--color-card)),
+    var(--color-card) 180px
+  );
 }
 
 .identity {
@@ -127,9 +129,9 @@ const emit = defineEmits<{
 }
 .names h2 {
   margin: 2px 0 0;
-  font-size: 19px;
+  font-size: 22px;
   line-height: 1.15;
-  letter-spacing: -0.01em;
+  letter-spacing: var(--tracking-tight);
 }
 .names .micro {
   color: var(--pole-strong);
@@ -164,13 +166,17 @@ const emit = defineEmits<{
   border-color: var(--pole-line);
   background: var(--pole-soft);
 }
-.chip.ok .dot { background: var(--pole-color); }
+.chip.ok .dot {
+  background: var(--pole-color);
+}
 .chip.part {
   color: var(--color-caution);
   border-color: rgba(138, 90, 0, 0.26);
   background: var(--color-caution-soft);
 }
-.chip.part .dot { background: var(--color-caution); }
+.chip.part .dot {
+  background: var(--color-caution);
+}
 
 .bridge-btn {
   display: inline-flex;
@@ -184,7 +190,10 @@ const emit = defineEmits<{
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
-  transition: color var(--motion-fast), background var(--motion-fast), border-color var(--motion-fast);
+  transition:
+    color var(--motion-fast),
+    background var(--motion-fast),
+    border-color var(--motion-fast);
 }
 .bridge-btn:hover {
   color: var(--pole-strong);
@@ -215,9 +224,9 @@ const emit = defineEmits<{
 /* 标题区内容由各极提供，这里只统一排版 */
 .lead-copy :deep(h3) {
   margin: 5px 0 0;
-  font-size: 25px;
+  font-size: 26px;
   line-height: 1.16;
-  letter-spacing: -0.025em;
+  letter-spacing: var(--tracking-tight);
   color: var(--color-ink);
 }
 .lead-copy :deep(h3 em) {
@@ -225,7 +234,7 @@ const emit = defineEmits<{
   font-family: var(--font-num);
   font-weight: 600;
   color: var(--pole-color);
-  letter-spacing: -0.035em;
+  letter-spacing: var(--tracking-display);
 }
 .lead-copy :deep(h3 .unit) {
   margin-left: 5px;
@@ -238,7 +247,7 @@ const emit = defineEmits<{
 .lead-copy :deep(.lead-k) {
   display: inline-block;
   font-family: var(--font-num);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: var(--tracking-micro);
   text-transform: uppercase;
@@ -273,13 +282,23 @@ const emit = defineEmits<{
 }
 
 @media (max-width: 1279px) {
-  .pole-head { padding: 15px 15px 11px; }
-  .pole-body { padding: 10px 12px 14px; }
-  .lead-copy :deep(h3) { font-size: 22px; }
+  .pole-head {
+    padding: 15px 15px 11px;
+  }
+  .pole-body {
+    padding: 10px 12px 14px;
+  }
+  .lead-copy :deep(h3) {
+    font-size: 22px;
+  }
 }
 @media (max-width: 767px) {
-  .pole-head { padding: 14px 14px 10px; }
-  .names h2 { font-size: 18px; }
+  .pole-head {
+    padding: 14px 14px 10px;
+  }
+  .names h2 {
+    font-size: 18px;
+  }
   .lead {
     flex-direction: column;
     align-items: stretch;
@@ -289,8 +308,14 @@ const emit = defineEmits<{
   .lead-actions {
     justify-content: flex-start;
   }
-  .lead-copy :deep(h3) { font-size: 24px; }
-  .pole-body { padding: 10px 10px 14px; }
-  .pole-foot { padding: 8px 14px; }
+  .lead-copy :deep(h3) {
+    font-size: 26px;
+  }
+  .pole-body {
+    padding: 10px 10px 14px;
+  }
+  .pole-foot {
+    padding: 8px 14px;
+  }
 }
 </style>

@@ -11,11 +11,7 @@
     <form class="profile-form" novalidate @submit.prevent="saveProfile">
       <BaseCard class="panel">
         <h2 class="q">基本信息</h2>
-        <AvatarPicker
-          v-model="avatarDataUrl"
-          :nickname="nickname"
-          @update:loading="avatarLoading = $event"
-        />
+        <AvatarPicker v-model="avatarDataUrl" :nickname="nickname" @update:loading="avatarLoading = $event" />
         <div class="grid2">
           <label class="field">
             <span class="field-label">昵称（可留空）</span>
@@ -23,7 +19,16 @@
           </label>
           <label class="field">
             <span class="field-label">年龄（必填）</span>
-            <input ref="ageInput" v-model.number="age" type="number" :min="AGE_RANGE.min" :max="AGE_RANGE.max" placeholder="填写实际年龄" :aria-invalid="!!ageError" required />
+            <input
+              ref="ageInput"
+              v-model.number="age"
+              type="number"
+              :min="AGE_RANGE.min"
+              :max="AGE_RANGE.max"
+              placeholder="填写实际年龄"
+              :aria-invalid="!!ageError"
+              required
+            />
             <small v-if="ageError" class="fine err">{{ ageError }}</small>
           </label>
         </div>
@@ -31,12 +36,26 @@
         <div class="grid2">
           <label class="field">
             <span class="field-label">身高 cm（可留空）</span>
-            <input v-model.number="height" type="number" :min="HEIGHT_RANGE.min" :max="HEIGHT_RANGE.max" step="any" placeholder="例如 175" />
+            <input
+              v-model.number="height"
+              type="number"
+              :min="HEIGHT_RANGE.min"
+              :max="HEIGHT_RANGE.max"
+              step="any"
+              placeholder="例如 175"
+            />
             <small v-if="bodyError.height" class="fine err">{{ bodyError.height }}</small>
           </label>
           <label class="field">
             <span class="field-label">体重 kg（可留空）</span>
-            <input v-model.number="weight" type="number" :min="WEIGHT_RANGE.min" :max="WEIGHT_RANGE.max" step="any" placeholder="例如 65" />
+            <input
+              v-model.number="weight"
+              type="number"
+              :min="WEIGHT_RANGE.min"
+              :max="WEIGHT_RANGE.max"
+              step="any"
+              placeholder="例如 65"
+            />
             <small v-if="bodyError.weight" class="fine err">{{ bodyError.weight }}</small>
           </label>
         </div>
@@ -70,10 +89,29 @@
         <div class="field">
           <span class="field-label">每次能用的时间（选填，可多选）</span>
           <div class="chips">
-            <button v-for="t in timeOptions" :key="t" type="button" class="chip" :class="{ active: availableTimes.includes(t) }" :aria-pressed="availableTimes.includes(t)" @click="toggle(availableTimes, t)">{{ t }}</button>
+            <button
+              v-for="t in timeOptions"
+              :key="t"
+              type="button"
+              class="chip"
+              :class="{ active: availableTimes.includes(t) }"
+              :aria-pressed="availableTimes.includes(t)"
+              @click="toggle(availableTimes, t)"
+            >
+              {{ t }}
+            </button>
           </div>
           <div v-if="customTimes.length" class="chips picked">
-            <button v-for="t in customTimes" :key="t" type="button" class="chip active" :aria-label="`移除自定义时长 ${t}`" @click="toggle(availableTimes, t)">{{ t }} ×</button>
+            <button
+              v-for="t in customTimes"
+              :key="t"
+              type="button"
+              class="chip active"
+              :aria-label="`移除自定义时长 ${t}`"
+              @click="toggle(availableTimes, t)"
+            >
+              {{ t }} ×
+            </button>
           </div>
           <div class="custom-add">
             <input
@@ -94,28 +132,68 @@
         <div class="field">
           <span class="field-label">可用器材（选填，可多选）</span>
           <div class="chips">
-            <button v-for="q in equipmentOptions" :key="q" type="button" class="chip" :class="{ active: equipment.includes(q) }" :aria-pressed="equipment.includes(q)" @click="toggle(equipment, q)">{{ q }}</button>
+            <button
+              v-for="q in equipmentOptions"
+              :key="q"
+              type="button"
+              class="chip"
+              :class="{ active: equipment.includes(q) }"
+              :aria-pressed="equipment.includes(q)"
+              @click="toggle(equipment, q)"
+            >
+              {{ q }}
+            </button>
           </div>
         </div>
 
         <div class="field">
           <span class="field-label">常训练的场地（选填，可多选）</span>
           <div class="chips">
-            <button v-for="v in venueOptions" :key="v" type="button" class="chip" :class="{ active: availableVenues.includes(v) }" :aria-pressed="availableVenues.includes(v)" @click="toggle(availableVenues, v)">{{ v }}</button>
+            <button
+              v-for="v in venueOptions"
+              :key="v"
+              type="button"
+              class="chip"
+              :class="{ active: availableVenues.includes(v) }"
+              :aria-pressed="availableVenues.includes(v)"
+              @click="toggle(availableVenues, v)"
+            >
+              {{ v }}
+            </button>
           </div>
         </div>
 
         <div class="field">
           <span class="field-label">需要避开的（选填，可多选）</span>
           <div class="chips">
-            <button v-for="r in restrictionOptions" :key="r" type="button" class="chip warn" :class="{ active: restrictions.includes(r) }" :aria-pressed="restrictions.includes(r)" @click="toggle(restrictions, r)">{{ r }}</button>
+            <button
+              v-for="r in restrictionOptions"
+              :key="r"
+              type="button"
+              class="chip warn"
+              :class="{ active: restrictions.includes(r) }"
+              :aria-pressed="restrictions.includes(r)"
+              @click="toggle(restrictions, r)"
+            >
+              {{ r }}
+            </button>
           </div>
         </div>
 
         <div class="field">
           <span class="field-label">特殊情况（选填）</span>
           <div class="chips">
-            <button v-for="g in gateOptions" :key="g" type="button" class="chip warn" :class="{ active: restrictions.includes(g) }" :aria-pressed="restrictions.includes(g)" @click="toggle(restrictions, g)">{{ g }}</button>
+            <button
+              v-for="g in gateOptions"
+              :key="g"
+              type="button"
+              class="chip warn"
+              :class="{ active: restrictions.includes(g) }"
+              :aria-pressed="restrictions.includes(g)"
+              @click="toggle(restrictions, g)"
+            >
+              {{ g }}
+            </button>
           </div>
           <p v-if="blocked" class="gate" role="status">{{ blocked }}</p>
         </div>
@@ -136,7 +214,9 @@
               :class="{ active: disciplines.includes(e) }"
               :aria-pressed="disciplines.includes(e)"
               @click="toggle(disciplines, e)"
-            >{{ e }}</button>
+            >
+              {{ e }}
+            </button>
           </div>
           <div v-if="customDisciplines.length" class="chips picked">
             <button
@@ -146,7 +226,9 @@
               class="chip active"
               :aria-label="`移除自定义专项 ${d}`"
               @click="toggle(disciplines, d)"
-            >{{ d }} ×</button>
+            >
+              {{ d }} ×
+            </button>
           </div>
           <div class="custom-add">
             <input
@@ -164,8 +246,22 @@
         <div class="field">
           <span class="field-label">训练目标（二选一；切换不会丢掉另一类已填的内容）</span>
           <div class="seg">
-            <button type="button" :class="{ on: goalType === 'competition' }" :aria-pressed="goalType === 'competition'" @click="goalType = 'competition'">比赛目标</button>
-            <button type="button" :class="{ on: goalType === 'cycle' }" :aria-pressed="goalType === 'cycle'" @click="goalType = 'cycle'">训练周期目标</button>
+            <button
+              type="button"
+              :class="{ on: goalType === 'competition' }"
+              :aria-pressed="goalType === 'competition'"
+              @click="goalType = 'competition'"
+            >
+              比赛目标
+            </button>
+            <button
+              type="button"
+              :class="{ on: goalType === 'cycle' }"
+              :aria-pressed="goalType === 'cycle'"
+              @click="goalType = 'cycle'"
+            >
+              训练周期目标
+            </button>
           </div>
         </div>
 
@@ -192,7 +288,17 @@
           <div class="field">
             <span class="field-label">周期阶段</span>
             <div class="chips">
-              <button v-for="p in phases" :key="p" type="button" class="chip" :class="{ active: cyclePhase === p }" :aria-pressed="cyclePhase === p" @click="cyclePhase = cyclePhase === p ? '' : p">{{ p }}</button>
+              <button
+                v-for="p in phases"
+                :key="p"
+                type="button"
+                class="chip"
+                :class="{ active: cyclePhase === p }"
+                :aria-pressed="cyclePhase === p"
+                @click="cyclePhase = cyclePhase === p ? '' : p"
+              >
+                {{ p }}
+              </button>
             </div>
           </div>
           <label class="field">
@@ -211,12 +317,16 @@
         </div>
 
         <details class="sec">
-          <summary><span>PB 成绩</span><em>{{ personalBests.length }} 条</em></summary>
+          <summary>
+            <span>PB 成绩</span><em>{{ personalBests.length }} 条</em>
+          </summary>
           <PbList v-model="personalBests" />
         </details>
 
         <details class="sec">
-          <summary><span>健身房极限数据</span><em>{{ gymRecords.length }} 条</em></summary>
+          <summary>
+            <span>健身房极限数据</span><em>{{ gymRecords.length }} 条</em>
+          </summary>
           <GymList v-model="gymRecords" />
         </details>
       </BaseCard>
@@ -295,22 +405,44 @@ const timeTouched = ref(false)
 
 const draft = reactive(createProfileDraft(store.userProfile))
 const {
-  nickname, avatarDataUrl, age, height, weight, goal, experience, availableTimes, equipment,
-  availableVenues, restrictions, disciplines, customDiscipline, goalType, cyclePhase,
-  cycleStartDate, cycleEndDate, cycleFocus, targetEvent, targetEventDate, targetResult,
-  personalBests, gymRecords
+  nickname,
+  avatarDataUrl,
+  age,
+  height,
+  weight,
+  goal,
+  experience,
+  availableTimes,
+  equipment,
+  availableVenues,
+  restrictions,
+  disciplines,
+  customDiscipline,
+  goalType,
+  cyclePhase,
+  cycleStartDate,
+  cycleEndDate,
+  cycleFocus,
+  targetEvent,
+  targetEventDate,
+  targetResult,
+  personalBests,
+  gymRecords
 } = toRefs(draft)
 
 let savedDraft = JSON.stringify(draft)
-watch(() => store.userProfile, (profile) => {
-  const previous = JSON.parse(savedDraft) as typeof draft
-  const next = createProfileDraft(profile)
-  // 账号资料稍后同步到本机时，只回填尚未编辑的字段。
-  const untouched = (key: keyof typeof draft) => JSON.stringify(draft[key]) === JSON.stringify(previous[key])
-  const changes = Object.entries(next).filter(([key]) => untouched(key as keyof typeof draft))
-  Object.assign(draft, Object.fromEntries(changes))
-  savedDraft = JSON.stringify(next)
-})
+watch(
+  () => store.userProfile,
+  profile => {
+    const previous = JSON.parse(savedDraft) as typeof draft
+    const next = createProfileDraft(profile)
+    // 账号资料稍后同步到本机时，只回填尚未编辑的字段。
+    const untouched = (key: keyof typeof draft) => JSON.stringify(draft[key]) === JSON.stringify(previous[key])
+    const changes = Object.entries(next).filter(([key]) => untouched(key as keyof typeof draft))
+    Object.assign(draft, Object.fromEntries(changes))
+    savedDraft = JSON.stringify(next)
+  }
+)
 
 /** 不在预设里的时长/专项：界面上单独一行，点一下就能删 */
 const customTimes = computed(() => availableTimes.value.filter(t => !timeOptions.includes(t)))
@@ -318,7 +450,7 @@ const customDisciplines = computed(() => disciplines.value.filter(d => !discipli
 const timeError = computed(() => (timeTouched.value ? customTimeError(customMinutes.value) : null))
 
 const bodyError = computed(() => bodyErrors(height.value, weight.value))
-const ageError = computed(() => triedSave.value ? (profileAgeError(age.value) ?? '') : '')
+const ageError = computed(() => (triedSave.value ? (profileAgeError(age.value) ?? '') : ''))
 const cycleError = computed(() => cycleRangeError(cycleStartDate.value, cycleEndDate.value))
 
 function toggle(list: string[], value: string) {
@@ -379,48 +511,227 @@ function saveProfile() {
 </script>
 
 <style scoped>
-.page-wrap{max-width:var(--page-max-width);margin:auto}
+.page-wrap {
+  max-width: var(--page-max-width);
+  margin: auto;
+}
 /* 档案表单直接铺满统一容器；宽屏下内部字段自己排两列，不靠外面留白 */
-.profile-form{display:grid;gap:16px}
-.panel{padding:26px}
-.q{font-size:18px;margin-bottom:16px}
-.grid2{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
-.field{display:block;margin-bottom:16px}
-.field-label{display:block;font-size:12px;color:var(--color-text-muted);margin-bottom:7px}
-.field input{width:100%;padding:11px 13px;border:1px solid var(--color-border);border-radius:12px;font-size:14px;font-family:inherit;color:var(--color-ink);background:var(--surface-field)}
-.chips{display:flex;flex-wrap:wrap;gap:8px}
-.chip{padding:9px 14px;border-radius:999px;font-size:13px;font-weight:600;color:var(--color-text-secondary);background:var(--color-neutral-soft);transition:all var(--motion-fast)}
-.chip.warn{background:var(--color-caution-soft);color:var(--color-caution)}
-.chip:hover{transform:translateY(-1px);box-shadow:var(--shadow-sm)}
-.chip.active{background:var(--color-accent);color:var(--color-on-accent)}
-.chip.warn.active{background:var(--color-caution);color:var(--color-on-caution)}
-.note{font-size:12px;color:var(--color-text-muted);line-height:1.7;margin:14px 0 0}
-.fine{font-size:11.5px;color:var(--color-text-muted);line-height:1.6;margin:7px 0 0}
-.fine.err{color:var(--color-danger)}
-.section-note{margin:-7px 0 16px}
+.profile-form {
+  display: grid;
+  gap: 16px;
+}
+.panel {
+  padding: 26px;
+}
+.q {
+  font-size: 18px;
+  margin-bottom: 16px;
+}
+.grid2 {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 14px;
+}
+.field {
+  display: block;
+  margin-bottom: 16px;
+}
+.field-label {
+  display: block;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  margin-bottom: 7px;
+}
+.field input {
+  width: 100%;
+  padding: 11px 13px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  font-size: 14px;
+  font-family: inherit;
+  color: var(--color-ink);
+  background: var(--surface-field);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chip {
+  padding: 9px 14px;
+  border-radius: var(--radius-pill);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  background: var(--color-neutral-soft);
+  transition: all var(--motion-fast);
+}
+.chip.warn {
+  background: var(--color-caution-soft);
+  color: var(--color-caution);
+}
+.chip:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-sm);
+}
+.chip.active {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+.chip.warn.active {
+  background: var(--color-caution);
+  color: var(--color-on-caution);
+}
+.note {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  line-height: 1.7;
+  margin: 14px 0 0;
+}
+.fine {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  line-height: 1.6;
+  margin: 7px 0 0;
+}
+.fine.err {
+  color: var(--color-danger);
+}
+.section-note {
+  margin: -7px 0 16px;
+}
 /* 专项与时长的自定义补充：「加上」把输入并入多选，与预设 chip 视觉上分开 */
-.custom-add{display:flex;gap:8px;margin-top:9px}
-.custom-add input{flex:1;min-width:0}
-.add-btn{flex:none;padding:0 18px;min-height:44px;border-radius:12px;font-size:13px;font-weight:600;color:var(--color-accent);background:var(--color-accent-soft);transition:all var(--motion-fast)}
-.add-btn:hover{transform:translateY(-1px);box-shadow:var(--shadow-sm)}
-.picked{margin-top:9px}
-.custom-add + .fine{margin-top:9px}
+.custom-add {
+  display: flex;
+  gap: 8px;
+  margin-top: 9px;
+}
+.custom-add input {
+  flex: 1;
+  min-width: 0;
+}
+.add-btn {
+  flex: none;
+  padding: 0 18px;
+  min-height: 44px;
+  border-radius: var(--radius-lg);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-accent);
+  background: var(--color-accent-soft);
+  transition: all var(--motion-fast);
+}
+.add-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-sm);
+}
+.picked {
+  margin-top: 9px;
+}
+.custom-add + .fine {
+  margin-top: 9px;
+}
 /* 目标类型二选一 */
-.seg{display:flex;gap:8px;flex-wrap:wrap}
-.seg button{padding:10px 16px;border-radius:11px;font-size:13px;font-weight:600;color:var(--color-text-secondary);background:var(--color-neutral-soft);transition:all var(--motion-fast);min-height:44px}
-.seg button.on{background:var(--color-accent);color:var(--color-on-accent)}
+.seg {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.seg button {
+  padding: 10px 16px;
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  background: var(--color-neutral-soft);
+  transition: all var(--motion-fast);
+  min-height: 44px;
+}
+.seg button.on {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
 /* PB 与极限数据按需展开。 */
-.sec{border-top:1px solid var(--color-divider);margin-top:12px}
-.sec summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:13px 0;font-size:13.5px;font-weight:600;color:var(--color-ink)}
-.sec summary::-webkit-details-marker{display:none}
-.sec summary::after{content:'展开';font-size:11px;font-weight:500;color:var(--color-text-muted);margin-left:10px}
-.sec[open] summary::after{content:'收起'}
-.sec summary em{font-style:normal;font-size:11.5px;font-weight:500;color:var(--color-text-muted);margin-left:auto;margin-right:10px}
-.gate{font-size:12.5px;color:var(--color-caution);background:var(--color-caution-soft);border-radius:11px;padding:10px 12px;margin:10px 0 0;line-height:1.65}
-.field .chips + .fine,.field .chips + .gate{margin-top:9px}
-.error{font-size:13px;color:var(--color-danger);background:var(--color-danger-soft);border-radius:11px;padding:11px 14px;margin:0}
-.nav{display:flex;justify-content:flex-end}
-.nav :deep(button){width:auto;padding:0 22px}
-.privacy{font-size:12px;color:var(--color-text-muted);text-align:center;margin-top:16px}
-@media(max-width:640px){.grid2{grid-template-columns:1fr}.panel{padding:18px}.nav :deep(button){width:100%}}
+.sec {
+  border-top: 1px solid var(--color-divider);
+  margin-top: 12px;
+}
+.sec summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.sec summary::-webkit-details-marker {
+  display: none;
+}
+.sec summary::after {
+  content: '展开';
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  margin-left: 10px;
+}
+.sec[open] summary::after {
+  content: '收起';
+}
+.sec summary em {
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  margin-left: auto;
+  margin-right: 10px;
+}
+.gate {
+  font-size: 13px;
+  color: var(--color-caution);
+  background: var(--color-caution-soft);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  margin: 10px 0 0;
+  line-height: 1.65;
+}
+.field .chips + .fine,
+.field .chips + .gate {
+  margin-top: 9px;
+}
+.error {
+  font-size: 13px;
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
+  border-radius: var(--radius-md);
+  padding: 11px 14px;
+  margin: 0;
+}
+.nav {
+  display: flex;
+  justify-content: flex-end;
+}
+.nav :deep(button) {
+  width: auto;
+  padding: 0 22px;
+}
+.privacy {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  text-align: center;
+  margin-top: 16px;
+}
+@media (max-width: 640px) {
+  .grid2 {
+    grid-template-columns: 1fr;
+  }
+  .panel {
+    padding: 18px;
+  }
+  .nav :deep(button) {
+    width: 100%;
+  }
+}
 </style>

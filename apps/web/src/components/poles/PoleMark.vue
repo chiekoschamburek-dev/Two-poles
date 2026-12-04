@@ -1,12 +1,5 @@
 <template>
-  <svg
-    class="pole-mark"
-    :width="size"
-    :height="size"
-    viewBox="0 0 64 64"
-    aria-hidden="true"
-    focusable="false"
-  >
+  <svg class="pole-mark" :width="size" :height="size" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
     <circle class="ring" cx="32" cy="32" r="21.5" />
     <path v-if="pole !== 'nutrition'" class="arc movement" d="M16.3 16.3A22.2 22.2 0 0 1 47.7 16.3" />
     <path v-if="pole !== 'movement'" class="arc nutrition" d="M47.7 47.7A22.2 22.2 0 0 1 16.3 47.7" />
@@ -64,6 +57,10 @@ withDefaults(
 .dot.nutrition {
   fill: currentColor;
 }
-.dot.movement { color: var(--pole-movement); }
-.dot.nutrition { color: var(--pole-nutrition); }
+.dot.movement {
+  color: var(--pole-movement);
+}
+.dot.nutrition {
+  color: var(--pole-nutrition);
+}
 </style>

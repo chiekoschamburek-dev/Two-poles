@@ -1,13 +1,6 @@
 // 计划调整建议：时间冲突与训练反馈都只产出建议，不直接改计划。
 // 用户接受后才走 store.acceptAdjustment；拒绝/暂不调整只记录已处理 key。
-import type {
-  AdjustmentResolutions,
-  Plan,
-  PlanChange,
-  PlanItem,
-  TrainingSession,
-  UserProfile
-} from '@/types/domain'
+import type { AdjustmentResolutions, Plan, PlanChange, PlanItem, TrainingSession, UserProfile } from '@/types/domain'
 import { shortDate, toISODate } from '@/utils/time'
 import { findExercise, gateReason } from '@/services/exercises'
 import { parseTimeMinutes } from '@/services/profileRules'
@@ -89,9 +82,7 @@ function nextIsoDate(iso: string): string {
 
 function budgetMinutes(profile: UserProfile | null): number {
   // 与 planRules 共用同一份时长解析：两者算出来的"最大可用时间块"必须一致
-  const nums = (profile?.availableTimes ?? [])
-    .map(parseTimeMinutes)
-    .filter((n): n is number => n !== null)
+  const nums = (profile?.availableTimes ?? []).map(parseTimeMinutes).filter((n): n is number => n !== null)
   return nums.length ? Math.max(...nums) : 0
 }
 
@@ -127,12 +118,14 @@ export function buildTimeConflictSuggestion(
     fromDetail: `${item.exerciseName} · ${duration} min`,
     toDetail: `${item.exerciseName} · ${duration} min（原样搬移）`,
     reason,
-    changes: [{
-      itemId: item.id,
-      type: 'changed',
-      oldValue: { date: item.date },
-      newValue: { date: to }
-    }],
+    changes: [
+      {
+        itemId: item.id,
+        type: 'changed',
+        oldValue: { date: item.date },
+        newValue: { date: to }
+      }
+    ],
     safetyOnly: false
   }
 }
@@ -205,16 +198,26 @@ export function buildFeedbackIntents(
       const facts = [
         trigger.discomfort ? '不适' : '',
         trigger.completionReason?.trim() ? `未完成原因：${trigger.completionReason.trim()}` : ''
-      ].filter(Boolean).join('；')
+      ]
+        .filter(Boolean)
+        .join('；')
       intents.push({
-        key, exerciseName, direction: 'safety', evidence, allowNumeric: false,
+        key,
+        exerciseName,
+        direction: 'safety',
+        evidence,
+        allowNumeric: false,
         reason: `最近两次反馈里出现${facts}。只提示事实，不自动改数字。`
       })
       continue
     }
     if (!allowNumeric) {
       intents.push({
-        key, exerciseName, direction: 'safety', evidence, allowNumeric: false,
+        key,
+        exerciseName,
+        direction: 'safety',
+        evidence,
+        allowNumeric: false,
         reason: '档案条件关闭了自动调整：请手动检查这项安排，不生成数字建议。'
       })
       continue
@@ -222,15 +225,27 @@ export function buildFeedbackIntents(
     const [a, b] = lastTwo
     if (a.rpe !== null && b.rpe !== null && a.rpe >= 8 && b.rpe >= 8) {
       intents.push({
-        key, exerciseName, direction: 'down', evidence, allowNumeric: true,
+        key,
+        exerciseName,
+        direction: 'down',
+        evidence,
+        allowNumeric: true,
         reason: `${evidenceLine(evidence)}；按你最近两次反馈降低训练量。`
       })
     } else if (
-      a.rpe !== null && b.rpe !== null && a.rpe <= 3 && b.rpe <= 3
-      && a.completionStatus === 'completed' && b.completionStatus === 'completed'
+      a.rpe !== null &&
+      b.rpe !== null &&
+      a.rpe <= 3 &&
+      b.rpe <= 3 &&
+      a.completionStatus === 'completed' &&
+      b.completionStatus === 'completed'
     ) {
       intents.push({
-        key, exerciseName, direction: 'up', evidence, allowNumeric: true,
+        key,
+        exerciseName,
+        direction: 'up',
+        evidence,
+        allowNumeric: true,
         reason: `${evidenceLine(evidence)}；两次都完成，按最近两次反馈增加训练量。`
       })
     }
@@ -264,7 +279,8 @@ function feedbackMagnitude(item: PlanItem, direction: 'down' | 'up'): FeedbackMa
     const next = current + step * STEPS_STEP_MINUTES
     if (next < MIN_STEPS_MINUTES || next > MAX_STEPS_MINUTES || next === current) return null
     return {
-      from: `${current}分钟`, to: `${next}分钟`,
+      from: `${current}分钟`,
+      to: `${next}分钟`,
       oldValue: { plannedTargetMinutes: current, plannedDuration: item.plannedDuration ?? current },
       newValue: { plannedTargetMinutes: next, plannedDuration: next }
     }
@@ -276,10 +292,11 @@ function feedbackMagnitude(item: PlanItem, direction: 'down' | 'up'): FeedbackMa
     if (sets > 1) {
       const nextSets = sets + step
       if (nextSets < 1 || nextSets > MAX_SETS) return null
-      const duration = item.plannedDuration ?? ex?.minutes ?? Math.max(1, Math.round(sets * hold / 60))
-      const nextDuration = Math.max(1, Math.round(duration * nextSets / sets))
+      const duration = item.plannedDuration ?? ex?.minutes ?? Math.max(1, Math.round((sets * hold) / 60))
+      const nextDuration = Math.max(1, Math.round((duration * nextSets) / sets))
       return {
-        from: `${sets}×${hold}秒`, to: `${nextSets}×${hold}秒`,
+        from: `${sets}×${hold}秒`,
+        to: `${nextSets}×${hold}秒`,
         oldValue: { plannedSets: sets, plannedDuration: duration },
         newValue: { plannedSets: nextSets, plannedDuration: nextDuration }
       }
@@ -287,9 +304,10 @@ function feedbackMagnitude(item: PlanItem, direction: 'down' | 'up'): FeedbackMa
     const nextHold = hold + step * HOLD_STEP_SECONDS
     if (nextHold < MIN_HOLD_SECONDS || nextHold > MAX_HOLD_SECONDS) return null
     const duration = item.plannedDuration ?? ex?.minutes ?? 1
-    const nextDuration = Math.max(1, Math.round(duration * nextHold / hold))
+    const nextDuration = Math.max(1, Math.round((duration * nextHold) / hold))
     return {
-      from: `${sets}×${hold}秒`, to: `${sets}×${nextHold}秒`,
+      from: `${sets}×${hold}秒`,
+      to: `${sets}×${nextHold}秒`,
       oldValue: { plannedHoldSeconds: hold, plannedDuration: duration },
       newValue: { plannedHoldSeconds: nextHold, plannedDuration: nextDuration }
     }
@@ -300,9 +318,10 @@ function feedbackMagnitude(item: PlanItem, direction: 'down' | 'up'): FeedbackMa
     const nextSets = sets + step
     if (nextSets < 1 || nextSets > MAX_SETS) return null
     const duration = item.plannedDuration ?? ex?.minutes ?? 1
-    const nextDuration = Math.max(1, Math.round(duration * nextSets / sets))
+    const nextDuration = Math.max(1, Math.round((duration * nextSets) / sets))
     return {
-      from: `${sets}×${reps}`, to: `${nextSets}×${reps}`,
+      from: `${sets}×${reps}`,
+      to: `${nextSets}×${reps}`,
       oldValue: { plannedSets: sets, plannedDuration: duration },
       newValue: { plannedSets: nextSets, plannedDuration: nextDuration }
     }
@@ -310,9 +329,10 @@ function feedbackMagnitude(item: PlanItem, direction: 'down' | 'up'): FeedbackMa
   const nextReps = reps + step * REPS_STEP
   if (nextReps < MIN_REPS || nextReps > MAX_REPS) return null
   const duration = item.plannedDuration ?? ex?.minutes ?? 1
-  const nextDuration = Math.max(1, Math.round(duration * nextReps / reps))
+  const nextDuration = Math.max(1, Math.round((duration * nextReps) / reps))
   return {
-    from: `${sets}×${reps}`, to: `${sets}×${nextReps}`,
+    from: `${sets}×${reps}`,
+    to: `${sets}×${nextReps}`,
     oldValue: { plannedReps: reps, plannedDuration: duration },
     newValue: { plannedReps: nextReps, plannedDuration: nextDuration }
   }
@@ -321,16 +341,14 @@ function feedbackMagnitude(item: PlanItem, direction: 'down' | 'up'): FeedbackMa
 /** 供反馈规则复用的计划项查找：同日或未来、未完成 */
 export function findNextPlanItem(plan: Plan | null, exerciseName: string, today: string): PlanItem | null {
   if (!plan) return null
-  return plan.items
-    .filter(i => i.exerciseName === exerciseName && i.date >= today && !i.completed)
-    .sort((a, b) => a.date.localeCompare(b.date))[0] ?? null
+  return (
+    plan.items
+      .filter(i => i.exerciseName === exerciseName && i.date >= today && !i.completed)
+      .sort((a, b) => a.date.localeCompare(b.date))[0] ?? null
+  )
 }
 
-function feedbackSuggestion(
-  plan: Plan,
-  target: PlanItem,
-  intent: FeedbackIntent
-): AdjustmentSuggestion | null {
+function feedbackSuggestion(plan: Plan, target: PlanItem, intent: FeedbackIntent): AdjustmentSuggestion | null {
   const base = {
     source: 'feedback' as const,
     planId: plan.id,
@@ -357,18 +375,21 @@ function feedbackSuggestion(
     ...base,
     // 去重按证据 + 目标项：接受后目标值会变，不能因为 from/to 变了又弹一条
     key: `${intent.key}|${target.id}`,
-    title: intent.direction === 'down'
-      ? `按最近两次反馈：降低「${target.exerciseName}」的训练量`
-      : `按最近两次反馈：增加「${target.exerciseName}」的训练量`,
+    title:
+      intent.direction === 'down'
+        ? `按最近两次反馈：降低「${target.exerciseName}」的训练量`
+        : `按最近两次反馈：增加「${target.exerciseName}」的训练量`,
     from: magnitude.from,
     to: magnitude.to,
     reason: `${intent.reason} 目标：${target.date} ${target.exerciseName}。`,
-    changes: [{
-      itemId: target.id,
-      type: 'changed',
-      oldValue: magnitude.oldValue,
-      newValue: magnitude.newValue
-    }],
+    changes: [
+      {
+        itemId: target.id,
+        type: 'changed',
+        oldValue: magnitude.oldValue,
+        newValue: magnitude.newValue
+      }
+    ],
     safetyOnly: false
   }
 }
@@ -387,9 +408,7 @@ function feedbackPlaceholder(
     itemId: '',
     date: today,
     exerciseName: intent.exerciseName,
-    title: blockedReason
-      ? `下周计划里没有「${intent.exerciseName}」`
-      : `${label}「${intent.exerciseName}」`,
+    title: blockedReason ? `下周计划里没有「${intent.exerciseName}」` : `${label}「${intent.exerciseName}」`,
     from: '',
     to: '',
     reason: `${intent.reason}${blockedReason ? ` ${blockedReason}` : ''}`,
@@ -436,17 +455,13 @@ export function buildAdjustmentSuggestions(input: BuildAdjustmentInput): Adjustm
       all.push(feedbackPlaceholder(intent, today, 'next-week'))
       continue
     }
-    all.push(feedbackPlaceholder(
-      intent, today, undefined,
-      '下周计划里没有这个动作；请手动安排，不伪造目标。'
-    ))
+    all.push(feedbackPlaceholder(intent, today, undefined, '下周计划里没有这个动作；请手动安排，不伪造目标。'))
   }
   return all
     .filter(s => !input.resolutions[s.key])
     .sort((a, b) => {
-      const rank = (s: AdjustmentSuggestion) => s.needsPlan || s.blockedReason
-        ? 3
-        : s.safetyOnly ? 0 : s.source === 'time-conflict' ? 1 : 2
+      const rank = (s: AdjustmentSuggestion) =>
+        s.needsPlan || s.blockedReason ? 3 : s.safetyOnly ? 0 : s.source === 'time-conflict' ? 1 : 2
       return rank(a) - rank(b)
     })
 }

@@ -12,12 +12,7 @@
 import { readdirSync, readFileSync, existsSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
-import {
-  analyzeMotion,
-  analyzeRep,
-  classifyTemplate,
-  type MotionFrame
-} from '@/services/motionAnalysis'
+import { analyzeMotion, analyzeRep, classifyTemplate, type MotionFrame } from '@/services/motionAnalysis'
 import { buildMotionFeatureSeries, detectActiveWindows, planAnalysisWindow } from '@/services/motion-engine'
 import { estimateView, viewToAnalysisView } from '@/services/motion-engine/view/estimate'
 import { recognizeAction } from '@/services/motion-engine/recognition/actions'
@@ -99,12 +94,16 @@ interface ModeResult {
 }
 
 /** series.json 里只存了角度、可见度与 33 个 landmarks；重建 MotionFrame 需要坐标。 */
-function framesFromSeries(series: { frames: Record<string, unknown>[]; aspect?: number | null }, aspectOverride?: number): MotionFrame[] {
+function framesFromSeries(
+  series: { frames: Record<string, unknown>[]; aspect?: number | null },
+  aspectOverride?: number
+): MotionFrame[] {
   const point = (landmarks: { x: number; y: number; v: number }[], index: number) => {
     const raw = landmarks[index]
     return raw ? { x: raw.x, y: raw.y, visibility: raw.v } : null
   }
-  const aspect = typeof aspectOverride === 'number' ? aspectOverride : (typeof series.aspect === 'number' ? series.aspect : undefined)
+  const aspect =
+    typeof aspectOverride === 'number' ? aspectOverride : typeof series.aspect === 'number' ? series.aspect : undefined
   return series.frames.map(row => {
     const landmarks = row.landmarks as { x: number; y: number; v: number }[]
     const pair = (left: number, right: number) => ({ left: point(landmarks, left), right: point(landmarks, right) })
@@ -128,9 +127,11 @@ function framesFromSeries(series: { frames: Record<string, unknown>[]; aspect?: 
 
 function loadTruth(): Map<string, Truth> {
   if (!existsSync(TRUTH_DIR)) return new Map()
-  return new Map(readdirSync(TRUTH_DIR)
-    .filter(file => file.endsWith('.json'))
-    .map(file => [file.replace(/\.json$/, ''), JSON.parse(readFileSync(resolve(TRUTH_DIR, file), 'utf8')) as Truth]))
+  return new Map(
+    readdirSync(TRUTH_DIR)
+      .filter(file => file.endsWith('.json'))
+      .map(file => [file.replace(/\.json$/, ''), JSON.parse(readFileSync(resolve(TRUTH_DIR, file), 'utf8')) as Truth])
+  )
 }
 
 /** M4 起 sit-to-stand / walk 都有正式模板，不再借用 squat / running 代跑 */
@@ -171,13 +172,21 @@ function runMode(frames: MotionFrame[], fps: number, action: string, view: Truth
       startMs: Math.round(rep.startMs),
       endMs: Math.round(rep.endMs)
     })),
-    ...((phasesOut || jsonOut) && analysisAction === 'squat' ? {
-      phases: (result.reps ?? []).flatMap(rep => {
-        if (!rep.phases) return []
-        const { startMs, bottomMs, endMs } = analyzeRep(frames, rep, rep.index, fps, analysisAction)
-        return [{ legacy: { startMs, bottomMs, endMs }, measured: rep.phases, timingObservable: rep.quality?.timingObservable === true }]
-      })
-    } : {}),
+    ...((phasesOut || jsonOut) && analysisAction === 'squat'
+      ? {
+          phases: (result.reps ?? []).flatMap(rep => {
+            if (!rep.phases) return []
+            const { startMs, bottomMs, endMs } = analyzeRep(frames, rep, rep.index, fps, analysisAction)
+            return [
+              {
+                legacy: { startMs, bottomMs, endMs },
+                measured: rep.phases,
+                timingObservable: rep.quality?.timingObservable === true
+              }
+            ]
+          })
+        }
+      : {}),
     partials: (result.partialRepetitions ?? []).map(partial => ({
       startMs: Math.round(partial.startMs),
       endMs: Math.round(partial.endMs),
@@ -188,7 +197,9 @@ function runMode(frames: MotionFrame[], fps: number, action: string, view: Truth
 }
 
 function matchIntervals<T extends { startMs: number; endMs: number }>(
-  references: readonly T[], candidates: readonly T[], compatible: (reference: T, candidate: T) => boolean = () => true
+  references: readonly T[],
+  candidates: readonly T[],
+  compatible: (reference: T, candidate: T) => boolean = () => true
 ) {
   const used = new Set<number>()
   return references.flatMap((reference, referenceIndex) => {
@@ -210,7 +221,10 @@ function matchIntervals<T extends { startMs: number; endMs: number }>(
 }
 
 function phaseAgreement(reference: readonly TruthRep[], phases: NonNullable<ModeResult['phases']>) {
-  const matched = matchIntervals(reference, phases.map(rep => rep.legacy))
+  const matched = matchIntervals(
+    reference,
+    phases.map(rep => rep.legacy)
+  )
   const summarize = (errors: number[]) => {
     if (!errors.length) return null
     const round = (value: number) => Math.round(value * 10) / 10
@@ -232,9 +246,13 @@ function phaseAgreement(reference: readonly TruthRep[], phases: NonNullable<Mode
     return { legacy: summarize(pairs.map(pair => pair.legacy)), measured: summarize(pairs.map(pair => pair.measured)) }
   }
   return {
-    reference: reference.length, detected: phases.length, matched: matched.length,
+    reference: reference.length,
+    detected: phases.length,
+    matched: matched.length,
     timingObservable: phases.filter(rep => rep.timingObservable).length,
-    start: report('startMs'), bottom: report('bottomMs'), end: report('endMs')
+    start: report('startMs'),
+    bottom: report('bottomMs'),
+    end: report('endMs')
   }
 }
 
@@ -252,7 +270,9 @@ if (!existsSync(fixtureSource)) {
   console.error('还没有评测夹具：先跑 npm run eval:motion -- --recapture && npm run eval:fixtures')
   process.exitCode = 1
 } else {
-  const files = readdirSync(fixtureSource).filter(file => file.endsWith('.series.json') && (!onlyClip || file.startsWith(onlyClip)))
+  const files = readdirSync(fixtureSource).filter(
+    file => file.endsWith('.series.json') && (!onlyClip || file.startsWith(onlyClip))
+  )
   // 真值覆盖：有真值但没夹具的片（素材只在本地、未冻结）必须显式报出来，
   // 否则门禁只跑有夹具的几条，覆盖缺口在日志里看不出来。
   const uncovered = [...truth.keys()].filter(clip => !files.includes(`${clip}.series.json`))
@@ -262,7 +282,9 @@ if (!existsSync(fixtureSource)) {
   // 0 条序列时 failures 恒为 0，门禁会退化成"空跑即通过"；所以必须显式失败，
   // 否则干净签出（序列不入库）的 CI 永远是绿灯，等于没验。
   if (!files.length) {
-    console.error(`没有可 replay 的序列（${fixtureSource}）：先跑 npm run eval:motion -- --recapture && npm run eval:fixtures`)
+    console.error(
+      `没有可 replay 的序列（${fixtureSource}）：先跑 npm run eval:motion -- --recapture && npm run eval:fixtures`
+    )
     if (gate) process.exitCode = 1
   }
   if (fixtureSource === FIXTURES) {
@@ -271,16 +293,24 @@ if (!existsSync(fixtureSource)) {
     const tampered = files.filter(file => {
       const want = expected.get(file)
       if (!want) return true
-      return createHash('sha256').update(readFileSync(resolve(FIXTURES, file))).digest('hex') !== want
+      return (
+        createHash('sha256')
+          .update(readFileSync(resolve(FIXTURES, file)))
+          .digest('hex') !== want
+      )
     })
     // 只核对"存在的文件是否被改"不够：少几条夹具同样会让门禁变松，必须按 manifest 对齐
-    const missing = [...expected.keys()].filter(file => !files.includes(file) && (!onlyClip || file.startsWith(onlyClip)))
+    const missing = [...expected.keys()].filter(
+      file => !files.includes(file) && (!onlyClip || file.startsWith(onlyClip))
+    )
     if (missing.length) {
       console.error(`manifest 记着但夹具缺失（${missing.join(', ')}）：需在有素材的机器上重新 freeze`)
       if (gate) process.exitCode = 1
     }
     if (tampered.length) {
-      console.error(`夹具与 manifest 不一致（${tampered.join(', ')}）：评测数据被改过。若是有意刷新，重跑 npm run eval:fixtures`)
+      console.error(
+        `夹具与 manifest 不一致（${tampered.join(', ')}）：评测数据被改过。若是有意刷新，重跑 npm run eval:fixtures`
+      )
       if (gate) process.exitCode = 1
     }
     if (!jsonOut && files.length) console.log(`夹具：scripts/motion-eval/fixtures（${files.length} 条，sha256 已校验）`)
@@ -290,8 +320,15 @@ if (!existsSync(fixtureSource)) {
   const rows: Record<string, unknown>[] = []
   let failures = 0
 
-  console.log('clip'.padEnd(18) + 'action T/A'.padEnd(22) + 'view T/A'.padEnd(18)
-    + 'reps T/E'.padEnd(11) + 'gait T/E'.padEnd(11) + 'part T/E'.padEnd(9) + 'result')
+  console.log(
+    'clip'.padEnd(18) +
+      'action T/A'.padEnd(22) +
+      'view T/A'.padEnd(18) +
+      'reps T/E'.padEnd(11) +
+      'gait T/E'.padEnd(11) +
+      'part T/E'.padEnd(9) +
+      'result'
+  )
   console.log('-'.repeat(100))
 
   for (const file of files) {
@@ -323,18 +360,22 @@ if (!existsSync(fixtureSource)) {
     // M2：模拟预检的两阶段规划——降采样到约 5fps 粗扫，再规划精扫区间
     const durationMs = frames.length ? frames[frames.length - 1].timeMs : 0
     const stride = Math.max(1, Math.round(fps / 5))
-    const coarseFrames = frames.filter((_, index) => index % stride === 0)
-        .map(frame => ({ ...frame, timeMs: Math.round(frame.timeMs) }))
+    const coarseFrames = frames
+      .filter((_, index) => index % stride === 0)
+      .map(frame => ({ ...frame, timeMs: Math.round(frame.timeMs) }))
     const plan = planAnalysisWindow(coarseFrames, 5, durationMs)
     const truthRepWindows = (clipTruth?.reps ?? []).map(rep => ({ startMs: rep.startMs, endMs: rep.endMs }))
-    const rangeCoversTruth = truthRepWindows.length === 0
-      ? null
-      : truthRepWindows.every(window => window.startMs >= plan.range.startMs - 50 && window.endMs <= plan.range.endMs + 50)
+    const rangeCoversTruth =
+      truthRepWindows.length === 0
+        ? null
+        : truthRepWindows.every(
+            window => window.startMs >= plan.range.startMs - 50 && window.endMs <= plan.range.endMs + 50
+          )
 
     const auto = runMode(frames, fps, autoAction, chosenView)
     const truthActionAnalysis = clipTruth?.action ? runMode(frames, fps, clipTruth.action, chosenView) : null
     const truthFullAnalysis = clipTruth?.action
-      ? runMode(frames, fps, clipTruth.action, (clipTruth.view ?? chosenView))
+      ? runMode(frames, fps, clipTruth.action, clipTruth.view ?? chosenView)
       : null
 
     const truthAction = canonicalAction(clipTruth?.action)
@@ -348,32 +389,44 @@ if (!existsSync(fixtureSource)) {
     const countMeasured = countKind === 'gait' ? auto.gaitCycles : auto.repCount
     const countTruth = countKind === 'gait' ? truthGait : truthReps
     const countTolerance = countKind === 'gait' ? (clipTruth?.gaitCyclesTolerance ?? 0) : 0
-    const countMatch = countTruth === null ? null
-      : countKind === 'gait'
-        ? Math.abs((countMeasured ?? -Infinity) - countTruth) <= countTolerance
-        : countTruth === countMeasured
+    const countMatch =
+      countTruth === null
+        ? null
+        : countKind === 'gait'
+          ? Math.abs((countMeasured ?? -Infinity) - countTruth) <= countTolerance
+          : countTruth === countMeasured
     const partialTruth = clipTruth?.partialRepetitions
     const partialDetected = auto.partials ?? []
-    const partialAgreement = partialTruth ? {
-      reference: partialTruth.length,
-      detected: partialDetected.length,
-      matched: matchIntervals(partialTruth, partialDetected, (a, b) => a.kind === b.kind).length
-    } : null
+    const partialAgreement = partialTruth
+      ? {
+          reference: partialTruth.length,
+          detected: partialDetected.length,
+          matched: matchIntervals(partialTruth, partialDetected, (a, b) => a.kind === b.kind).length
+        }
+      : null
     const timing = auto.phases && clipTruth?.reps ? phaseAgreement(clipTruth.reps, auto.phases) : null
 
-    const resultLabel = [actionMatch === false ? 'action' : '', viewMatch === false ? 'view' : '', countMatch === false ? 'count' : '',
-      rangeCoversTruth === false ? 'range' : '']
-      .filter(Boolean).join('+') || 'ok'
+    const resultLabel =
+      [
+        actionMatch === false ? 'action' : '',
+        viewMatch === false ? 'view' : '',
+        countMatch === false ? 'count' : '',
+        rangeCoversTruth === false ? 'range' : ''
+      ]
+        .filter(Boolean)
+        .join('+') || 'ok'
     if (actionMatch === false || viewMatch === false || countMatch === false || rangeCoversTruth === false) failures++
 
     console.log(
-      series.clip.padEnd(18)
-      + `${truthAction ?? '—'}/${autoAction}${autoClass.confident ? '' : '?'}`.padEnd(22)
-      + `${truthView ?? '—'}/${autoView ?? '—'}`.padEnd(18)
-      + `${truthReps ?? '—'}/${countKind === 'reps' ? pct(countMeasured) : '—'}`.padEnd(11)
-      + `${truthGait ?? '—'}${countKind === 'gait' && countTolerance ? '±' + countTolerance : ''}/${countKind === 'gait' ? pct(countMeasured) : '—'}`.padEnd(11)
-      + `${pct(partialAgreement?.reference ?? null)}/${partialDetected.length}`.padEnd(9)
-      + `${resultLabel} ${mark(actionMatch)}${mark(viewMatch)}${mark(countMatch)}`
+      series.clip.padEnd(18) +
+        `${truthAction ?? '—'}/${autoAction}${autoClass.confident ? '' : '?'}`.padEnd(22) +
+        `${truthView ?? '—'}/${autoView ?? '—'}`.padEnd(18) +
+        `${truthReps ?? '—'}/${countKind === 'reps' ? pct(countMeasured) : '—'}`.padEnd(11) +
+        `${truthGait ?? '—'}${countKind === 'gait' && countTolerance ? '±' + countTolerance : ''}/${countKind === 'gait' ? pct(countMeasured) : '—'}`.padEnd(
+          11
+        ) +
+        `${pct(partialAgreement?.reference ?? null)}/${partialDetected.length}`.padEnd(9) +
+        `${resultLabel} ${mark(actionMatch)}${mark(viewMatch)}${mark(countMatch)}`
     )
     if (phasesOut && timing) console.log('  阶段对照 ' + JSON.stringify(timing))
     if (phasesOut && partialAgreement && (partialAgreement.reference || partialAgreement.detected)) {
@@ -381,9 +434,14 @@ if (!existsSync(fixtureSource)) {
     }
 
     if (oracle && clipTruth?.action) {
-      console.log('  oracle: auto=' + JSON.stringify(auto)
-        + ' truthAction=' + JSON.stringify(truthActionAnalysis)
-        + ' truthFull=' + JSON.stringify(truthFullAnalysis))
+      console.log(
+        '  oracle: auto=' +
+          JSON.stringify(auto) +
+          ' truthAction=' +
+          JSON.stringify(truthActionAnalysis) +
+          ' truthFull=' +
+          JSON.stringify(truthFullAnalysis)
+      )
     }
 
     if (featuresOut && featureSeries && activeResult) {
@@ -392,42 +450,63 @@ if (!existsSync(fixtureSource)) {
       const hipHeight = numbers(featureSeries.frames.map(frame => frame.hipHeightNorm))
       const wrist = numbers(featureSeries.frames.map(frame => frame.wristBelowKnee))
       const round = (value: number) => Math.round(value)
-      console.log('  recognition ' + series.clip
-        + ` family=${autoClass.signals.family ?? '—'} margin=${autoClass.signals.margin ?? '—'}`
-        + ` reasons=${JSON.stringify(autoClass.signals.reasons ?? [])}`)
+      console.log(
+        '  recognition ' +
+          series.clip +
+          ` family=${autoClass.signals.family ?? '—'} margin=${autoClass.signals.margin ?? '—'}` +
+          ` reasons=${JSON.stringify(autoClass.signals.reasons ?? [])}`
+      )
       if (process.env.DEBUG_RECOG) {
         const debug = recognizeAction(frames, fps)
-        console.log('  recognition-debug ' + JSON.stringify({
-          action: debug.action, confident: debug.confident, candidates: debug.candidates,
-          features: {
-            kneeSync: debug.features.kneeSync, kneeRange: debug.features.kneeRange,
-            hipRange: debug.features.hipRange, kneeBottom: debug.features.kneeBottom,
-            trunkBottom: debug.features.trunkBottom, hipDrop: debug.features.hipDrop,
-            wristBelowKneeMax: debug.features.wristBelowKneeMax,
-            startKnee: debug.features.startKnee, endKnee: debug.features.endKnee,
-            startHipHeight: debug.features.startHipHeight, endHipHeight: debug.features.endHipHeight,
-            seatedEnd: debug.features.seatedEnd, oneWayTrip: debug.features.oneWayTrip,
-            bottomPlateauMs: debug.features.bottomPlateauMs, cycleCount: debug.features.cycleCount,
-            hipKneeRomRatio: debug.features.hipKneeRomRatio
-          }
-        }))
+        console.log(
+          '  recognition-debug ' +
+            JSON.stringify({
+              action: debug.action,
+              confident: debug.confident,
+              candidates: debug.candidates,
+              features: {
+                kneeSync: debug.features.kneeSync,
+                kneeRange: debug.features.kneeRange,
+                hipRange: debug.features.hipRange,
+                kneeBottom: debug.features.kneeBottom,
+                trunkBottom: debug.features.trunkBottom,
+                hipDrop: debug.features.hipDrop,
+                wristBelowKneeMax: debug.features.wristBelowKneeMax,
+                startKnee: debug.features.startKnee,
+                endKnee: debug.features.endKnee,
+                startHipHeight: debug.features.startHipHeight,
+                endHipHeight: debug.features.endHipHeight,
+                seatedEnd: debug.features.seatedEnd,
+                oneWayTrip: debug.features.oneWayTrip,
+                bottomPlateauMs: debug.features.bottomPlateauMs,
+                cycleCount: debug.features.cycleCount,
+                hipKneeRomRatio: debug.features.hipKneeRomRatio
+              }
+            })
+        )
       }
-      console.log('  features ' + series.clip
-        + ` usable=${Math.round(featureSeries.quality.usableRatio * 100)}%`
-        + ` meanRel=${featureSeries.quality.meanReliability}`
-        + ` gaps=${featureSeries.quality.gaps.length}`
-        + ` active=${JSON.stringify(activeResult.windows.map(window => [round(window.startMs), round(window.endMs)]))}`
-        + ` plan=${plan.fallback ?? 'active'} [${round(plan.range.startMs)},${round(plan.range.endMs)}]`
-        + ` knee=${round(Math.min(...knee))}~${round(Math.max(...knee))}`
-        + ` hipHeight=${hipHeight.length ? `${Math.min(...hipHeight).toFixed(2)}~${Math.max(...hipHeight).toFixed(2)}` : '—'}`
-        + ` wristBelowKnee=${wrist.length ? `${Math.min(...wrist).toFixed(2)}~${Math.max(...wrist).toFixed(2)}` : '—'}`)
+      console.log(
+        '  features ' +
+          series.clip +
+          ` usable=${Math.round(featureSeries.quality.usableRatio * 100)}%` +
+          ` meanRel=${featureSeries.quality.meanReliability}` +
+          ` gaps=${featureSeries.quality.gaps.length}` +
+          ` active=${JSON.stringify(activeResult.windows.map(window => [round(window.startMs), round(window.endMs)]))}` +
+          ` plan=${plan.fallback ?? 'active'} [${round(plan.range.startMs)},${round(plan.range.endMs)}]` +
+          ` knee=${round(Math.min(...knee))}~${round(Math.max(...knee))}` +
+          ` hipHeight=${hipHeight.length ? `${Math.min(...hipHeight).toFixed(2)}~${Math.max(...hipHeight).toFixed(2)}` : '—'}` +
+          ` wristBelowKnee=${wrist.length ? `${Math.min(...wrist).toFixed(2)}~${Math.max(...wrist).toFixed(2)}` : '—'}`
+      )
       if (auto.segmentation || auto.intervals?.length || auto.partials?.length) {
-        console.log('  segmentation ' + series.clip
-          + ` signal=${auto.segmentation?.signal ?? '—'}`
-          + ` neutral=${auto.segmentation?.neutral ?? '—'} bottom=${auto.segmentation?.bottom ?? '—'}`
-          + ` amplitude=${auto.segmentation?.amplitude ?? '—'} noise=${auto.segmentation?.noise ?? '—'}`
-          + ` intervals=${JSON.stringify(auto.intervals ?? [])}`
-          + ` partials=${JSON.stringify(auto.partials ?? [])}`)
+        console.log(
+          '  segmentation ' +
+            series.clip +
+            ` signal=${auto.segmentation?.signal ?? '—'}` +
+            ` neutral=${auto.segmentation?.neutral ?? '—'} bottom=${auto.segmentation?.bottom ?? '—'}` +
+            ` amplitude=${auto.segmentation?.amplitude ?? '—'} noise=${auto.segmentation?.noise ?? '—'}` +
+            ` intervals=${JSON.stringify(auto.intervals ?? [])}` +
+            ` partials=${JSON.stringify(auto.partials ?? [])}`
+        )
       }
     }
 
@@ -472,18 +551,20 @@ if (!existsSync(fixtureSource)) {
         threshold: plan.threshold,
         coversTruthReps: rangeCoversTruth
       },
-      features: featureSeries && activeResult
-        ? {
-            version: featureSeries.version,
-            quality: featureSeries.quality,
-            activeWindows: activeResult.windows,
-            activeThreshold: activeResult.threshold,
-            scale: featureSeries.scale
-          }
-        : null,
-      oracle: oracle && truthActionAnalysis && truthFullAnalysis
-        ? { truthAction: truthActionAnalysis, truthFull: truthFullAnalysis }
-        : null,
+      features:
+        featureSeries && activeResult
+          ? {
+              version: featureSeries.version,
+              quality: featureSeries.quality,
+              activeWindows: activeResult.windows,
+              activeThreshold: activeResult.threshold,
+              scale: featureSeries.scale
+            }
+          : null,
+      oracle:
+        oracle && truthActionAnalysis && truthFullAnalysis
+          ? { truthAction: truthActionAnalysis, truthFull: truthFullAnalysis }
+          : null,
       seriesFps: fps
     })
   }

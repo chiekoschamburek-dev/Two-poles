@@ -45,17 +45,23 @@ function jointAngleExact(frame: MotionFrame, joint: Joint): AngleSample {
     const hip = frame.points.hip[side]
     const knee = frame.points.knee[side]
     const ankle = frame.points.ankle[side]
-    const points = joint === 'knee'
-      ? (hip && knee && ankle ? [hip, knee, ankle] : null)
-      : joint === 'hip'
-        ? (shoulder && hip && knee ? [shoulder, hip, knee] : null)
-        : measurableElbowPoints(frame, side)
+    const points =
+      joint === 'knee'
+        ? hip && knee && ankle
+          ? [hip, knee, ankle]
+          : null
+        : joint === 'hip'
+          ? shoulder && hip && knee
+            ? [shoulder, hip, knee]
+            : null
+          : measurableElbowPoints(frame, side)
     if (!points) return { angle: null, score: 0, visibility: 0, side }
     const angle = angleAtExact(points[0], points[1], points[2], frame.aspect)
     return {
       angle,
       score: angle === null ? 0 : jointScore(points[1]),
-      visibility: angle === null ? 0 : Math.min(...points.map(point => finite(point.visibility) ? point.visibility : 0)),
+      visibility:
+        angle === null ? 0 : Math.min(...points.map(point => (finite(point.visibility) ? point.visibility : 0))),
       side
     }
   }
@@ -176,7 +182,9 @@ export function buildMotionFeatureSeries(frames: MotionFrame[], fps: number): Mo
 
   const sortedTorso = [...torsoLengths].sort((a, b) => a - b)
   const torsoMedian = sortedTorso.length
-    ? (sortedTorso.length % 2 ? sortedTorso[Math.floor(sortedTorso.length / 2)] : (sortedTorso[sortedTorso.length / 2 - 1] + sortedTorso[sortedTorso.length / 2]) / 2)
+    ? sortedTorso.length % 2
+      ? sortedTorso[Math.floor(sortedTorso.length / 2)]
+      : (sortedTorso[sortedTorso.length / 2 - 1] + sortedTorso[sortedTorso.length / 2]) / 2
     : null
   const durationSec = frames.length > 1 ? Math.max(0, (frames[frames.length - 1].timeMs - frames[0].timeMs) / 1000) : 0
 
@@ -209,7 +217,10 @@ export function sliceFeatureSeries(series: MotionFeatureSeries, startMs: number,
 }
 
 /** 便捷读取：角度序列（缺测为 null） */
-export function angleSequence(series: MotionFeatureSeries, joint: 'knee' | 'hip' | 'elbow' | 'trunk'): (number | null)[] {
+export function angleSequence(
+  series: MotionFeatureSeries,
+  joint: 'knee' | 'hip' | 'elbow' | 'trunk'
+): (number | null)[] {
   return series.frames.map(frame => {
     if (joint === 'knee') return frame.kneeAngle
     if (joint === 'hip') return frame.hipAngle

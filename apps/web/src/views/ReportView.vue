@@ -19,7 +19,9 @@
             :aria-controls="`report-panel-${tab.id}`"
             :class="{ on: active === tab.id }"
             @click="selectTab(tab.id)"
-          >{{ tab.label }}</button>
+          >
+            {{ tab.label }}
+          </button>
         </div>
       </template>
     </PageHeader>
@@ -63,25 +65,51 @@ function openMonth(month: string) {
 </script>
 
 <style scoped>
-.page { max-width: var(--page-max-width); margin: 0 auto; }
+.page {
+  max-width: var(--page-max-width);
+  margin: 0 auto;
+}
 
 /* 页头由 PageHeader 统一负责；这里只留时间窗切换条 */
-.report-tabs { display: inline-flex; gap: 3px; padding: 3px; border-radius: 10px; background: var(--color-neutral-soft); box-shadow: inset 0 0 0 1px var(--color-border); flex: none; }
+.report-tabs {
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  background: var(--color-neutral-soft);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  flex: none;
+}
 .report-tabs button {
   font-family: inherit;
   font-size: 12px;
   font-weight: 600;
   color: var(--color-text-secondary);
   padding: 7px 13px;
-  border-radius: 8px;
+  border-radius: var(--radius-base);
   white-space: nowrap;
-  transition: background var(--motion-fast), color var(--motion-fast);
+  transition:
+    background var(--motion-fast),
+    color var(--motion-fast);
 }
-.report-tabs button:hover { color: var(--color-ink); }
-.report-tabs button.on { background: var(--color-card); color: var(--color-ink); box-shadow: 0 1px 4px rgba(21,24,27,.12), inset 0 0 0 1px var(--color-border); }
+.report-tabs button:hover {
+  color: var(--color-ink);
+}
+.report-tabs button.on {
+  background: var(--color-card);
+  color: var(--color-ink);
+  box-shadow:
+    0 1px 4px rgba(21, 24, 27, 0.12),
+    inset 0 0 0 1px var(--color-border);
+}
 
 @media (max-width: 767px) {
-  .report-tabs { max-width: 100%; overflow-x: auto; }
-  .report-tabs button { padding: 6px 11px; }
+  .report-tabs {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .report-tabs button {
+    padding: 6px 11px;
+  }
 }
 </style>

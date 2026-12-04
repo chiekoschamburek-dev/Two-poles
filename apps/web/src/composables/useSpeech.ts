@@ -84,5 +84,13 @@ export function useSpeech() {
   // 跟练页卸载时把没播完的截掉，避免离开页面后还在报数
   onUnmounted(stop)
 
-  return { supported, chineseVoices, hasChineseVoice: computed(() => chineseVoices.value.length > 0), degradeReason, speak, preview, stop }
+  return {
+    supported,
+    chineseVoices,
+    hasChineseVoice: computed(() => chineseVoices.value.length > 0),
+    degradeReason,
+    speak,
+    preview,
+    stop
+  }
 }

@@ -87,11 +87,12 @@ function signalSeries(
 ): { values: (number | null)[]; visibility: number[]; reliability: number[] } {
   // 一次特征构建同时拿到角度与髋高，避免重复计算
   const series = buildMotionFeatureSeries(frames, fps)
-  const values = signal === 'elbowAngle'
-    ? series.frames.map(frame => frame.elbowAngle)
-    : signal === 'hipHeight'
-      ? series.frames.map(frame => frame.hipHeightNorm)
-      : series.frames.map(frame => signal === 'hipAngle' ? frame.hipAngle : frame.kneeAngle)
+  const values =
+    signal === 'elbowAngle'
+      ? series.frames.map(frame => frame.elbowAngle)
+      : signal === 'hipHeight'
+        ? series.frames.map(frame => frame.hipHeightNorm)
+        : series.frames.map(frame => (signal === 'hipAngle' ? frame.hipAngle : frame.kneeAngle))
   // 计数可见度用帧级口径（8 点均值）。三点最小值在自遮挡时会频繁掉到 0.4 以下，
   // 把已经回到起始位的完整动作挡在计数之外（实测 sumo 第二次重复就是这样丢的）。
   return {
@@ -132,13 +133,18 @@ function detectPartials(
   signal: RepSignal
 ): PartialRepetition[] {
   const partials: PartialRepetition[] = []
-  const rows = frames.map((frame, index) => ({
-    timeMs: frame.timeMs,
-    value: smoothed[index],
-    visibility: frame.visibility,
-    reliability: reliability[index] ?? 0
-  })).filter(row => row.value !== null && row.visibility >= 0.5) as {
-    timeMs: number; value: number; visibility: number; reliability: number
+  const rows = frames
+    .map((frame, index) => ({
+      timeMs: frame.timeMs,
+      value: smoothed[index],
+      visibility: frame.visibility,
+      reliability: reliability[index] ?? 0
+    }))
+    .filter(row => row.value !== null && row.visibility >= 0.5) as {
+    timeMs: number
+    value: number
+    visibility: number
+    reliability: number
   }[]
   if (rows.length < 4) return partials
   const zones = rows.map(row => zoneOf(row.value, rule))
@@ -155,7 +161,10 @@ function detectPartials(
     // 后面还出现过"到底区"说明这是一次完整的下放-起身，不能把开头误记成半程。
     const trunkOf = (frame: MotionFrame): number | null =>
       trunkAngleAt(frame.points.shoulder.left, frame.points.hip.left, frame.aspect)
-    const head = frames.slice(0, 8).map(frame => trunkOf(frame)).filter((value): value is number => value !== null)
+    const head = frames
+      .slice(0, 8)
+      .map(frame => trunkOf(frame))
+      .filter((value): value is number => value !== null)
     const all = frames.map(frame => trunkOf(frame)).filter((value): value is number => value !== null)
     const headMean = head.length ? head.reduce((sum, value) => sum + value, 0) / head.length : null
     const minTrunk = all.length ? Math.min(...all) : null
@@ -244,12 +253,20 @@ export function intervalHasTargetSwitch(frames: MotionFrame[], interval: RepInte
   for (const frame of frames) {
     if (frame.timeMs < interval.startMs - 80 || frame.timeMs > interval.endMs + 80) continue
     if (frame.visibility < 0.5) continue
-    const shoulder = frame.points.shoulder.left && frame.points.shoulder.right
-      ? { x: (frame.points.shoulder.left.x + frame.points.shoulder.right.x) / 2, y: (frame.points.shoulder.left.y + frame.points.shoulder.right.y) / 2 }
-      : null
-    const hip = frame.points.hip.left && frame.points.hip.right
-      ? { x: (frame.points.hip.left.x + frame.points.hip.right.x) / 2, y: (frame.points.hip.left.y + frame.points.hip.right.y) / 2 }
-      : null
+    const shoulder =
+      frame.points.shoulder.left && frame.points.shoulder.right
+        ? {
+            x: (frame.points.shoulder.left.x + frame.points.shoulder.right.x) / 2,
+            y: (frame.points.shoulder.left.y + frame.points.shoulder.right.y) / 2
+          }
+        : null
+    const hip =
+      frame.points.hip.left && frame.points.hip.right
+        ? {
+            x: (frame.points.hip.left.x + frame.points.hip.right.x) / 2,
+            y: (frame.points.hip.left.y + frame.points.hip.right.y) / 2
+          }
+        : null
     if (!shoulder || !hip) continue
     const torso = Math.hypot(shoulder.x - hip.x, shoulder.y - hip.y)
     if (!(torso > 0.02)) continue
@@ -296,8 +313,18 @@ export function segmentRepsAdaptive(
     maxOcclusionMs: 1200
   }
   const empty = (reason: string): AdaptiveRepSegmentation => ({
-    signal, rule: ruleBase, neutral: 0, bottom: 0, amplitude: 0, noise: 0,
-    smoothed: smoothed.map(value => value ?? NaN), intervals: [], count: 0, partials: [], usable: false, reason
+    signal,
+    rule: ruleBase,
+    neutral: 0,
+    bottom: 0,
+    amplitude: 0,
+    noise: 0,
+    smoothed: smoothed.map(value => value ?? NaN),
+    intervals: [],
+    count: 0,
+    partials: [],
+    usable: false,
+    reason
   })
   if (frames.length < 12) return empty('帧数不足')
   const valid = smoothed.filter((value): value is number => value !== null && Number.isFinite(value))
@@ -323,12 +350,13 @@ export function segmentRepsAdaptive(
     // 滞后带宽按信号单位：髋高是「躯干长」量纲（约 0–1.5），角度是度。
     // 取幅度的 25%：只看"越过中点"会把跟踪抖动当成一次完整往返，
     // 必须真的接近底部再回到接近顶部才算一次。
-    hysteresis: signal === 'hipHeight'
-      ? Math.max(0.03, amplitude * 0.25)
-      : signal === 'elbowAngle'
-        // 上肢动作幅度大、跟踪相对干净，窄带回差就够；25% 会把快速弯举的最后一次吃掉
-        ? Math.max(5, amplitude * 0.12)
-        : Math.max(8, amplitude * 0.25),
+    hysteresis:
+      signal === 'hipHeight'
+        ? Math.max(0.03, amplitude * 0.25)
+        : signal === 'elbowAngle'
+          ? // 上肢动作幅度大、跟踪相对干净，窄带回差就够；25% 会把快速弯举的最后一次吃掉
+            Math.max(5, amplitude * 0.12)
+          : Math.max(8, amplitude * 0.25),
     // 必须回到接近 neutral 的顶部才算完整重复；只越过起始区下沿的半程另算 partial。
     returnBand: signal === 'hipHeight' ? Math.max(0.01, amplitude * 0.1) : Math.max(2, amplitude * 0.1),
     // 离线自适应允许视频从起始侧直接开始，避免开头完整重复漏计；实时跟练不走这条。
@@ -346,11 +374,18 @@ export function segmentRepsAdaptive(
     if (snapshot.counted && snapshot.lastRep) intervals.push(snapshot.lastRep)
   }
   // 目标切换（多人画面里换了跟踪对象）不当作完成一次动作；
-// 视角时序越不稳定，越要按更小的位移阈值判定"换人"。
+  // 视角时序越不稳定，越要按更小的位移阈值判定"换人"。
   const switchThreshold = options.identityRisk ? 0.6 : 1.0
   const trustedIntervals = intervals.filter(interval => !intervalHasTargetSwitch(frames, interval, switchThreshold))
   const count = trustedIntervals.length
-  const partials = detectPartials(frames, smoothed, reliability, rule, trustedIntervals.length ? trustedIntervals[trustedIntervals.length - 1].endMs : null, signal)
+  const partials = detectPartials(
+    frames,
+    smoothed,
+    reliability,
+    rule,
+    trustedIntervals.length ? trustedIntervals[trustedIntervals.length - 1].endMs : null,
+    signal
+  )
 
   return {
     signal,

@@ -29,7 +29,9 @@ withDefaults(
   /* 内距走变量，调用方要改直接给 --card-pad，不必和组件抢选择器优先级 */
   padding: var(--card-pad, var(--space-6));
   box-shadow: var(--inner-light);
-  transition: border-color var(--motion-base) var(--easing-ease-out), background var(--motion-base);
+  transition:
+    border-color var(--motion-base) var(--easing-ease-out),
+    background var(--motion-base);
 }
 
 /* 悬停只交换边框颜色，不做位移——"浮起来"是 2.x 的手感，别带回来 */
@@ -45,8 +47,8 @@ withDefaults(
 .card.ink {
   overflow: hidden;
   color: var(--ink-panel-on);
-  border-color: #26313a;
-  background: linear-gradient(180deg, var(--ink-panel-top) 0%, var(--ink-panel) 58%, #0d1114 100%);
+  border-color: var(--ink-panel-line);
+  background: linear-gradient(180deg, var(--ink-panel-top) 0%, var(--ink-panel) 58%, var(--ink-panel-bottom) 100%);
   box-shadow: none;
 }
 

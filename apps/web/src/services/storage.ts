@@ -182,20 +182,24 @@ function migrateLegacy(): StoredState | null {
   } catch {
     return null
   }
-  const state: StoredState = unifyLegacyModes({
-    profile: (parsed.profile as UserProfile | null | undefined) ?? null,
-    sessions: Array.isArray(parsed.sessions) ? parsed.sessions as TrainingSession[] : [],
-    meals: Array.isArray(parsed.meals) ? parsed.meals as Meal[] : [],
-    privacy: parsed.privacy as PrivacySettings | undefined,
-    speech: parsed.speech as SpeechSettings | undefined,
-    collapsed: Array.isArray(parsed.collapsed) ? parsed.collapsed as string[] : [],
-    theme: (parsed.theme === 'light' || parsed.theme === 'dark' || parsed.theme === 'system') ? parsed.theme : 'system',
-    plans: Array.isArray(parsed.plans) ? parsed.plans as Plan[] : [],
-    planHistory: Array.isArray(parsed.planHistory) ? parsed.planHistory as Plan[] : [],
-    unitGrams: (parsed.unitGrams && typeof parsed.unitGrams === 'object') ? parsed.unitGrams as Record<string, number> : {},
-    adjustmentResolutions: normalizeAdjustmentResolutions(parsed.adjustmentResolutions),
-    analyses: Array.isArray(parsed.analyses) ? parsed.analyses as MotionAnalysis[] : []
-  }, parsed.mode)
+  const state: StoredState = unifyLegacyModes(
+    {
+      profile: (parsed.profile as UserProfile | null | undefined) ?? null,
+      sessions: Array.isArray(parsed.sessions) ? (parsed.sessions as TrainingSession[]) : [],
+      meals: Array.isArray(parsed.meals) ? (parsed.meals as Meal[]) : [],
+      privacy: parsed.privacy as PrivacySettings | undefined,
+      speech: parsed.speech as SpeechSettings | undefined,
+      collapsed: Array.isArray(parsed.collapsed) ? (parsed.collapsed as string[]) : [],
+      theme: parsed.theme === 'light' || parsed.theme === 'dark' || parsed.theme === 'system' ? parsed.theme : 'system',
+      plans: Array.isArray(parsed.plans) ? (parsed.plans as Plan[]) : [],
+      planHistory: Array.isArray(parsed.planHistory) ? (parsed.planHistory as Plan[]) : [],
+      unitGrams:
+        parsed.unitGrams && typeof parsed.unitGrams === 'object' ? (parsed.unitGrams as Record<string, number>) : {},
+      adjustmentResolutions: normalizeAdjustmentResolutions(parsed.adjustmentResolutions),
+      analyses: Array.isArray(parsed.analyses) ? (parsed.analyses as MotionAnalysis[]) : []
+    },
+    parsed.mode
+  )
   const failed = saveStoredState(state, { removeLegacy: false })
   if (failed.length) return state
   removeKey(LEGACY_KEY)
@@ -214,33 +218,37 @@ export function loadStoredState(): StoredState {
   const profile = readJson<UserProfile | null>(KEYS.profile, null)
   const lastMode = meta.mode ?? (profile as (UserProfile & { mode?: string }) | null)?.mode
   removeKey(LEGACY_MODE_LOG_KEY)
-  return unifyLegacyModes({
-    collapsed: Array.isArray(meta.collapsed) ? meta.collapsed as string[] : [],
-    theme: (meta.theme === 'light' || meta.theme === 'dark' || meta.theme === 'system') ? meta.theme : 'system',
-    planCompletionStyle: meta.planCompletionStyle === 'strike' ? 'strike' : 'highlight',
-    onboardingCompleted: typeof meta.onboardingCompleted === 'boolean' ? meta.onboardingCompleted : undefined,
-    profile,
-    sessions: readJson<TrainingSession[]>(KEYS.sessions, []),
-    meals: readJson<Meal[]>(KEYS.meals, []),
-    privacy: readJson<PrivacySettings | null>(KEYS.privacy, null) ?? undefined,
-    speech: readJson<SpeechSettings | null>(KEYS.speech, null) ?? undefined,
-    plans: readJson<Plan[]>(KEYS.plans, []),
-    planHistory: readJson<Plan[]>(KEYS.planHistory, []),
-    unitGrams: readJson<Record<string, number>>(KEYS.unitGrams, {}),
-    adjustmentResolutions: normalizeAdjustmentResolutions(readJson<unknown>(KEYS.adjustmentResolutions, {})),
-    analyses: readJson<MotionAnalysis[]>(KEYS.analyses, [])
-  }, lastMode)
+  return unifyLegacyModes(
+    {
+      collapsed: Array.isArray(meta.collapsed) ? (meta.collapsed as string[]) : [],
+      theme: meta.theme === 'light' || meta.theme === 'dark' || meta.theme === 'system' ? meta.theme : 'system',
+      planCompletionStyle: meta.planCompletionStyle === 'strike' ? 'strike' : 'highlight',
+      onboardingCompleted: typeof meta.onboardingCompleted === 'boolean' ? meta.onboardingCompleted : undefined,
+      profile,
+      sessions: readJson<TrainingSession[]>(KEYS.sessions, []),
+      meals: readJson<Meal[]>(KEYS.meals, []),
+      privacy: readJson<PrivacySettings | null>(KEYS.privacy, null) ?? undefined,
+      speech: readJson<SpeechSettings | null>(KEYS.speech, null) ?? undefined,
+      plans: readJson<Plan[]>(KEYS.plans, []),
+      planHistory: readJson<Plan[]>(KEYS.planHistory, []),
+      unitGrams: readJson<Record<string, number>>(KEYS.unitGrams, {}),
+      adjustmentResolutions: normalizeAdjustmentResolutions(readJson<unknown>(KEYS.adjustmentResolutions, {})),
+      analyses: readJson<MotionAnalysis[]>(KEYS.analyses, [])
+    },
+    lastMode
+  )
 }
 
 export function saveStoredState(state: StoredState, options: { removeLegacy?: boolean } = {}): string[] {
   const failed: string[] = []
   // 调用方没有显式传完成标记时保留 meta 里的旧值，避免旧迁移路径或局部状态写入把标记抹掉。
   const previousMeta = readJson<Record<string, unknown>>(KEYS.meta, {})
-  const onboardingCompleted = typeof state.onboardingCompleted === 'boolean'
-    ? state.onboardingCompleted
-    : typeof previousMeta.onboardingCompleted === 'boolean'
-      ? previousMeta.onboardingCompleted
-      : undefined
+  const onboardingCompleted =
+    typeof state.onboardingCompleted === 'boolean'
+      ? state.onboardingCompleted
+      : typeof previousMeta.onboardingCompleted === 'boolean'
+        ? previousMeta.onboardingCompleted
+        : undefined
   const meta = {
     collapsed: state.collapsed ?? [],
     theme: state.theme ?? 'system',

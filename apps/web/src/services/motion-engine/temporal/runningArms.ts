@@ -22,11 +22,12 @@ export interface ArmCrossing {
   keyframeMs: number | null
 }
 
-export type RunningArmCycle = Range & (
-  { view: 'side'; left: ArmSwing | null; right: ArmSwing | null; differenceDeg: number | null } |
-  { view: 'front'; left: ArmCrossing | null; right: ArmCrossing | null } |
-  { view: 'skipped'; reason: 'view' | 'landmarks' | 'gap' }
-)
+export type RunningArmCycle = Range &
+  (
+    | { view: 'side'; left: ArmSwing | null; right: ArmSwing | null; differenceDeg: number | null }
+    | { view: 'front'; left: ArmCrossing | null; right: ArmCrossing | null }
+    | { view: 'skipped'; reason: 'view' | 'landmarks' | 'gap' }
+  )
 
 const COVERAGE = 0.7
 const MIN_SAMPLES = 6
@@ -42,9 +43,12 @@ function aspectOf(frame: MotionFrame) {
 }
 
 function hasGap(samples: readonly { timeMs: number }[], range: Range) {
-  return !samples.length || samples[0].timeMs - range.startMs > MAX_GAP_MS
-    || range.endMs - samples[samples.length - 1].timeMs > MAX_GAP_MS
-    || samples.some((row, index) => index > 0 && row.timeMs - samples[index - 1].timeMs > MAX_GAP_MS)
+  return (
+    !samples.length ||
+    samples[0].timeMs - range.startMs > MAX_GAP_MS ||
+    range.endMs - samples[samples.length - 1].timeMs > MAX_GAP_MS ||
+    samples.some((row, index) => index > 0 && row.timeMs - samples[index - 1].timeMs > MAX_GAP_MS)
+  )
 }
 
 function sufficient(samples: readonly Sample[], total: number, range: Range) {
@@ -60,15 +64,16 @@ function innerRange(samples: Sample[]): [Sample, Sample] {
 function facing(frames: MotionFrame[], fixedSide?: Side): 1 | -1 | null {
   let right = 0
   let left = 0
-  for (const frame of frames) for (const side of ['left', 'right'] as const) {
-    if (fixedSide && side !== fixedSide) continue
-    const toe = frame.points.toe[side]
-    const heel = frame.points.heel[side]
-    if (!visible(toe) || !visible(heel)) continue
-    const dx = (toe.x - heel.x) * aspectOf(frame)
-    if (dx > 0.015) right++
-    if (dx < -0.015) left++
-  }
+  for (const frame of frames)
+    for (const side of ['left', 'right'] as const) {
+      if (fixedSide && side !== fixedSide) continue
+      const toe = frame.points.toe[side]
+      const heel = frame.points.heel[side]
+      if (!visible(toe) || !visible(heel)) continue
+      const dx = (toe.x - heel.x) * aspectOf(frame)
+      if (dx > 0.015) right++
+      if (dx < -0.015) left++
+    }
   const total = left + right
   if (total < 4 || Math.max(left, right) / total < COVERAGE) return null
   return right > left ? 1 : -1
@@ -90,7 +95,7 @@ function armAngles(frames: MotionFrame[], side: Side, direction: 1 | -1 | null, 
       const ax = (elbow.x - shoulder.x) * aspect
       const ay = elbow.y - shoulder.y
       if (Math.hypot(tx, ty) > 0.02 && Math.hypot(ax, ay) > 0.01) {
-        const angle = Math.atan2(ty * ax - tx * ay, tx * ax + ty * ay) * 180 / Math.PI
+        const angle = (Math.atan2(ty * ax - tx * ay, tx * ax + ty * ay) * 180) / Math.PI
         swing.push({ timeMs: frame.timeMs, value: angle * (direction ?? 1) })
       }
     }
@@ -102,7 +107,12 @@ function armAngles(frames: MotionFrame[], side: Side, direction: 1 | -1 | null, 
   return { swing, elbowAngles }
 }
 
-function sideArm(samples: ReturnType<typeof armAngles>, total: number, range: Range, directionKnown: boolean): ArmSwing | null {
+function sideArm(
+  samples: ReturnType<typeof armAngles>,
+  total: number,
+  range: Range,
+  directionKnown: boolean
+): ArmSwing | null {
   const { swing, elbowAngles } = samples
   if (!sufficient(swing, total, range)) return null
   const [min, max] = innerRange(swing)
@@ -110,7 +120,9 @@ function sideArm(samples: ReturnType<typeof armAngles>, total: number, range: Ra
     rangeDeg: max.value - min.value,
     forwardDeg: directionKnown ? Math.max(0, max.value) : null,
     backwardDeg: directionKnown ? Math.max(0, -min.value) : null,
-    elbowDeg: sufficient(elbowAngles, total, range) ? innerRange(elbowAngles).map(row => row.value) as [number, number] : null,
+    elbowDeg: sufficient(elbowAngles, total, range)
+      ? (innerRange(elbowAngles).map(row => row.value) as [number, number])
+      : null,
     keyframesMs: directionKnown ? [max.timeMs, min.timeMs] : [min.timeMs, max.timeMs]
   }
 }
@@ -122,16 +134,16 @@ function wristCrossing(frame: MotionFrame, side: Side): Sample | null {
   const wrist = frame.points.wrist?.[side]
   if (!visible(wrist) || !visible(left) || !visible(right) || !visible(hip.left) || !visible(hip.right)) return null
   const aspect = aspectOf(frame)
-  const sx = (left.x + right.x) * aspect / 2
+  const sx = ((left.x + right.x) * aspect) / 2
   const sy = (left.y + right.y) / 2
-  const axisX = (hip.left.x + hip.right.x) * aspect / 2 - sx
+  const axisX = ((hip.left.x + hip.right.x) * aspect) / 2 - sx
   const axisY = (hip.left.y + hip.right.y) / 2 - sy
   const axisLength = Math.hypot(axisX, axisY)
   if (axisLength < 0.02) return null
   const offset = (p: MotionPoint) => (axisY * (p.x * aspect - sx) - axisX * (p.y - sy)) / axisLength
   const width = Math.abs(offset(left) - offset(right))
   if (width < 0.02) return null
-  return { timeMs: frame.timeMs, value: -Math.sign(offset(side === 'left' ? left : right)) * offset(wrist) / width }
+  return { timeMs: frame.timeMs, value: (-Math.sign(offset(side === 'left' ? left : right)) * offset(wrist)) / width }
 }
 
 function frontArm(frames: MotionFrame[], side: Side, total: number, range: Range): ArmCrossing | null {
@@ -187,7 +199,7 @@ function analyzeCycle(frames: MotionFrame[], range: Range): RunningArmCycle {
           const rightOverlap = leftOverlap.map(row => rightByTime.get(row.timeMs)!)
           const [leftLow, leftHigh] = innerRange(leftOverlap)
           const [rightLow, rightHigh] = innerRange(rightOverlap)
-          differenceDeg = Math.abs((leftHigh.value - leftLow.value) - (rightHigh.value - rightLow.value))
+          differenceDeg = Math.abs(leftHigh.value - leftLow.value - (rightHigh.value - rightLow.value))
         }
       }
       return { ...range, view: 'side', left, right, differenceDeg }
@@ -203,7 +215,11 @@ function analyzeCycle(frames: MotionFrame[], range: Range): RunningArmCycle {
 }
 
 /** A cycle spans two same-side contacts with an intervening opposite-side contact. */
-export function analyzeRunningArms(frames: MotionFrame[], strikes: readonly GaitStrike[], singleSide?: SingleSideGait): RunningArmCycle[] {
+export function analyzeRunningArms(
+  frames: MotionFrame[],
+  strikes: readonly GaitStrike[],
+  singleSide?: SingleSideGait
+): RunningArmCycle[] {
   if (singleSide) {
     const { side } = singleSide
     return singleSide.cycles.map((range): RunningArmCycle => {
@@ -214,17 +230,35 @@ export function analyzeRunningArms(frames: MotionFrame[], strikes: readonly Gait
       const direction = facing(visibleFromSide, side)
       const swing = sideArm(armAngles(visibleFromSide, side, direction, true), clip.length, range, direction !== null)
       if (!swing) return { ...range, view: 'skipped', reason: 'landmarks' }
-      return { ...range, view: 'side', left: side === 'left' ? swing : null, right: side === 'right' ? swing : null, differenceDeg: null }
+      return {
+        ...range,
+        view: 'side',
+        left: side === 'left' ? swing : null,
+        right: side === 'right' ? swing : null,
+        differenceDeg: null
+      }
     })
   }
   const cycles: RunningArmCycle[] = []
   for (let i = 0; i + 2 < strikes.length; i++) {
     const [start, middle, end] = [strikes[i], strikes[i + 1], strikes[i + 2]]
     const length = (end.timeMs - start.timeMs) / 1000
-    if (start.side === middle.side || start.side !== end.side || middle.timeMs - start.timeMs < 80
-      || end.timeMs - middle.timeMs < 80 || length < GAIT_EVENT_THRESHOLDS.minPeriodSec || length > GAIT_EVENT_THRESHOLDS.maxPeriodSec) continue
+    if (
+      start.side === middle.side ||
+      start.side !== end.side ||
+      middle.timeMs - start.timeMs < 80 ||
+      end.timeMs - middle.timeMs < 80 ||
+      length < GAIT_EVENT_THRESHOLDS.minPeriodSec ||
+      length > GAIT_EVENT_THRESHOLDS.maxPeriodSec
+    )
+      continue
     const range = { startMs: start.timeMs, endMs: end.timeMs }
-    cycles.push(analyzeCycle(frames.filter(frame => frame.timeMs >= range.startMs && frame.timeMs <= range.endMs), range))
+    cycles.push(
+      analyzeCycle(
+        frames.filter(frame => frame.timeMs >= range.startMs && frame.timeMs <= range.endMs),
+        range
+      )
+    )
     i++
   }
   return cycles

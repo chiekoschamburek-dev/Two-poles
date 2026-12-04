@@ -81,13 +81,7 @@ function dayList(start: Date, end: Date): string[] {
   return days
 }
 
-function blockOf(
-  start: Date,
-  end: Date,
-  sessions: TrainingSession[],
-  meals: Meal[],
-  ctx: PeriodContext
-): ReportBlock {
+function blockOf(start: Date, end: Date, sessions: TrainingSession[], meals: Meal[], ctx: PeriodContext): ReportBlock {
   const days = dayList(start, end)
   const inBlock = sessions.filter(s => days.includes(s.date))
   const trainingDays = new Set(inBlock.map(s => s.date))
@@ -155,14 +149,20 @@ function periodOf(blocks: ReportBlock[], sessions: TrainingSession[], meals: Mea
   const missing = inRange.filter(s => loadOf(s) === null)
   if (missing.length) {
     const sample = missing.slice(0, 6).map(s => `${s.date.slice(5)} ${s.exerciseName}`)
-    dataQuality.push(`${missing.length} 条训练未记录 RPE 或时长：${sample.join('、')}${missing.length > sample.length ? ' 等' : ''}。这些条目不参与负荷计算。`)
+    dataQuality.push(
+      `${missing.length} 条训练未记录 RPE 或时长：${sample.join('、')}${missing.length > sample.length ? ' 等' : ''}。这些条目不参与负荷计算。`
+    )
   }
   if (totalLoad !== null) {
-    dataQuality.push(`负荷合计覆盖 ${loadDays} 天（有记录的 ${trainingDays.size} 天中）；缺 RPE 的天按未计入处理，不按 0 补齐。`)
+    dataQuality.push(
+      `负荷合计覆盖 ${loadDays} 天（有记录的 ${trainingDays.size} 天中）；缺 RPE 的天按未计入处理，不按 0 补齐。`
+    )
   }
   if (!plannedDays) dataQuality.push('这段窗口没有计划条目，因此不计算计划记录覆盖率。')
   else if (recordedPlannedDays < plannedDays) {
-    dataQuality.push(`计划 ${plannedDays} 天，其中有记录 ${recordedPlannedDays} 天；未记录的计划日按未覆盖计（未记录不等于没练）。`)
+    dataQuality.push(
+      `计划 ${plannedDays} 天，其中有记录 ${recordedPlannedDays} 天；未记录的计划日按未覆盖计（未记录不等于没练）。`
+    )
   }
   if (offPlanDays) dataQuality.push(`另有 ${offPlanDays} 天有训练记录但不在计划日，不计入计划记录覆盖率。`)
   dataQuality.push(`餐食：${mealDays} 天有记录，其余显示"未记录"，不代表未摄入。`)
@@ -209,11 +209,7 @@ export function buildRollingFourWeeksReport(
 }
 
 /** 长期趋势：最近 months 个自然月，按月聚合；当前月只统计到今天 */
-export function buildLongTermTrend(
-  sessions: TrainingSession[],
-  now: Date = new Date(),
-  months = 6
-): LongTermPoint[] {
+export function buildLongTermTrend(sessions: TrainingSession[], now: Date = new Date(), months = 6): LongTermPoint[] {
   const points: LongTermPoint[] = []
   for (let offset = months - 1; offset >= 0; offset--) {
     const monthDate = new Date(now.getFullYear(), now.getMonth() - offset, 1)

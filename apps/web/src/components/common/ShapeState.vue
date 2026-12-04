@@ -33,7 +33,7 @@ const aria = computed(() => props.label || TEXT[props.state])
 .shape {
   display: block;
   flex: none;
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   box-shadow: inset 0 0 0 1.2px var(--hair-strong);
 }
 

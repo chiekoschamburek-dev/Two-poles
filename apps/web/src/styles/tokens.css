@@ -11,8 +11,8 @@
 :root {
   /* === 强调色：交互、进度、"已达成"共用一种颜色 === */
   --color-accent: #0f766e;
-  --color-accent-strong: #0b5b56;   /* hover/active 走更深而非更亮，白字对比度随之上升 */
-  --color-accent-soft: #e4ede9;     /* 选中态浅底（纸面上略偏绿，不刺眼） */
+  --color-accent-strong: #0b5b56; /* hover/active 走更深而非更亮，白字对比度随之上升 */
+  --color-accent-soft: #e4ede9; /* 选中态浅底（纸面上略偏绿，不刺眼） */
   --color-accent-line: #c8d9d3;
   --color-on-accent: #ffffff;
   --color-on-caution: #ffffff;
@@ -20,7 +20,7 @@
 
   /* === 墨色与纸面 === */
   --color-ink: #11161a;
-  --color-bg: #f2f1ec;              /* 中性纸面 */
+  --color-bg: #f2f1ec; /* 中性纸面 */
   --color-bg-gradient: linear-gradient(180deg, #f5f4ef 0%, #efeee8 100%);
   --color-card: #ffffff;
   --color-border: rgba(17, 22, 26, 0.1);
@@ -34,9 +34,23 @@
   /* 仪表面板：全站唯一允许的深色块，只出现在"数据仪表"上 */
   --ink-panel: #11161a;
   --ink-panel-top: #1a2229;
+  --ink-panel-bottom: #0d1114; /* 面板渐变的收尾色，之前在 BaseCard/TwoPoleDial 里各写了一份字面量 */
   --ink-panel-line: rgba(255, 255, 255, 0.09);
   --ink-panel-on: #eef2f4;
   --ink-panel-muted: rgba(255, 255, 255, 0.52);
+
+  /* 媒体舞台：摄像头/演示视频/照片查看器的深色衬底。
+     这几处刻意不跟随主题——画面本身是亮的，浅色衬底会让白边显脏。
+     三个组件原本各写一份字面量（#0d1114 / #0d1418 / #161616），这里统一。 */
+  --stage-bg: #0d1114;
+  --stage-bg-raised: #161616;
+  --stage-bg-cool: #0d1418;
+  --stage-bg-blue: #0d1f2c;
+  --stage-on: #f2f4f6;
+  --stage-on-muted: rgba(242, 244, 246, 0.72);
+  --stage-on-dim: rgba(242, 244, 246, 0.6);
+  --stage-line: rgba(255, 255, 255, 0.16);
+  --stage-scrim: rgba(9, 17, 20, 0.78);
 
   /* 颗粒层：只用来消除大面积平涂的塑料感，压到几乎看不见 */
   --texture-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.055'/%3E%3C/svg%3E");
@@ -45,7 +59,7 @@
   /* === 文本 === */
   --color-text-primary: #11161a;
   --color-text-secondary: #3d464d;
-  --color-text-muted: #636c73;     /* 4.73 on 纸面 / 5.35 on 白卡 / 4.56 on neutral-soft，全部 ≥ AA 4.5 */
+  --color-text-muted: #636c73; /* 4.73 on 纸面 / 5.35 on 白卡 / 4.56 on neutral-soft，全部 ≥ AA 4.5 */
   --color-text-inverse: #d5dde2;
 
   /* === 语义色：只表达状态，且永远与文字/形状同时出现 === */
@@ -56,7 +70,7 @@
   --color-danger: #a5261a;
   --color-danger-strong: #8a1d13;
   --color-danger-soft: #fbe9e6;
-  --color-neutral: #636c73;          /* 与 text-muted 同值：StatusBadge neutral 变体 4.56 on neutral-soft */
+  --color-neutral: #636c73; /* 与 text-muted 同值：StatusBadge neutral 变体 4.56 on neutral-soft */
   --color-neutral-soft: #eeede7;
 
   /* === 品牌位 === */
@@ -109,17 +123,23 @@
   --space-16: 64px;
 
   /* === Typography === */
-  --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --font-family:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI',
+    'Microsoft YaHei', sans-serif;
   /* 数字与拉丁小标签：Bahnschrift 是 Windows 自带的 DIN 骨架，等比数字 + 窄字腔，天生"仪表感"。
      它没有中文，中文自动落到后面的字族，所以可以安全地混排。 */
-  --font-num: "Bahnschrift", "DIN Alternate", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
-  --font-display: "Bahnschrift", "Segoe UI Variable Display", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
-  --font-mono: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+  --font-num: 'Bahnschrift', 'DIN Alternate', 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
+  --font-display:
+    'Bahnschrift', 'Segoe UI Variable Display', 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
+  --font-mono: 'Cascadia Mono', 'Consolas', ui-monospace, monospace;
 
-  --tracking-display: -0.03em;
-  --tracking-eyebrow: 0.16em;
-  /* 小标签统一字距：10px + .17em 是这套版面的节奏来源 */
-  --tracking-micro: 0.17em;
+  /* 字距收敛为 5 档。负值给大字号收紧，正值给拉丁大写小标签拉开。
+     中文标签不要用正值字距：方块字加字距会散开，读起来断成单字（见 .micro 拆分）。 */
+  --tracking-display: -0.03em; /* ≥26px 的标题与数字 */
+  --tracking-tight: -0.015em; /* 18–22px 的次级标题 */
+  --tracking-normal: 0; /* 正文与中文标签 */
+  --tracking-eyebrow: 0.16em; /* 拉丁大写栏目名（配 --font-num） */
+  --tracking-micro: 0.17em; /* 数字徽标与图表轴标签 */
 
   --font-size-xs: 12px;
   --font-size-sm: 14px;
@@ -162,6 +182,14 @@
   --shadow-accent: none;
 
   /* === Z-index === */
+  /* 层级：100+ 留给跨页面的浮层（吸顶/弹层/Toast）。
+     组件内部的局部叠放（两张 sheet 谁在前、候选菜单压住输入框）用 --z-local-*，
+     数值保持在 100 以下，不会和全局浮层互相踩。 */
+  --z-local-base: 1;
+  --z-local-raised: 2;
+  --z-local-float: 5;
+  --z-local-overlay: 7;
+  --z-local-popover: 60;
   --z-base: 0;
   --z-dropdown: 1000;
   --z-sticky: 1100;
@@ -231,7 +259,7 @@
 
 /* ===== 深色主题 ===== */
 /* 只覆盖令牌，组件零感知。深底不靠投影做层级：卡片改用 1px 边框 + 更深的底。 */
-html[data-theme="dark"] {
+html[data-theme='dark'] {
   color-scheme: dark;
 
   --color-accent: #3ec9b6;

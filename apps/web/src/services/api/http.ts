@@ -13,7 +13,8 @@ export class ApiError extends Error {
 }
 
 const env = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env
-const rawBase = (env?.VITE_API_BASE_URL ?? '').trim() || ((env?.DEV && env?.VITE_API_MOCK === 'true') ? 'same-origin' : '')
+const rawBase =
+  (env?.VITE_API_BASE_URL ?? '').trim() || (env?.DEV && env?.VITE_API_MOCK === 'true' ? 'same-origin' : '')
 export const apiEnabled = rawBase.length > 0
 
 function normalizeBase(value: string): string {
@@ -79,7 +80,7 @@ async function refreshAccessToken(): Promise<boolean> {
           signal: timeoutSignal(15_000)
         })
         if (!response.ok) return false
-        const body = await response.json() as { accessToken?: unknown }
+        const body = (await response.json()) as { accessToken?: unknown }
         if (typeof body.accessToken !== 'string' || !body.accessToken) return false
         accessToken = body.accessToken
         return true
@@ -98,11 +99,12 @@ async function doFetch(path: string, init: ApiRequestInit): Promise<Response> {
   if (init.body !== undefined && !(init.body instanceof FormData)) headers.set('content-type', 'application/json')
   if (accessToken) headers.set('authorization', `Bearer ${accessToken}`)
   if (init.idempotencyKey) headers.set('idempotency-key', init.idempotencyKey)
-  const body = init.body === undefined
-    ? undefined
-    : init.body instanceof FormData || typeof init.body === 'string' || init.body instanceof Blob
-      ? init.body as BodyInit
-      : JSON.stringify(init.body)
+  const body =
+    init.body === undefined
+      ? undefined
+      : init.body instanceof FormData || typeof init.body === 'string' || init.body instanceof Blob
+        ? (init.body as BodyInit)
+        : JSON.stringify(init.body)
   return fetch(`${apiBase}${path}`, {
     method: init.method ?? 'GET',
     headers,
@@ -124,7 +126,7 @@ export async function request<T>(path: string, init: ApiRequestInit = {}): Promi
   if (!response.ok) throw await parseError(response)
   if (response.status === 204) return undefined as T
   const type = response.headers.get('content-type') ?? ''
-  return type.includes('application/json') ? response.json() as Promise<T> : response.text() as Promise<T>
+  return type.includes('application/json') ? (response.json() as Promise<T>) : (response.text() as Promise<T>)
 }
 
 export async function requestBlob(path: string, init: ApiRequestInit = {}): Promise<Blob> {

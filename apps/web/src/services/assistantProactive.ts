@@ -227,17 +227,19 @@ function supplementFindings(input: ProactiveInput, time: string): ProactiveFindi
   }
   if (!next) return []
   const { reminder, at } = next
-  return [{
-    id: `supplement-${reminder.id}-${at}`,
-    kind: 'supplement',
-    title: '补剂快到点了',
-    line: `今天 ${at} 还有${reminder.name}${reminder.dosage ? `（${reminder.dosage}）` : ''}，记得安排。`,
-    basis: `来自补剂提醒「${reminder.name}」的 ${at} 档。`,
-    // 补剂有时间窗，优先于一般的饮食结构建议
-    priority: 1.5,
-    actionLabel: '看补剂',
-    route: '/supplements'
-  }]
+  return [
+    {
+      id: `supplement-${reminder.id}-${at}`,
+      kind: 'supplement',
+      title: '补剂快到点了',
+      line: `今天 ${at} 还有${reminder.name}${reminder.dosage ? `（${reminder.dosage}）` : ''}，记得安排。`,
+      basis: `来自补剂提醒「${reminder.name}」的 ${at} 档。`,
+      // 补剂有时间窗，优先于一般的饮食结构建议
+      priority: 1.5,
+      actionLabel: '看补剂',
+      route: '/supplements'
+    }
+  ]
 }
 
 /** 汇总当前所有值得主动说的结论；调用方负责按已读/忽略做过滤 */
@@ -264,7 +266,10 @@ export function proactiveGreeting(now: Date): string {
 }
 
 /** 把规则结论拼成一条可以直接发出去的主动消息；最多带 3 条，避免变成报告 */
-export function composeProactiveMessage(findings: readonly ProactiveFinding[], input: Pick<ProactiveInput, 'now' | 'profile'>): string {
+export function composeProactiveMessage(
+  findings: readonly ProactiveFinding[],
+  input: Pick<ProactiveInput, 'now' | 'profile'>
+): string {
   const nickname = input.profile?.nickname?.trim()
   const hello = `${proactiveGreeting(input.now)}${nickname ? `，${nickname}` : ''}。`
   const lines = findings.slice(0, 3).map(finding => `· ${finding.line}`)
