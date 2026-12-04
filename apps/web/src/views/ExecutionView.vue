@@ -441,16 +441,12 @@
             {{ exercise.repsPerSet }} 次，组间休息 {{ exercise.restDuration / 1000 }} 秒。
           </p>
           <p v-else-if="isTimeMode">
-            {{
-              openTimer ? '计时会持续到你点「完成本组」。' : '倒计时结束后自动进入下一组或下一个动作。'
-            }}
+            {{ openTimer ? '计时会持续到你点「完成本组」。' : '倒计时结束后自动进入下一组或下一个动作。' }}
             随时可暂停、跳过或结束并记录。
           </p>
           <p v-else>
             计步课次：目标
-            {{
-              exercise.targetMinutes
-            }}
+            {{ exercise.targetMinutes }}
             分钟。步数来自设备运动传感器（只读运动，不读位置），不可用时退回手动计时；距离不给估算值。随时可结束并记录。
           </p>
           <BaseButton

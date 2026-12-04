@@ -85,8 +85,7 @@
                 :class="{ today: isToday(day), selected: isSelected(day), rest: !hasPlan(day) }"
                 @click="select(day)"
               >
-                <span>{{ day }}</span
-                ><i v-if="hasPlan(day)"></i>
+                <span>{{ day }}</span><i v-if="hasPlan(day)"></i>
               </button>
             </template>
           </div>

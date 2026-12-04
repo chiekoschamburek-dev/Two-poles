@@ -148,15 +148,13 @@ function sectionRows(context: AssistantContext, section: DataSection) {
           time: row.time,
           type: row.mealType,
           completeness: row.completeness,
-          items: row.items
-            .slice(0, 16)
-            .map(item => ({
-              name: item.foodName,
-              category: item.category,
-              portion: item.portionSize,
-              unit: item.portionUnit,
-              uncertain: item.uncertain
-            }))
+          items: row.items.slice(0, 16).map(item => ({
+            name: item.foodName,
+            category: item.category,
+            portion: item.portionSize,
+            unit: item.portionUnit,
+            uncertain: item.uncertain
+          }))
         }))
     case 'motion':
       return store.analyses

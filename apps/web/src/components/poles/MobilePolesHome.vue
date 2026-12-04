@@ -37,12 +37,10 @@
           ><span>计划日已记录 · 场</span>
         </div>
         <div>
-          <b>{{ week.totalDuration }}</b
-          ><span>本周时长 · min</span>
+          <b>{{ week.totalDuration }}</b><span>本周时长 · min</span>
         </div>
         <div>
-          <b>{{ week.totalLoad ?? '—' }}</b
-          ><span>本周负荷 · AU</span>
+          <b>{{ week.totalLoad ?? '—' }}</b><span>本周负荷 · AU</span>
         </div>
       </div>
     </article>

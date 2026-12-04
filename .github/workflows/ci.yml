@@ -18,15 +18,14 @@ jobs:
       - name: Install web deps
         working-directory: apps/web
         run: npm ci --include=dev
-      # Lint 先跑：格式与令牌问题比类型错误更早暴露，且失败信息更短。
-      # stylelint 的字号/令牌白名单由第 2 步收敛后才会全绿，见下方 continue-on-error。
+      # Lint 与格式检查放在最前面：它们失败最快、信息最短，且类型错误往往由格式问题引起。
+      # 两者都是硬门禁。stylelint 里带字号白名单与令牌强制（见 stylelint.config.js），
+      # 新增字面量会直接红，而不是等半年后发现全站有 12 档字号。
       - name: Lint（ESLint + stylelint）
         working-directory: apps/web
-        continue-on-error: true
         run: npm run lint
       - name: Format check（Prettier）
         working-directory: apps/web
-        continue-on-error: true
         run: npm run format:check
       - name: Typecheck
         run: npm run typecheck
