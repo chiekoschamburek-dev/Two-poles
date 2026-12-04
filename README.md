@@ -5,7 +5,7 @@
 | 页面 | 操作 |
 | --- | --- |
 | 跟练 `/execution` | 选择深蹲、坐站或站姿弯举，打开摄像头后查看骨架和完成次数。 |
-| 动作分析 `/analysis` | 选择本地动作视频，查看测量和规则提示，也可点「生成分析建议」获取 GLM 解读。 |
+| 动作分析 `/analysis` | 选择本地动作视频，查看测量和规则提示，也可点「生成分析建议」获取 AI 解读。 |
 | 拍照识别 `/food` | 在手机上拍照，或选择本地图片。模型列出可能的食材，低置信度时仍列出候选并提示仅供参考。 |
 
 ## 本机启动
@@ -44,23 +44,23 @@ food-trainning/.venv/Scripts/python.exe -m pip install timm numpy pillow
 | `DEMO_FOOD_DEVICE` | 默认使用 `cpu`，亦可指定已配置的设备，例如 `cuda:0`。 |
 | `DEMO_FOOD_PORT` | Python 服务端口，默认 `8789`，开发和预览共用。 |
 
-## GLM 动作解读
+## AI 动作解读
 
 动作分析完成后点击「生成分析建议」。浏览器发送动作名称、拍摄视角、测量值、规则关注项和证据限制的摘要。原始视频、截图、关键点坐标和文件名留在设备上。
 
-`npm run dev` 和 `npm run preview` 通过同源的 `POST /api/motion/interpret` 请求 GLM。已有 `apps/web/.env` 中的 `LLM_DEFAULT_BASE_URL`、`LLM_DEFAULT_API_KEY` 和 GLM 模型名可直接复用，独立 Git 工作目录也能读取主目录的配置。也可在终端环境或项目根目录的 `.env.local` 配置以下变量。
+`npm run dev` 和 `npm run preview` 通过同源的 `POST /api/motion/interpret` 请求 AI 解读。已有 `apps/web/.env` 中的 AI 接口地址、密钥和模型名可直接复用，独立 Git 工作目录也能读取主目录的配置。也可在终端环境或项目根目录的 `.env.local` 配置以下变量。
 
 | 变量 | 用途 |
 | --- | --- |
-| `MOTION_GLM_API_KEY` | GLM 服务端密钥，也可使用 `ZHIPUAI_API_KEY`。 |
-| `MOTION_GLM_BASE_URL` | 对话接口地址，默认 `https://open.bigmodel.cn/api/paas/v4`。 |
-| `MOTION_GLM_MODEL` | 模型名，默认 `glm-4.7-flash`。 |
+| `MOTION_AI_API_KEY` | AI 服务端密钥，也可使用 `ZHIPUAI_API_KEY`。 |
+| `MOTION_AI_BASE_URL` | 对话接口地址，默认 `https://open.bigmodel.cn/api/paas/v4`。 |
+| `MOTION_AI_MODEL` | 服务端使用的模型标识，留空时使用项目内置模型。 |
 
 服务在响应超时、模型不可用或未配置时在解读卡片显示提示，动作分析结果可继续使用。
 
 ## 验证
 
-- `npm run check` 检查前端类型、动作自检、合成序列、冻结夹具回放、上传计分、GLM 接口和正式构建。
+- `npm run check` 检查前端类型、动作自检、合成序列、冻结夹具回放、上传计分、AI 解读接口和正式构建。
 - `npm run eval:upload -- --gate` 用 Chrome 从动作分析页面上传库内原视频，核对媒体读取、动作识别、完整次数和半程误计。
 - `npm run build` 后运行 `npm run preview`，同时启动构建版网页和食物服务。
 - `npm run food:serve` 单独启动模型服务。健康检查为 `GET /api/food/health`。

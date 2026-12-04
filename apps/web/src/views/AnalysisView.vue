@@ -356,7 +356,7 @@
       <RunningArmSwingPanel v-if="action === 'running' && resultTrace?.analysis"
         :sequence="resultTrace.analysis.sequence" :single-side="result.gaitReplay?.singleSide" :capture="captureKeyframes" />
 
-      <MotionGlmCard
+      <MotionAiCard
         :result="result"
         :action="actionLabel"
         :view="resultViewLabel"
@@ -410,7 +410,7 @@ import KinematicsPanel from '@/components/analysis/KinematicsPanel.vue'
 import MotionMetricCards from '@/components/analysis/MotionMetricCards.vue'
 import MotionAnalysisProcess from '@/components/analysis/MotionAnalysisProcess.vue'
 import MotionReviewPlayer from '@/components/analysis/MotionReviewPlayer.vue'
-import MotionGlmCard from '@/components/analysis/MotionGlmCard.vue'
+import MotionAiCard from '@/components/analysis/MotionAiCard.vue'
 import RunningArmSwingPanel from '@/components/analysis/RunningArmSwingPanel.vue'
 import RunningPacePanel from '@/components/analysis/RunningPacePanel.vue'
 import MotionComparisonPanel from '@/components/analysis/MotionComparisonPanel.vue'

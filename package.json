@@ -11,8 +11,8 @@
     "eval:replay": "npm --prefix apps/web run eval:replay --",
     "eval:synthetic": "npm --prefix apps/web run eval:synthetic --",
     "eval:motion": "npm --prefix apps/web run eval:motion --",
-    "test:motion-glm": "node --test apps/web/server/motion-glm.test.mjs",
-    "check": "npm run typecheck && npm run selfcheck && npm run eval:synthetic && npm run eval:replay -- --gate && npm run test:motion-glm && npm run test:motion-upload && npm run build",
+    "test:motion-ai": "node --test apps/web/server/motion-ai.test.mjs",
+    "check": "npm run typecheck && npm run selfcheck && npm run eval:synthetic && npm run eval:replay -- --gate && npm run test:motion-ai && npm run test:motion-upload && npm run build",
     "eval:trace": "npm --prefix apps/web run eval:trace --",
     "eval:upload": "npm run build && npm --prefix apps/web run eval:upload --",
     "test:motion-upload": "node --test apps/web/scripts/motion-eval/upload-score.test.mjs"

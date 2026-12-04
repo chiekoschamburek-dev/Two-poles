@@ -25,11 +25,11 @@ const list = (value, limit) => Array.isArray(value) ? value.slice(0, limit) : []
 const object = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {}
 
 function environmentConfig(env) {
-  const directKey = env.MOTION_GLM_API_KEY || env.ZHIPUAI_API_KEY
+  const directKey = env.MOTION_AI_API_KEY || env.MOTION_GLM_API_KEY || env.ZHIPUAI_API_KEY
   const apiKey = text(directKey || env.LLM_DEFAULT_API_KEY, 2048)
   if (!apiKey) return null
-  const baseUrl = directKey ? env.MOTION_GLM_BASE_URL : env.LLM_DEFAULT_BASE_URL
-  const model = env.MOTION_GLM_MODEL || (directKey ? undefined : env.LLM_DEFAULT_MODEL) || defaultModel
+  const baseUrl = directKey ? (env.MOTION_AI_BASE_URL || env.MOTION_GLM_BASE_URL) : env.LLM_DEFAULT_BASE_URL
+  const model = env.MOTION_AI_MODEL || env.MOTION_GLM_MODEL || (directKey ? undefined : env.LLM_DEFAULT_MODEL) || defaultModel
   if (!directKey && !baseUrl) return null
   try {
     const endpoint = new URL(baseUrl || defaultBaseUrl)
@@ -66,7 +66,7 @@ function loadConfig(root) {
     const commonGitDir = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], {
       cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore']
     }).trim()
-    // A linked worktree can reuse the main checkout's existing private GLM settings.
+    // A linked worktree can reuse the main checkout's existing private AI settings.
     return fileConfig([join(dirname(commonGitDir), 'apps/web/.env')])
   } catch {
     return null
@@ -141,7 +141,7 @@ function respond(res, status, payload) {
   res.end(JSON.stringify(payload))
 }
 
-export function motionGlmPlugin(root) {
+export function motionAiPlugin(root) {
   function attach(server) {
     const config = loadConfig(root)
     let active = 0
@@ -156,7 +156,7 @@ export function motionGlmPlugin(root) {
       if (!/^application\/json(?:\s*;|\s*$)/i.test(req.headers['content-type'] || '')) {
         return respond(res, 415, { error: '需要发送动作测量摘要。' })
       }
-      if (!config) return respond(res, 503, { error: '本机尚未配置 GLM 服务。测量结果可继续查看。' })
+      if (!config) return respond(res, 503, { error: '本机尚未配置 AI 服务。测量结果可继续查看。' })
 
       const payload = await readEvidence(req).catch(() => ({}))
       if (payload.tooLarge) {
@@ -165,7 +165,7 @@ export function motionGlmPlugin(root) {
       }
       if (!payload.evidence) return respond(res, 400, { error: '动作摘要格式无效，请重新分析。' })
       if (res.destroyed) return
-      if (active >= 2) return respond(res, 429, { error: 'GLM 正在处理其他解读，请稍后重试。' })
+      if (active >= 2) return respond(res, 429, { error: 'AI 正在处理其他解读，请稍后重试。' })
 
       active++
       const client = new AbortController()
@@ -191,18 +191,18 @@ export function motionGlmPlugin(root) {
         })
         if (!upstream.ok) {
           await upstream.body?.cancel()
-          const error = upstream.status === 429 ? 'GLM 请求过于频繁，请稍后重试。'
-            : 'GLM 服务暂时无法生成解读，请稍后重试。'
+          const error = upstream.status === 429 ? 'AI 请求过于频繁，请稍后重试。'
+            : 'AI 服务暂时无法生成解读，请稍后重试。'
           return respond(res, upstream.status === 429 ? 429 : 502, { error })
         }
         const data = await upstream.json()
         const parsed = parseInterpretation(data?.choices?.[0]?.message?.content)
-        if (!parsed) return respond(res, 502, { error: 'GLM 返回的解读格式不完整，请重试。' })
+        if (!parsed) return respond(res, 502, { error: 'AI 返回的解读格式不完整，请重试。' })
         respond(res, 200, parsed)
       } catch {
         if (client.signal.aborted) return
         respond(res, timeout.aborted ? 504 : 502, {
-          error: timeout.aborted ? 'GLM 生成超时，请稍后重试。' : '无法连接 GLM 服务，请稍后重试。'
+          error: timeout.aborted ? 'AI 生成超时，请稍后重试。' : '无法连接 AI 服务，请稍后重试。'
         })
       } finally {
         active--
@@ -212,7 +212,7 @@ export function motionGlmPlugin(root) {
   }
 
   return {
-    name: 'twopoles-motion-glm',
+    name: 'twopoles-motion-ai',
     configureServer: server => () => attach(server),
     configurePreviewServer: server => () => attach(server)
   }

@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { fileURLToPath, URL } from 'node:url'
-import { motionGlmPlugin } from './server/motion-glm.mjs'
+import { motionAiPlugin } from './server/motion-ai.mjs'
 
 const foodProxy = {
   '/api/food': {
@@ -12,7 +12,7 @@ const foodProxy = {
 }
 
 export default defineConfig({
-  plugins: [vue(), motionGlmPlugin(fileURLToPath(new URL('../..', import.meta.url)))],
+  plugins: [vue(), motionAiPlugin(fileURLToPath(new URL('../..', import.meta.url)))],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: { host: '127.0.0.1', port: 5173, proxy: foodProxy },
   preview: { host: '127.0.0.1', proxy: foodProxy },

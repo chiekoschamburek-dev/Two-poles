@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { test } from 'node:test'
-import { motionGlmPlugin } from './motion-glm.mjs'
+import { motionAiPlugin } from './motion-ai.mjs'
 
 async function listen(t, handle) {
   const server = createServer(handle)
@@ -15,7 +15,25 @@ async function listen(t, handle) {
   return `http://127.0.0.1:${server.address().port}`
 }
 
-test('GLM receives only approved result fields, and malformed responses stay an API error', async t => {
+function configureMiddleware(settings) {
+  const original = Object.fromEntries(Object.keys(settings).map(key => [key, process.env[key]]))
+  let middleware
+  try {
+    for (const [key, value] of Object.entries(settings)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+    motionAiPlugin(process.cwd()).configureServer({ middlewares: { use: handle => { middleware = handle } } })()
+  } finally {
+    for (const [key, value] of Object.entries(original)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  }
+  return (req, res) => middleware(req, res, () => { res.writeHead(404).end() })
+}
+
+test('AI receives only approved result fields, and malformed responses stay an API error', async t => {
   const received = []
   const gateway = await listen(t, async (req, res) => {
     const chunks = []
@@ -29,30 +47,24 @@ test('GLM receives only approved result fields, and malformed responses stay an 
     res.end(JSON.stringify({
       choices: [{ message: {
         reasoning_content: '内部推理',
-        content: received.length === 1
-          ? '```json\n{"summary":"这段步行测量包含 13 个步态周期。","suggestions":["下次可用同一机位复拍作对照。"]}\n```'
-          : '没有返回 JSON'
+        content: received.length === 2
+          ? '没有返回 JSON'
+          : '```json\n{"summary":"这段步行测量包含 13 个步态周期。","suggestions":["下次可用同一机位复拍作对照。"]}\n```'
       } }]
     }))
   })
 
-  const settings = {
-    MOTION_GLM_BASE_URL: `${gateway}/v1`,
-    MOTION_GLM_API_KEY: 'unit-test-key',
-    MOTION_GLM_MODEL: 'test-glm'
+  const legacySettings = {
+    MOTION_GLM_BASE_URL: `${gateway}/legacy`,
+    MOTION_GLM_API_KEY: 'legacy-test-key',
+    MOTION_GLM_MODEL: 'legacy-test-glm'
   }
-  let middleware
-  const original = Object.fromEntries(Object.keys(settings).map(key => [key, process.env[key]]))
-  try {
-    Object.assign(process.env, settings)
-    motionGlmPlugin(process.cwd()).configureServer({ middlewares: { use: handle => { middleware = handle } } })()
-  } finally {
-    for (const [key, value] of Object.entries(original)) {
-      if (value === undefined) delete process.env[key]
-      else process.env[key] = value
-    }
-  }
-  const service = await listen(t, (req, res) => middleware(req, res, () => { res.writeHead(404).end() }))
+  const service = await listen(t, configureMiddleware({
+    ...legacySettings,
+    MOTION_AI_BASE_URL: `${gateway}/v1`,
+    MOTION_AI_API_KEY: 'unit-test-key',
+    MOTION_AI_MODEL: 'test-glm'
+  }))
   const endpoint = `${service}/api/motion/interpret`
   const body = {
     action: '步行', view: '斜侧', mode: 'with-rules', gaitCycles: 13,
@@ -60,7 +72,7 @@ test('GLM receives only approved result fields, and malformed responses stay an 
     findings: [{ level: 'official', title: '不适用的观察', detail: '不应发送' }],
     rawVideo: 'local-video', landmarks: [{ x: 0 }], fileName: 'local-filename.mp4'
   }
-  const post = (content, headers = {}) => fetch(endpoint, {
+  const post = (content, headers = {}, url = endpoint) => fetch(url, {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(content)
   })
 
@@ -81,5 +93,21 @@ test('GLM receives only approved result fields, and malformed responses stay an 
     repetitions: null, gaitCycles: 13, holdSeconds: null,
     metrics: [{ label: '步频', value: 2.1, unit: '步/秒' }], findings: [], limitations: []
   })
-  assert.equal((await post(body)).status, 502)
+  const malformed = await post(body)
+  assert.equal(malformed.status, 502)
+  assert.deepEqual(await malformed.json(), { error: 'AI 返回的解读格式不完整，请重试。' })
+
+  const legacyService = await listen(t, configureMiddleware({
+    ...legacySettings,
+    MOTION_AI_BASE_URL: undefined,
+    MOTION_AI_API_KEY: undefined,
+    MOTION_AI_MODEL: undefined
+  }))
+  const legacy = await post(body, {}, `${legacyService}/api/motion/interpret`)
+  assert.equal(legacy.status, 200)
+  await legacy.json()
+  const legacyRequest = received.at(-1)
+  assert.equal(legacyRequest.url, '/legacy/chat/completions')
+  assert.equal(legacyRequest.authorization, 'Bearer legacy-test-key')
+  assert.equal(legacyRequest.request.model, 'legacy-test-glm')
 })
