@@ -134,20 +134,23 @@ let routeWarned = false
  * 拿不到就当没有：这条请求失败不应该影响页面其它部分。
  */
 export async function fetchLlmStatus(): Promise<LlmDefaultStatus> {
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 6_000)
   try {
     const res = await fetch(apiUrl('/api/llm/status'), {
       cache: 'no-store',
-      headers: { Accept: 'application/json' }
+      headers: { Accept: 'application/json' },
+      signal: controller.signal
     })
     const { data, kind } = await readProxyBody(res)
-    if (!res.ok) return { ...NO_LLM_DEFAULT, route: 'unreachable' }
-    if (kind !== 'json') {
+    if (kind === 'html') {
       if (!routeWarned) {
         routeWarned = true
         console.warn(`[llm] /api/llm/status 没有返回 JSON（${kind}）。${SPA_FALLBACK_ERROR}`)
       }
-      return { ...NO_LLM_DEFAULT, route: kind === 'empty' ? 'unreachable' : 'spa-fallback' }
+      return { ...NO_LLM_DEFAULT, route: 'spa-fallback' }
     }
+    if (!res.ok || kind !== 'json') return { ...NO_LLM_DEFAULT, route: 'unreachable' }
     return {
       available: data.available === true,
       model: typeof data.model === 'string' ? data.model : null,
@@ -155,6 +158,8 @@ export async function fetchLlmStatus(): Promise<LlmDefaultStatus> {
     }
   } catch {
     return { ...NO_LLM_DEFAULT, route: 'unreachable' }
+  } finally {
+    clearTimeout(timeout)
   }
 }
 

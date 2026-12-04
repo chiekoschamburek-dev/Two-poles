@@ -200,6 +200,10 @@ ok('0–100 的置信度归一化', recGood.items[1].confidence === 0.86)
 ok('营养估计保留为区间', recGood.items[0].nutrition?.low === 45 && recGood.items[0].nutrition?.high === 70)
 const recNoConfidence = validateRecognitionObject({ items: [{ foodName: '苹果', category: '水果类' }] })
 ok('缺置信度不生成条目', recNoConfidence.items.length === 0 && !!recNoConfidence.error)
+for (const confidence of [null, false, '']) {
+  const result = validateRecognitionObject({ items: [{ foodName: '苹果', category: '水果类', confidence }] })
+  ok(`无效置信度 ${JSON.stringify(confidence)} 不转换为数值`, result.items.length === 0 && !!result.error)
+}
 const recUnknown = validateRecognitionObject({ items: [{ foodName: '神秘汤', category: '不存在的类', confidence: 0.4 }] })
 ok('未知类别落"其他"并标不确定', recUnknown.items[0]?.category === '其他' && recUnknown.items[0]?.uncertain === true)
 ok('低置信度自动标不确定', validateRecognitionObject({ items: [{ foodName: '米饭', category: '谷薯类', confidence: 0.4 }] }).items[0].uncertain === true)

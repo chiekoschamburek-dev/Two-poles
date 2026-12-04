@@ -259,7 +259,7 @@ import {
   summarizeDay
 } from '@/services/mealRules'
 import { LOW_CONFIDENCE } from '@/services/foodRecognition'
-import { canUseLlm, isLlmReady, usingDefault } from '@/services/llm'
+import { canUseLlm, usingDefault } from '@/services/llm'
 import { hydrateMealThumbs } from '@/services/mealThumbs'
 import { toISODate } from '@/utils/time'
 
@@ -309,17 +309,16 @@ const coverageRows = computed(() => FOOD_CATEGORIES.slice(0, 8).map(name => ({
 
 const modelAvailable = computed(() => canUseLlm(store.llmConfig, store.llmDefault))
 onMounted(() => {
-  if (!isLlmReady(store.llmConfig) && !store.llmDefault.available) void store.refreshLlmStatus()
+  if (usingDefault(store.llmConfig) && !store.llmDefault.available) void store.refreshLlmStatus()
 })
 const recognitionLabel = computed(() => {
-  if (store.llmDefault.route === 'spa-fallback') return '模型代理未生效 · 线上 /api 被页面回退'
   if (!modelAvailable.value) {
-    return store.llmDefault.route === 'unreachable'
-      ? '本机识别 · 9 类（连不上模型代理）'
-      : '本机识别 · 9 类（未配置模型）'
+    if (store.llmDefault.route === 'unknown') return '正在检查 AI 识别服务'
+    if (store.llmDefault.route === 'ok') return '未配置 AI 识别服务'
+    return 'AI 识别暂不可用'
   }
   const model = usingDefault(store.llmConfig) ? store.llmDefault.model : store.llmConfig.model
-  return `模型识别 · ${model || '已配置'}`
+  return `AI 识别 · ${model || '已配置'}`
 })
 
 const timeline = computed(() => {

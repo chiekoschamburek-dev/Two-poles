@@ -1,5 +1,5 @@
 // 照片食物识别层：页面只依赖这里的类型与函数。
-// 模型识别复用项目现有的 /api/llm/chat 与设置页模型配置；没有可用模型时回落本机 EfficientDet。
+// AI 识别复用项目的 /api/llm/chat；用户可另选本机 EfficientDet。
 // 所有模型输出都必须经过 validateRecognitionObject，缺字段或格式错误时整条结果作废，不补猜。
 import type { FoodCategory, ModelEnergyEstimate } from '@/types/domain'
 import { FOOD_CATEGORIES, isMixed, suggestCategory } from '@/services/mealRules'
@@ -167,7 +167,7 @@ export async function recognizeFoodWithModel(
     if (res.error) {
       const code: RecognitionErrorCode = res.error.includes('没有配置') || res.error.includes('缺少 base_url')
         ? 'not_configured'
-        : res.error.includes('连不上本地代理') ? 'network' : 'upstream'
+        : res.error.includes('连不上模型代理') ? 'network' : 'upstream'
       throw new FoodRecognitionError(res.error, code)
     }
     if (!res.text.trim()) {
@@ -175,7 +175,7 @@ export async function recognizeFoodWithModel(
     }
     const check = validateRecognitionText(res.text)
     if (!check.items.length) {
-      throw new FoodRecognitionError(check.error, 'invalid_output', check.warnings)
+      throw new FoodRecognitionError(check.error, check.errorCode, check.warnings)
     }
     return {
       items: check.items,
@@ -264,7 +264,7 @@ async function recognizeLocallyNow(dataUrl: string, signal?: AbortSignal): Promi
     const items = [...merged.values()].sort((a, b) => b.confidence - a.confidence)
     if (!items.length) {
       throw new FoodRecognitionError(
-        `这张照片里没有认出可对照的食物。本机模型只覆盖 ${LOCAL_CLASS_COUNT} 类常见食物，可以换一张照片或手动补录。`,
+        `本机识别未找到支持的食物，仅支持 ${LOCAL_CLASS_COUNT} 种。`,
         'empty'
       )
     }
@@ -272,7 +272,7 @@ async function recognizeLocallyNow(dataUrl: string, signal?: AbortSignal): Promi
       items,
       provider: 'local',
       model: LOCAL_MODEL_LABEL,
-      warnings: ['本机模型只覆盖 9 类常见食物，份量与营养无法从照片得出，留给后续补充。']
+      warnings: []
     }
   } catch (err) {
     if (err instanceof FoodRecognitionError) throw err
@@ -287,6 +287,7 @@ export interface RecognitionValidation {
   items: RecognizedFood[]
   warnings: string[]
   error: string
+  errorCode?: 'empty'
 }
 
 /** 模型输出必须先过这一层：名称、类别、置信度、不确定标记都要有，否则不生成记录。 */
@@ -304,9 +305,12 @@ export function validateRecognitionObject(raw: unknown): RecognitionValidation {
     return { items: [], warnings, error: '识别结果不是 JSON 对象，没有生成记录。' }
   }
   const obj = raw as Record<string, unknown>
-  const rawItems = Array.isArray(obj.items) ? obj.items : Array.isArray(obj.foods) ? obj.foods : []
+  const rawItems = Array.isArray(obj.items) ? obj.items : Array.isArray(obj.foods) ? obj.foods : null
+  if (!rawItems) {
+    return { items: [], warnings, error: 'AI 返回的格式缺少食物列表。' }
+  }
   if (!rawItems.length) {
-    return { items: [], warnings, error: '模型没有返回任何食物条目，没有生成记录。' }
+    return { items: [], warnings, error: 'AI 没有识别到食物。', errorCode: 'empty' }
   }
   if (rawItems.length > 12) warnings.push('模型返回的条目超过 12 个，只保留前 12 个。')
 
@@ -327,8 +331,10 @@ export function validateRecognitionObject(raw: unknown): RecognitionValidation {
     }
 
     // 置信度是必填项：缺失时不能用一个编造的数字补上
-    const confidenceRaw = typeof row.confidence === 'number' ? row.confidence : Number(row.confidence)
-    let confidence = confidenceRaw
+    const rawConfidence = row.confidence
+    let confidence = typeof rawConfidence === 'number' || (typeof rawConfidence === 'string' && rawConfidence.trim())
+      ? Number(rawConfidence)
+      : NaN
     if (Number.isFinite(confidence) && confidence > 1 && confidence <= 100) confidence = confidence / 100
     if (!Number.isFinite(confidence) || confidence < 0 || confidence > 1) {
       warnings.push(`「${name}」缺少有效的置信度，已忽略。`)

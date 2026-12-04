@@ -3,6 +3,7 @@ import vue from '@vitejs/plugin-vue'
 import { fileURLToPath, URL } from 'node:url'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { readFileSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 
 /**
  * 本地模型代理：浏览器直连第三方 OpenAI 兼容接口基本都会被 CORS 拦掉，
@@ -163,9 +164,13 @@ function llmProxy(defaults: DefaultLlm): Plugin {
 }
 
 export default defineConfig(({ mode }) => {
-  // 优先读真实环境变量（部署时用），其次读 .env.local（本机开发用）
-  const fileEnv = loadEnv(mode, process.cwd(), '')
-  const pick = (key: string): string => process.env[key] ?? fileEnv[key] ?? ''
+  const webRoot = dirname(fileURLToPath(import.meta.url))
+  // 从应用目录读配置。由仓库根目录启动时，也兼容启动目录里的配置。
+  const fileEnv = loadEnv(mode, webRoot, '')
+  const launchEnv = webRoot === process.cwd() ? {} : loadEnv(mode, process.cwd(), '')
+  // 地址、模型和密钥使用同一份文件配置，避免把另一份配置的密钥补给当前地址。
+  const llmEnv = 'LLM_DEFAULT_BASE_URL' in fileEnv || 'LLM_DEFAULT_MODEL' in fileEnv ? fileEnv : launchEnv
+  const pick = (key: string): string => process.env[key] ?? llmEnv[key] ?? ''
   const defaults = {
     baseUrl: pick('LLM_DEFAULT_BASE_URL').trim().replace(/\/+$/, ''),
     apiKey: pick('LLM_DEFAULT_API_KEY'),
@@ -187,7 +192,7 @@ export default defineConfig(({ mode }) => {
     name: 'twopoles-dev-mock-worker',
     apply: 'serve',
     configureServer(server) {
-      if (pick('VITE_API_MOCK') !== 'true') return
+      if ((process.env.VITE_API_MOCK ?? fileEnv.VITE_API_MOCK ?? launchEnv.VITE_API_MOCK) !== 'true') return
       server.middlewares.use('/mockServiceWorker.js', (_req, res) => {
         res.setHeader('Content-Type', 'application/javascript')
         res.end(readFileSync(new URL('./node_modules/msw/lib/mockServiceWorker.js', import.meta.url)))

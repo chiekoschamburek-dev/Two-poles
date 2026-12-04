@@ -823,6 +823,7 @@ export const useAppStore = defineStore('app', () => {
   const llmConfig = ref<LlmConfig>({ baseUrl: '', apiKey: '', model: '' })
   /** 服务端默认模型（保底）：只有状态，没有密钥 */
   const llmDefault = ref<LlmDefaultStatus>({ ...NO_LLM_DEFAULT })
+  let llmStatusRequest: Promise<void> | null = null
   const planFeedbackText = ref('')
   const planDraftState = ref<PlanDraftState>({
     status: 'idle',
@@ -846,8 +847,13 @@ export const useAppStore = defineStore('app', () => {
   /** 自己的配置优先，没有就用服务端默认 */
   const planLlmReady = computed(() => canUseLlm(llmConfig.value, llmDefault.value))
 
-  async function refreshLlmStatus() {
-    llmDefault.value = await fetchLlmStatus()
+  function refreshLlmStatus() {
+    if (!llmStatusRequest) {
+      llmStatusRequest = fetchLlmStatus().then(status => {
+        llmDefault.value = status
+      }).finally(() => { llmStatusRequest = null })
+    }
+    return llmStatusRequest
   }
 
   function setLlmConfig(cfg: LlmConfig) {

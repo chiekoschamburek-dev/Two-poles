@@ -13,36 +13,37 @@
         <div class="dlg-body">
           <!-- 拍照 / 选图 -->
           <template v-if="view === 'capture'">
-            <div class="privacy" :class="{ upload: mode === 'cloud' }">
+            <div v-if="mode && !statusLoading" class="privacy" :class="{ upload: mode === 'cloud' }">
               <ShieldCheck :size="18" />
               <div>
                 <strong>{{ mode === 'cloud' ? '这张照片会发送到模型服务' : '照片只在本机识别' }}</strong>
                 <p v-if="mode === 'cloud'">
-                  识别服务：{{ cloudModelLabel }}。照片会发送到该服务用于本次识别；识别结果和可选的本机照片（缩略图 + 原图）会保存在这台设备。关闭本机照片时只保留识别结果。
+                  {{ cloudModelLabel }}。确认后可发送压缩照片进行识别。
                 </p>
                 <p v-else>
-                  照片只在浏览器里解码，不上传。识别结果和可选的本机照片（缩略图 + 原图）会保存在这台设备；关闭本机照片时只保留识别结果。本机模型只覆盖 {{ LOCAL_CLASS_COUNT }} 类常见食物，认不出时可手动补录。
+                  支持 {{ LOCAL_CLASS_COUNT }} 种常见食物，照片不会上传。
                 </p>
               </div>
             </div>
 
-            <div v-if="statusLoading" class="state checking">
+            <div v-if="statusLoading" class="state checking" role="status">
               <span class="spin" aria-hidden="true"></span>
-              <p>正在检查模型配置…</p>
+              <p>正在检查 AI 识别服务…</p>
             </div>
 
             <template v-else>
-              <p v-if="proxyFallback" class="alert" role="alert">
-                线上模型代理未生效：/api/llm/* 返回了页面而不是接口。
-                <span>请确认 ESA 函数入口（apps/api/llm.js）已发布；本次可以先用本机识别或手动补录。</span>
-              </p>
+              <div v-if="!cloudAvailable" class="fallback-row">
+                <span role="status">{{ cloudStatusMessage }}</span>
+                <button type="button" class="text-btn" @click="loadStatus">重新检查</button>
+              </div>
 
-              <div v-if="cloudAvailable" class="mode-tabs" role="group" aria-label="选择识别方式">
-                <button type="button" :class="{ on: mode === 'cloud' }" :aria-pressed="mode === 'cloud'" @click="setMode('cloud')">
-                  模型识别
+              <div class="mode-tabs" role="group" aria-label="选择识别方式">
+                <button type="button" :class="{ on: mode === 'cloud' }" :aria-pressed="mode === 'cloud'"
+                  :disabled="!cloudAvailable" @click="setMode('cloud')">
+                  AI 识别
                 </button>
                 <button type="button" :class="{ on: mode === 'local' }" :aria-pressed="mode === 'local'" @click="setMode('local')">
-                  仅本机识别
+                  本机识别 · {{ LOCAL_CLASS_COUNT }} 种食物
                 </button>
               </div>
 
@@ -59,7 +60,7 @@
                 </div>
               </div>
 
-              <div v-else class="capture-actions">
+              <div v-else-if="mode" class="capture-actions">
                 <BaseButton size="lg" :icon="Camera" :disabled="blocked" @click="startCamera">拍照</BaseButton>
                 <BaseButton variant="secondary" size="lg" :icon="Image" :disabled="blocked" @click="pickFile">选择图片</BaseButton>
               </div>
@@ -71,13 +72,13 @@
                 <span>可以改为「选择图片」或「手动补录」。</span>
               </p>
 
-              <div class="fallback-row">
-                <button type="button" class="text-btn" @click="startManual">手动补录</button>
-                <span>相机不可用、权限被拒或不想拍照时使用；只需填食物名称。</span>
-              </div>
             </template>
 
-            <input ref="fileEl" type="file" accept="image/*" class="file-input" @change="onFile" />
+            <div class="fallback-row">
+              <button type="button" class="text-btn" @click="startManual">手动补录</button>
+            </div>
+
+            <input ref="fileEl" type="file" accept="image/*" class="file-input" :disabled="blocked" @change="onFile" />
           </template>
 
           <!-- 处理中 -->
@@ -100,12 +101,11 @@
               <li v-for="w in warnings" :key="w">{{ w }}</li>
             </ul>
             <div class="err-actions">
-              <BaseButton v-if="prepared" size="sm" :icon="RotateCcw" @click="retry">重试识别</BaseButton>
+              <BaseButton v-if="prepared && (mode !== 'local' || analysisErrorCode !== 'empty')" size="sm" :icon="RotateCcw" @click="retry">重试识别</BaseButton>
               <BaseButton v-if="mode === 'cloud' && prepared" variant="secondary" size="sm" @click="useLocal">改用本机识别</BaseButton>
               <BaseButton variant="secondary" size="sm" @click="backToCapture">换一张</BaseButton>
               <BaseButton variant="ghost" size="sm" :icon="PenLine" @click="startManual">手动补录</BaseButton>
             </div>
-            <small>失败时不会生成记录，也不会用猜测补齐。</small>
             <small v-if="mode === 'cloud'">如果设置页的模型不支持图片输入，请换一个支持图片的模型，或改用本机识别/手动补录。</small>
           </div>
 
@@ -300,7 +300,7 @@ import {
   recognizeFoodWithModel,
   recognizeLocally
 } from '@/services/foodRecognition'
-import type { FoodRecognitionResult, RecognizedFood } from '@/services/foodRecognition'
+import type { FoodRecognitionResult, RecognitionErrorCode, RecognitionProvider, RecognizedFood } from '@/services/foodRecognition'
 import { canUseLlm, usingDefault } from '@/services/llm'
 import { saveMealPhoto } from '@/services/mealPhotos'
 import { lockBodyScroll, unlockBodyScroll } from '@/services/scrollLock'
@@ -341,11 +341,12 @@ const UNIT_OPTIONS = Object.keys(UNIT_GRAMS)
 
 const view = ref<View>('capture')
 const statusLoading = ref(false)
-const mode = ref<'cloud' | 'local'>('local')
+const mode = ref<RecognitionProvider | null>(null)
 const consent = ref(false)
 const cameraActive = ref(false)
 const cameraError = ref('')
 const analysisError = ref('')
+const analysisErrorCode = ref<RecognitionErrorCode | null>(null)
 const warnings = ref<string[]>([])
 const prepared = ref('')
 const items = ref<EditableItem[]>([])
@@ -384,9 +385,12 @@ const cloudModelLabel = computed(() => {
   try { host = new URL(store.llmConfig.baseUrl).host } catch { /* 没填完整时只显示模型名 */ }
   return host ? `${name}（${host}）` : name
 })
-const blocked = computed(() => mode.value === 'cloud' && !consent.value)
-/** /api/llm/* 没进 ESA 函数，而是被静态托管回退成 index.html */
-const proxyFallback = computed(() => store.llmDefault.route === 'spa-fallback')
+const blocked = computed(() => statusLoading.value || !mode.value || (mode.value === 'cloud' && !consent.value))
+const cloudStatusMessage = computed(() => {
+  if (store.llmDefault.route === 'ok') return '尚未配置 AI 识别服务。'
+  if (store.llmDefault.route === 'spa-fallback') return '当前站点未接通 AI 识别服务。'
+  return '暂时连不上 AI 识别服务。'
+})
 const isTodayDate = computed(() => props.date === toISODate(new Date()))
 const showEnergyEstimate = computed(() => store.privacy.showEnergyEstimate)
 const recognizedModel = computed(() => {
@@ -472,7 +476,7 @@ function reset() {
   window.addEventListener('keydown', onKeydown)
   view.value = props.initialView === 'manual' ? 'manual' : 'capture'
   statusLoading.value = false
-  mode.value = 'local'
+  mode.value = null
   consent.value = false
   cameraError.value = ''
   analysisError.value = ''
@@ -497,23 +501,30 @@ function reset() {
 }
 
 async function loadStatus() {
+  const session = ++runId
+  stopCamera()
   statusLoading.value = true
   if (usingDefault(store.llmConfig) && !store.llmDefault.available) {
     await store.refreshLlmStatus()
   }
-  if (!props.open) return
-  mode.value = canUseLlm(store.llmConfig, store.llmDefault) ? 'cloud' : 'local'
+  if (!props.open || session !== runId) return
+  if (!mode.value && cloudAvailable.value) mode.value = 'cloud'
   statusLoading.value = false
 }
 
-function setMode(next: 'cloud' | 'local') {
+function setMode(next: RecognitionProvider) {
   if (next === 'cloud' && !cloudAvailable.value) return
+  if (mode.value === next) return
+  runId++
   stopCamera()
   cameraError.value = ''
+  consent.value = false
   mode.value = next
 }
 
 function startManual() {
+  runId++
+  statusLoading.value = false
   stopCamera()
   originalPhoto.value = null
   view.value = 'manual'
@@ -626,8 +637,8 @@ async function onFile(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
-  if (!file) return
-  const session = runId
+  if (!file || blocked.value) return
+  const session = ++runId
   originalPhoto.value = file
   prepared.value = ''
   analysisError.value = ''
@@ -709,6 +720,7 @@ function stopCamera() {
 }
 
 async function captureFrame() {
+  if (blocked.value) return
   const video = videoEl.value
   if (!video || !video.videoWidth || !video.videoHeight) {
     cameraError.value = '相机画面还没准备好，请稍等一秒再拍。'
@@ -724,6 +736,7 @@ async function captureFrame() {
     return
   }
   ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+  const session = ++runId
   stopCamera()
   try {
     // toDataURL 是同步编码，手机上会卡住整页；改用异步 toBlob
@@ -732,10 +745,11 @@ async function captureFrame() {
       10_000,
       '照片编码超时，请重试或改用「选择图片」。'
     )
-    if (!props.open) return
+    if (!props.open || session !== runId) return
     originalPhoto.value = dataUrl
     void analyze(dataUrl)
   } catch (err) {
+    if (!props.open || session !== runId) return
     cameraError.value = err instanceof FoodRecognitionError
       ? err.message
       : '浏览器无法生成这张照片，请改用「选择图片」。'
@@ -743,6 +757,7 @@ async function captureFrame() {
 }
 
 async function analyze(dataUrl: string) {
+  if (blocked.value) return
   activeRequest?.abort()
   const controller = new AbortController()
   activeRequest = controller
@@ -793,6 +808,7 @@ function cancelProcessing() {
 }
 
 function fail(err: unknown) {
+  analysisErrorCode.value = err instanceof FoodRecognitionError ? err.code : null
   if (err instanceof FoodRecognitionError) {
     analysisError.value = err.message
     warnings.value = err.warnings
@@ -834,7 +850,8 @@ function backToCapture() {
   formError.value = ''
   typeEditing.value = false
   editorOpen.value = false
-  if (!cloudAvailable.value) mode.value = 'local'
+  if (mode.value === 'cloud' && !cloudAvailable.value) mode.value = null
+  if (!mode.value) void loadStatus()
 }
 
 function requestClose() {
@@ -949,6 +966,7 @@ async function save() {
 .privacy p{margin:4px 0 0;font-size:11.5px;line-height:1.7;color:var(--color-text-secondary)}
 .mode-tabs{display:inline-flex;align-self:start;padding:3px;border-radius:10px;background:var(--color-neutral-soft);box-shadow:inset 0 0 0 1px var(--color-border)}
 .mode-tabs button{padding:7px 13px;border-radius:8px;font-size:12px;font-weight:600;color:var(--color-text-secondary)}
+.mode-tabs button:disabled{opacity:.5;cursor:default}
 .mode-tabs button.on{background:var(--color-card);color:var(--color-ink);box-shadow:0 1px 4px rgba(21,24,27,.12),inset 0 0 0 1px var(--color-border)}
 .consent{display:flex;align-items:flex-start;gap:9px;font-size:12px;line-height:1.6;color:var(--color-text-secondary);padding:10px 12px;border-radius:var(--radius-sm);background:var(--color-neutral-soft)}
 .consent input{margin-top:2px;width:15px;height:15px;accent-color:var(--color-accent);flex:none}
