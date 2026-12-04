@@ -136,8 +136,8 @@ export function usePoseCamera() {
       const { landmarks: landmarks_, metrics } = await currentEngine.detect(bitmap, ts)
       if (seq !== startSeq || currentEngine !== engine) return
       applyMetrics(metrics)
-      sample.value = { ...metrics, timestamp: ts }
       landmarks.value = landmarks_
+      sample.value = { ...metrics, timestamp: ts }
       draw(landmarks_)
       delegate.value = currentEngine.state.delegate
       runsIn.value = currentEngine.state.runsIn

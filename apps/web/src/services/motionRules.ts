@@ -307,7 +307,6 @@ const runningSideRules: MotionRule[] = [
       if (!gait) return []
       return [
         { id: 'metric-gait-cycles', label: '步态周期', value: gait.cycles },
-        { id: 'metric-cadence', label: '步频', value: gait.cadence ?? '—', unit: '步/分' },
         { id: 'metric-contact-time', label: '触地时间（代理）', value: seconds(gait.contactTimeMs), unit: '秒' },
         { id: 'metric-contact-diff', label: '左右触地时间差（代理）', value: seconds(gait.contactTimeDiffMs), unit: '秒' },
         { id: 'metric-vertical', label: '垂直振幅（代理）', value: gait.verticalOscillation === null ? '—' : round2(gait.verticalOscillation), unit: '（髋部波动/躯干长）' }
@@ -420,7 +419,6 @@ const walkMetricRules: MotionRule[] = [
       if (!gait) return []
       return [
         { id: 'metric-gait-cycles', label: '步态周期', value: gait.cycles },
-        { id: 'metric-cadence', label: '步频', value: gait.cadence ?? '—', unit: '步/分' },
         { id: 'metric-contact-time', label: '触地时间（代理）', value: seconds(gait.contactTimeMs), unit: '秒' },
         { id: 'metric-vertical', label: '垂直振幅（代理）', value: gait.verticalOscillation === null ? '—' : round2(gait.verticalOscillation), unit: '（髋部波动/躯干长）' }
       ]

@@ -1,23 +1,18 @@
 import { ref, onUnmounted } from 'vue'
+import { useMotionAnalysisProcess, type MotionScanPass } from './useMotionAnalysisProcess'
 import { createMainThreadPoseEngine, createPoseEngine } from './poseEngine'
 import type { PoseEngine } from './poseEngine'
 import { POSE_MODEL_PATHS, POSE_ASSETS_HINT } from './poseLandmarkerFactory'
 import { isPoseTimeoutError, poseInputSize } from '@/services/analysisRuntime'
 import {
-  analyzeMotion,
   extractMotionFrame,
-  precheckMotion,
   type MotionFrame
 } from '@/services/motionAnalysis'
-import { estimateGaitEvents } from '@/services/motion-engine/temporal/gait'
-import { recognizeAction } from '@/services/motion-engine/recognition/actions'
 import { templateFor } from '@/services/motionTemplates'
-import {
-  coarseGridTimes,
-  fineGridTimes,
-  planAnalysisWindow,
-  type AnalysisWindowPlan
-} from '@/services/motion-engine/pipeline/precheck'
+import { coarseGridTimes, fineGridTimes } from '@/services/motion-engine/pipeline/precheck'
+import { ANALYSIS_FPS, COARSE_FPS, GAIT_FPS, RUNNING_MAX_SECONDS, planPrecheckSampling } from '@/services/motion-engine/pipeline/sampling'
+import { evaluatePrecheck, motionTraceVersions, prepareAnalysis, type MotionTrace, type SampledMotionFrames } from '@/services/motion-engine/pipeline/trace'
+import { createPoseTrackFilter } from '@/services/motion-engine/pose/track'
 import { mostActiveSpan } from '@/services/motion-engine/temporal/activeWindow'
 import type { MotionEnergyFrame } from '@/services/motion-engine/temporal/activeWindow'
 import type {
@@ -34,17 +29,9 @@ const MAX_BYTES = 200 * 1024 * 1024
 const MIN_DURATION_SECONDS = 1
 const MAX_DURATION_SECONDS = 60
 
-/**
- * V2 采样策略：全片 5fps 粗扫 → 活跃区间 15fps 精扫（步态候选 30fps）。
- * 粗扫点刻意落在 15fps 网格上，精扫时直接命中缓存，总推理次数不超过 V1。
- */
-const COARSE_FPS = 5
-/** 计次/静态保持的精扫帧率；15fps 足够覆盖 minStageMs=200ms 的状态机 */
-const ANALYSIS_FPS = 15
-/** 步态事件需要更高时间分辨率 */
-const GAIT_FPS = 30
-const RUNNING_MAX_SECONDS = 20
 const SEEK_TIMEOUT_MS = 4000
+const VIEW_NAMES: Record<AnalysisView, string> = { side: '侧面', front: '正面', oblique: '斜侧' }
+type PreviewFrame = (input: OffscreenCanvas | HTMLCanvasElement) => void
 
 export type VideoAnalysisErrorCode =
   | 'invalid-type' | 'too-large' | 'too-long' | 'too-short'
@@ -64,42 +51,58 @@ export interface VideoMeta {
 
 interface AnalysisPlanState {
   range: { startMs: number; endMs: number; source: string }
-  fps: number
-  frames: MotionFrame[]
   coarseTimes: number[]
   energy: MotionEnergyFrame[]
-  durationMs: number
 }
 
-function waitEvent(target: HTMLVideoElement, name: 'loadedmetadata' | 'loadeddata', timeoutMs: number, message: string): Promise<void> {
+function mediaReadError(element: HTMLVideoElement): VideoAnalysisError {
+  return new VideoAnalysisError('decode', element.error?.code === MediaError.MEDIA_ERR_DECODE
+    ? '视频已经打开，但有画面解码失败。请检查原文件，或尝试使用 H.264 MP4。'
+    : '浏览器无法打开这个视频。请确认文件完整，或尝试使用 H.264 MP4。')
+}
+
+function waitForMedia(
+  target: HTMLVideoElement, event: 'loadedmetadata' | 'loadeddata' | 'seeked',
+  timeoutMs: number, timeoutError: VideoAnalysisError, start?: () => void
+): Promise<void> {
+  if (target.error) return Promise.reject(mediaReadError(target))
+  if ((event === 'loadedmetadata' && target.readyState >= HTMLMediaElement.HAVE_METADATA)
+    || (event === 'loadeddata' && target.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA)) return Promise.resolve()
   return new Promise((resolve, reject) => {
-    let settled = false
     const timer = window.setTimeout(() => {
-      if (settled) return
-      settled = true
       cleanup()
-      reject(new VideoAnalysisError('decode', message))
+      reject(timeoutError)
     }, timeoutMs)
     const done = () => {
-      if (settled) return
-      settled = true
       cleanup()
       resolve()
     }
     const fail = () => {
-      if (settled) return
-      settled = true
       cleanup()
-      reject(new VideoAnalysisError('decode', '视频无法解码，请转码为 H.264 MP4 后重试'))
+      reject(mediaReadError(target))
     }
     function cleanup() {
       window.clearTimeout(timer)
-      target.removeEventListener(name, done)
+      target.removeEventListener(event, done)
       target.removeEventListener('error', fail)
     }
-    target.addEventListener(name, done)
+    target.addEventListener(event, done)
     target.addEventListener('error', fail)
+    try {
+      start?.()
+    } catch {
+      fail()
+    }
   })
+}
+
+function seekMedia(element: HTMLVideoElement, seconds: number, readingDuration = false): Promise<void> {
+  if (!element.seeking && Math.abs(element.currentTime - seconds) < 0.0005
+    && element.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) return Promise.resolve()
+  const message = readingDuration ? '这个 WebM 缺少时长信息，浏览器也无法定位到文件末尾。可尝试使用可拖动进度的版本。'
+    : '已经读到视频，但定位到目标画面超时，请重试。'
+  return waitForMedia(element, 'seeked', readingDuration ? 15000 : SEEK_TIMEOUT_MS,
+    new VideoAnalysisError('seek-timeout', message), () => { element.currentTime = seconds })
 }
 
 export function useVideoAnalysis() {
@@ -107,6 +110,8 @@ export function useVideoAnalysis() {
   const progress = ref(0)
   const statusText = ref('')
   const duration = ref(0)
+  const process = useMotionAnalysisProcess()
+  let captureQueue = Promise.resolve()
 
   let video: HTMLVideoElement | null = null
   let objectUrl = ''
@@ -117,10 +122,11 @@ export function useVideoAnalysis() {
   /** 最近一次全帧分析的原始帧；供本机留存与事件流用，视频本身仍然丢弃 */
   let lastFrames: MotionFrame[] = []
   let lastFps = 0
+  let trace: MotionTrace | null = null
   /** 本次视频的预检规划；改动作/改视角时复用它，不重新解码整段视频 */
   let lastPlan: AnalysisPlanState | null = null
   /**
-   * 逐帧推理缓存：键为毫秒时间戳。粗扫帧与精扫帧共用同一份，
+   * 逐帧推理缓存：键为毫秒时间戳。精扫前清除粗扫帧，
    * 改动作/改视角只补推理缺的帧（验收要求"缓存改判 < 50ms"的前提）。
    */
   const frameCache = new Map<number, MotionFrame>()
@@ -148,11 +154,30 @@ export function useVideoAnalysis() {
     }
   }
 
+  async function showProcessStep(seq?: number) {
+    if (document.visibilityState === 'visible') {
+      await new Promise<void>(resolve => {
+        // Let the browser paint the new stage before starting synchronous work.
+        const frame = window.requestAnimationFrame(() => {
+          window.clearTimeout(fallback)
+          window.setTimeout(resolve, 0)
+        })
+        const fallback = window.setTimeout(() => {
+          window.cancelAnimationFrame(frame)
+          resolve()
+        }, 80)
+      })
+    }
+    throwIfCancelled(seq)
+  }
+
   function resetAnalysisState() {
+    process.reset()
     frameCache.clear()
     lastPlan = null
     lastFrames = []
     lastFps = 0
+    trace = null
     stats.inferences = 0
     stats.cacheHits = 0
   }
@@ -187,13 +212,14 @@ export function useVideoAnalysis() {
   async function prepare(file: File): Promise<VideoMeta> {
     validateFile(file)
     cancelled = true
-    runSeq++
+    const seq = ++runSeq
     releaseVideo()
     if (objectUrl) {
       URL.revokeObjectURL(objectUrl)
       objectUrl = ''
     }
     resetAnalysisState()
+    process.start('read')
     // 换视频时 tracker 也要重置：上一段视频的主体状态会污染新视频的首帧
     resetPoseTracker()
     cancelled = false
@@ -206,31 +232,57 @@ export function useVideoAnalysis() {
     objectUrl = URL.createObjectURL(file)
     element.src = objectUrl
     video = element
-    await waitEvent(element, 'loadedmetadata', 15000, '视频元数据读取失败，请确认文件完整')
-    await waitEvent(element, 'loadeddata', 15000, '视频画面无法读取，请转码为 H.264 MP4 后重试')
-    const seconds = element.duration
-    if (!Number.isFinite(seconds) || seconds <= 0) {
-      throw new VideoAnalysisError('decode', '读不到视频时长，请换一个文件')
+    await waitForMedia(element, 'loadedmetadata', 15000, new VideoAnalysisError('decode', '读取视频信息超时，请确认文件完整。'))
+    throwIfCancelled(seq)
+    if (!element.videoWidth || !element.videoHeight) {
+      throw new VideoAnalysisError('decode', '文件里没有可用的视频画面。')
     }
-    if (seconds > MAX_DURATION_SECONDS) {
-      throw new VideoAnalysisError('too-long', `视频时长 ${seconds.toFixed(0)} 秒，超过 60 秒上限，请裁剪后再试`)
+    await waitForMedia(element, 'loadeddata', 15000, new VideoAnalysisError('decode', '读取第一帧超时，请检查视频能否在当前浏览器播放。'))
+    throwIfCancelled(seq)
+
+    const isWebM = file.type.split(';')[0] === 'video/webm' || /\.webm$/i.test(file.name)
+    const probeDuration = isWebM && element.duration === Infinity
+    if (probeDuration) {
+      // 流式录制的 WebM 可能没写时长。对于本地文件，尝试定位到允许分析的片长之外，
+      // 支持未索引 WebM 的浏览器会在遇到文件末尾后更新时长。
+      statusText.value = '正在确定 WebM 的时长……'
+      await seekMedia(element, MAX_DURATION_SECONDS + 1, true)
+      throwIfCancelled(seq)
+    }
+    const seconds = element.duration
+    if (seconds > MAX_DURATION_SECONDS && (Number.isFinite(seconds) || (probeDuration && element.currentTime > MAX_DURATION_SECONDS))) {
+      throw new VideoAnalysisError('too-long', '视频超过 60 秒上限，请裁剪后再试。')
+    }
+    if (!Number.isFinite(seconds) || seconds <= 0) {
+      throw new VideoAnalysisError('decode', '读不到视频的完整时长，请使用可以拖动进度的视频文件。')
     }
     if (seconds < MIN_DURATION_SECONDS) {
       throw new VideoAnalysisError('too-short', '视频太短，请至少拍摄 1 秒')
     }
+    if (probeDuration) {
+      await seekMedia(element, 0)
+      throwIfCancelled(seq)
+    }
     duration.value = seconds
     statusText.value = ''
+    process.finish(`${element.videoWidth} × ${element.videoHeight} · ${seconds.toFixed(1)} 秒`)
     return { duration: seconds, width: element.videoWidth, height: element.videoHeight }
   }
 
-  async function ensureEngine(): Promise<PoseEngine> {
+  async function ensureEngine(seq?: number): Promise<PoseEngine> {
     if (engine) return engine
+    let next: PoseEngine
     try {
-      engine = await createPoseEngine(MODEL_PATHS)
+      next = await createPoseEngine(MODEL_PATHS)
     } catch (err) {
       throw new VideoAnalysisError('model', `端侧姿态模型加载失败：${(err as Error)?.message || '未知错误'}。${POSE_ASSETS_HINT}后重试`)
     }
-    return engine
+    if (cancelled || (seq !== undefined && seq !== runSeq)) {
+      next.close()
+      throwIfCancelled(seq)
+    }
+    engine = next
+    return next
   }
 
   /**
@@ -247,42 +299,8 @@ export function useVideoAnalysis() {
   function seekTo(target: number): Promise<void> {
     const element = video
     if (!element) return Promise.reject(new VideoAnalysisError('decode', '视频尚未准备好'))
-    const el = element
-    const clamped = Math.max(0, Math.min(target, Math.max(0, el.duration - 0.001)))
-    if (Math.abs(el.currentTime - clamped) < 0.0005 && el.readyState >= 2) return Promise.resolve()
-    return new Promise((resolve, reject) => {
-      let settled = false
-      const timer = window.setTimeout(() => {
-        if (settled) return
-        settled = true
-        cleanup()
-        reject(new VideoAnalysisError('seek-timeout', '视频定位超时，请重试'))
-      }, SEEK_TIMEOUT_MS)
-      const done = () => {
-        if (settled) return
-        settled = true
-        cleanup()
-        resolve()
-      }
-      const fail = () => {
-        if (settled) return
-        settled = true
-        cleanup()
-        reject(new VideoAnalysisError('decode', '视频解码失败，请转码为 H.264 MP4 后重试'))
-      }
-      function cleanup() {
-        window.clearTimeout(timer)
-        el.removeEventListener('seeked', done)
-        el.removeEventListener('error', fail)
-      }
-      el.addEventListener('seeked', done)
-      el.addEventListener('error', fail)
-      try {
-        el.currentTime = clamped
-      } catch {
-        fail()
-      }
-    })
+    const clamped = Math.max(0, Math.min(target, Math.max(0, duration.value - 0.001)))
+    return seekMedia(element, clamped)
   }
 
   /**
@@ -291,7 +309,7 @@ export function useVideoAnalysis() {
    * 的取帧时机不一致（连续 seek 时可能落后一帧），两条通道会因此拿到不同画面。
    */
   let analysisCanvas: OffscreenCanvas | HTMLCanvasElement | null = null
-  async function createAnalysisBitmap(): Promise<ImageBitmap> {
+  async function createAnalysisBitmap(preview?: PreviewFrame): Promise<ImageBitmap> {
     const element = video
     if (!element) throw new VideoAnalysisError('decode', '视频尚未准备好')
     const target = poseInputSize(element.videoWidth, element.videoHeight)
@@ -307,6 +325,7 @@ export function useVideoAnalysis() {
       CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null
     if (!context) throw new VideoAnalysisError('decode', '无法创建分析画布，请重试')
     context.drawImage(element, 0, 0, width, height)
+    preview?.(analysisCanvas)
     if (typeof (analysisCanvas as OffscreenCanvas).transferToImageBitmap === 'function') {
       return (analysisCanvas as OffscreenCanvas).transferToImageBitmap()
     }
@@ -338,35 +357,38 @@ export function useVideoAnalysis() {
     return next
   }
 
-  async function detectAt(timeSec: number, seq?: number): Promise<MotionFrame> {
+  async function detectAt(timeSec: number, seq?: number, preview?: PreviewFrame): Promise<MotionFrame> {
     if (!video) throw new VideoAnalysisError('decode', '视频尚未准备好')
     await seekTo(timeSec)
     throwIfCancelled(seq)
-    return detectCurrentFrame(Math.round(timeSec * 1000), seq)
+    return detectCurrentFrame(Math.round(timeSec * 1000), seq, preview)
   }
 
   /** 对"当前已呈现的这一帧"跑推理，不再 seek。detectAt 与排查入口共用 */
-  async function detectCurrentFrame(timeMs: number, seq?: number): Promise<MotionFrame> {
+  async function detectCurrentFrame(timeMs: number, seq?: number, preview?: PreviewFrame): Promise<MotionFrame> {
     if (!video) throw new VideoAnalysisError('decode', '视频尚未准备好')
     throwIfCancelled(seq)
     const aspect = video.videoWidth > 0 && video.videoHeight > 0
       ? video.videoWidth / video.videoHeight : undefined
-    const pose = await ensureEngine()
+    const pose = await ensureEngine(seq)
+    throwIfCancelled(seq)
     // 两个时钟刻意分开：engineClock 只喂 MediaPipe（趟内按真实帧间隔递增），
     // 帧记录用真实视频时间——状态机拿它判 minStageMs/minRepMs，绝不能是伪造时间。
     engineClock = Math.max(passBase + timeMs, engineClock + 1)
-    let bitmap = await createAnalysisBitmap()
+    let bitmap = await createAnalysisBitmap(preview)
     try {
+      if (preview) await showProcessStep(seq)
       const result = await pose.detect(bitmap, engineClock)
       return extractMotionFrame(result.landmarks, timeMs, aspect)
     } catch (err) {
       bitmap.close()
+      if (err instanceof VideoAnalysisError) throw err
       if (!isPoseTimeoutError(err)) {
         throw new VideoAnalysisError('model', `端侧推理失败：${(err as Error)?.message || '请重试'}`)
       }
       // 首帧把 GPU 图跑死：换 CPU 引擎重跑这一帧，别让整段分析直接失败
       const cpuEngine = await downgradeToCpuEngine(seq)
-      bitmap = await createAnalysisBitmap()
+      bitmap = await createAnalysisBitmap(preview)
       try {
         const result = await cpuEngine.detect(bitmap, engineClock)
         return extractMotionFrame(result.landmarks, timeMs, aspect)
@@ -384,42 +406,47 @@ export function useVideoAnalysis() {
   async function scanTimes(
     timesMs: number[],
     seq: number,
+    pass: MotionScanPass,
     onProgress?: (done: number, total: number) => void
-  ): Promise<MotionFrame[]> {
+  ): Promise<SampledMotionFrames> {
+    await captureQueue
+    throwIfCancelled(seq)
+    process.startScan(pass, timesMs.length)
+    if (pass.id === 'measure') await showProcessStep(seq)
+    const filterPose = createPoseTrackFilter()
     const frames: MotionFrame[] = []
+    const sources: SampledMotionFrames['sources'] = []
+    let reused = 0
+    let rejected = 0
     for (let index = 0; index < timesMs.length; index++) {
       throwIfCancelled(seq)
       const timeMs = timesMs[index]
       const cached = frameCache.get(timeMs)
       if (cached) {
         stats.cacheHits++
-        frames.push(cached)
+        reused++
+        const filtered = filterPose(cached)
+        process.reuse(pass, filtered)
+        frames.push(filtered)
+        sources.push('cache')
       } else {
-        const frame = await detectAt(timeMs / 1000, seq)
+        const preview: PreviewFrame | undefined = process.shouldPreview() || index === timesMs.length - 1
+          ? input => process.extracted(pass, timeMs, input) : undefined
+        const frame = await detectAt(timeMs / 1000, seq, preview)
+        throwIfCancelled(seq)
         frameCache.set(timeMs, frame)
         stats.inferences++
-        frames.push(frame)
+        const filtered = filterPose(frame)
+        if (preview) process.measured(pass, filtered)
+        frames.push(filtered)
+        sources.push('inference')
       }
+      if (frames[index].poseOutlier) rejected++
+      process.advance(index + 1, reused, rejected)
       onProgress?.(index + 1, timesMs.length)
     }
-    return frames
-  }
-
-  /** 粗扫判定"这是不是步态候选"：命中则精扫用 30fps，否则 15fps */
-  function gaitCandidateFor(coarseFrames: MotionFrame[], fps: number, templateId?: string) {
-    const events = estimateGaitEvents(coarseFrames, fps)
-    const recognition = recognizeAction(coarseFrames, fps)
-    const features = recognition.features
-    if (templateId && templateFor(templateId).kind === 'gait') {
-      return { candidate: true, events, recognition }
-    }
-    // V2：步幅周期（归一化踝抬升 + 自相关）优先；5fps 下周期估不出时，
-    // 再用"左右膝角同步性"兜底：交替步态的左右膝角相关天然很低。
-    const candidate = (events.method === 'periodicity'
-        && (events.periodicityR ?? 0) >= 0.3 && events.cycles >= 2)
-      || (features.kneeSync !== null && features.kneeSync <= 0.2
-        && (features.ankleLiftAmp ?? 0) >= 0.08)
-    return { candidate, events, recognition }
+    process.finish()
+    return { frames, sources }
   }
 
   /**
@@ -438,20 +465,17 @@ export function useVideoAnalysis() {
     try {
       const durationMs = Math.round(duration.value * 1000)
       const coarseTimes = coarseGridTimes(durationMs, COARSE_FPS)
-      const coarseFrames = await scanTimes(coarseTimes, seq, (done, total) => {
+      const wholeClip = { startMs: 0, endMs: durationMs, source: 'whole-clip' }
+      const coarse = await scanTimes(coarseTimes, seq, { id: 'coarse', fps: COARSE_FPS, range: wholeClip }, (done, total) => {
         progress.value = total ? 0.35 * done / total : 0.35
-        statusText.value = `正在粗扫全片 ${done} / ${total} 帧`
+        statusText.value = `正在寻找动作片段 ${done} / ${total} 帧`
       })
-      const plan: AnalysisWindowPlan = planAnalysisWindow(coarseFrames, COARSE_FPS, durationMs)
-      let range = plan.range
-      const gaitInfo = gaitCandidateFor(coarseFrames, COARSE_FPS, templateId)
-      const gaitCandidate = gaitInfo.candidate
-      if (gaitCandidate) {
-        // 跑姿只分析"最活跃的一段"（最多 20 秒），不再默认截取视频开头
-        const span = mostActiveSpan(plan.energy, { startMs: 0, endMs: durationMs }, Math.min(durationMs, RUNNING_MAX_SECONDS * 1000))
-        if (span) range = span
-      }
-      const fineFps = gaitCandidate ? GAIT_FPS : ANALYSIS_FPS
+      process.start('window')
+      await showProcessStep(seq)
+      const { range, fps: fineFps, energy, sampling } = planPrecheckSampling(coarse.frames, COARSE_FPS, durationMs, templateId)
+      const rangeLabel = `${(range.startMs / 1000).toFixed(1)}–${(range.endMs / 1000).toFixed(1)} 秒`
+      const selection = range.source === 'whole-clip' ? '按全片继续分析' : '根据关键点的变化选定区间'
+      process.finish(`${selection} · ${rangeLabel} · 加密至 ${fineFps} 帧/秒`)
       // 粗扫的 5fps 跳帧会让 tracker 状态和精扫完全脱节；精扫必须从干净 tracker 开始。
       // 粗扫帧也一并丢弃重采，否则缓存里那批帧仍带着串人/跳帧的痕迹。
       resetPoseTracker()
@@ -460,45 +484,36 @@ export function useVideoAnalysis() {
       // （MediaPipe 时序平滑失真，开头几秒姿态全错、整段少计重复）。
       beginPass()
       const fineTimes = fineGridTimes(range.startMs, range.endMs, fineFps, coarseTimes)
-      const frames = await scanTimes(fineTimes, seq, (done, total) => {
+      const finePass: MotionScanPass = { id: 'fine', fps: fineFps, range, action: templateId }
+      const fine = await scanTimes(fineTimes, seq, finePass, (done, total) => {
         progress.value = total ? 0.35 + 0.6 * done / total : 0.95
-        statusText.value = `正在精扫 ${(range.startMs / 1000).toFixed(1)}–${(range.endMs / 1000).toFixed(1)} 秒 ${done} / ${total} 帧`
+        statusText.value = `正在识别动作和拍摄角度 ${(range.startMs / 1000).toFixed(1)}–${(range.endMs / 1000).toFixed(1)} 秒 ${done} / ${total} 帧`
       })
-      lastPlan = { range, fps: fineFps, frames, coarseTimes, energy: plan.energy, durationMs }
-      lastFrames = frames
+      throwIfCancelled(seq)
+      lastPlan = { range, coarseTimes, energy }
+      lastFrames = fine.frames
       lastFps = fineFps
       progress.value = 1
-      statusText.value = '正在判定动作与视角'
-      const precheckResult = precheckMotion({
-        fps: fineFps,
-        frames,
-        range,
-        ...(templateId ? { templateId } : {})
-      })
-      // 采样与粗扫判别信息：界面不必展示，但评测/证据要能解释"为什么走了 15fps 或 30fps 分支"
-      return {
-        ...precheckResult,
-        sampling: {
-          coarseFps: COARSE_FPS,
-          fineFps,
-          gaitCandidate,
-          rangeSource: range.source,
-          coarseGait: {
-            cycles: gaitInfo.events.cycles,
-            cadence: gaitInfo.events.cadence,
-            periodSec: gaitInfo.events.periodSec,
-            method: gaitInfo.events.method,
-            periodicityR: gaitInfo.events.periodicityR
-          },
-          coarseRecognition: {
-            family: gaitInfo.recognition.family,
-            action: gaitInfo.recognition.action,
-            confident: gaitInfo.recognition.confident,
-            kneeSync: gaitInfo.recognition.features.kneeSync,
-            ankleLiftAmp: gaitInfo.recognition.features.ankleLiftAmp
-          }
-        }
+      statusText.value = '正在确认动作和拍摄角度'
+      process.start('recognize')
+      await showProcessStep(seq)
+      const sequence = { ...fine, fps: fineFps, range }
+      const { result: precheckResult, expected } = evaluatePrecheck(sequence, templateId)
+      const outcome: MotionPrecheckResult = { ...precheckResult, sampling }
+      const label = outcome.action ? templateFor(outcome.action).label : '动作未识别'
+      const viewLabel = outcome.view ? VIEW_NAMES[outcome.view] : '视角待确认'
+      process.finish(`${outcome.action && !outcome.actionConfident ? '疑似' : ''}${label} · ${viewLabel}`)
+      trace = {
+        schemaVersion: 1,
+        versions: motionTraceVersions,
+        durationMs,
+        coarse: { ...coarse, fps: COARSE_FPS, range: wholeClip },
+        precheck: { sequence, templateId, sampling: outcome.sampling, expected }
       }
+      return outcome
+    } catch (error) {
+      if (seq === runSeq) process.stop()
+      throw error
     } finally {
       if (seq === runSeq) {
         phase.value = 'idle'
@@ -542,14 +557,41 @@ export function useVideoAnalysis() {
         if (startMs !== range.startMs || endMs !== range.endMs) range = { ...range, startMs, endMs }
       }
       const times = fineGridTimes(range.startMs, range.endMs, fps, lastPlan?.coarseTimes ?? [])
-      statusText.value = `正在分析 ${(range.startMs / 1000).toFixed(1)}–${(range.endMs / 1000).toFixed(1)} 秒`
-      const frames = await scanTimes(times, seq, (done, total) => {
+      statusText.value = `正在跟踪关节 ${(range.startMs / 1000).toFixed(1)}–${(range.endMs / 1000).toFixed(1)} 秒`
+      const measurementPass: MotionScanPass = {
+        id: 'measure', fps, range, action, view, detail: `${template.label} · 按${VIEW_NAMES[view]}分析`
+      }
+      const sampled = await scanTimes(times, seq, measurementPass, (done, total) => {
         progress.value = total ? done / total : 1
-        statusText.value = `正在分析 ${(range.startMs / 1000).toFixed(1)}–${(range.endMs / 1000).toFixed(1)} 秒 ${done} / ${total} 帧`
+        statusText.value = `正在跟踪关节 ${(range.startMs / 1000).toFixed(1)}–${(range.endMs / 1000).toFixed(1)} 秒 ${done} / ${total} 帧`
       })
-      lastFrames = frames
+      // 最后一帧推理返回时用户可能已经点了取消；scanTimes 的循环入口检查不到
+      // “等待最后一帧期间”的取消，所以返回结果前必须再确认一次。
+      throwIfCancelled(seq)
+      lastFrames = sampled.frames
       lastFps = fps
-      return analyzeMotion({ action, view, fps, frames, range })
+      statusText.value = '正在计算动作测量结果……'
+      const sequence = { ...sampled, fps, range }
+      process.start('segment')
+      await showProcessStep(seq)
+      const prepared = prepareAnalysis(sequence, action, view)
+      process.segments.value = prepared.segments
+      process.finish()
+      process.start('report')
+      await showProcessStep(seq)
+      const { result, expected } = prepared.complete()
+      process.report.value = {
+        usableRatio: result.usableRatio,
+        metricCount: result.metrics.length,
+        findingCount: result.findings.length,
+        skippedCount: result.skippedRules?.length ?? 0
+      }
+      process.finish()
+      if (trace) trace = { ...trace, analysis: { sequence, action, view, expected } }
+      return result
+    } catch (error) {
+      if (seq === runSeq) process.stop()
+      throw error
     } finally {
       if (seq === runSeq) {
         phase.value = 'idle'
@@ -559,11 +601,13 @@ export function useVideoAnalysis() {
     }
   }
 
-  async function captureKeyframes(timesMs: number[]): Promise<(Blob | null)[]> {
+  async function captureFramesAt(timesMs: number[], seq: number): Promise<(Blob | null)[]> {
     const blobs: (Blob | null)[] = []
     for (const timeMs of timesMs) {
+      if (seq !== runSeq) break
       try {
         await seekTo(timeMs / 1000)
+        if (seq !== runSeq) break
         const element = video
         if (!element) {
           blobs.push(null)
@@ -587,9 +631,17 @@ export function useVideoAnalysis() {
     return blobs
   }
 
+  function captureKeyframes(timesMs: number[]) {
+    const seq = runSeq
+    const capture = captureQueue.then(() => captureFramesAt(timesMs, seq))
+    captureQueue = capture.then(() => undefined, () => undefined)
+    return capture
+  }
+
   function cancel() {
     cancelled = true
     runSeq++
+    process.stop()
     phase.value = 'idle'
     progress.value = 0
     statusText.value = ''
@@ -615,9 +667,10 @@ export function useVideoAnalysis() {
   onUnmounted(dispose)
 
   return {
-    phase, progress, statusText, duration, prepare, precheck, analyze, captureKeyframes, cancel, dispose,
+    phase, progress, statusText, duration, prepare, precheck, analyze, captureKeyframes, cancel, dispose, process,
     capturedFrames: () => lastFrames,
     capturedFps: () => lastFps,
+    capturedTrace: () => trace,
     /** 本次分析的采样统计：推理帧数 / 缓存命中。用于性能验收与排查 */
     scanStats: () => ({ ...stats }),
     /** 真实管线自己的推理后端状态（worker/GPU 还是回落 CPU）。评测/排查用 */

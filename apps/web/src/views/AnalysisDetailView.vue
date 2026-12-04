@@ -62,7 +62,6 @@
         :action="record.action"
         :fps="series?.fps ?? 15"
         :marker-times="markerTimes"
-        :interactive="false"
       />
 
       <BaseCard v-if="otherMetrics.length" class="panel">

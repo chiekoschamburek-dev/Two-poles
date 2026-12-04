@@ -1,26 +1,13 @@
 <template>
   <BaseCard class="panel kinematics">
-    <div class="kin-head">
-      <div class="kin-title">
-        <span class="micro">KINEMATICS</span>
-        <h2>运动学</h2>
-      </div>
-      <div class="kin-chips">
-        <span class="chip">SG {{ KINEMATICS_CONFIG.windowSec }}s · {{ KINEMATICS_CONFIG.order }}阶</span>
-        <span v-if="kinematics" class="chip" :class="{ warn: qualityPercent < 60 }">有效帧 {{ qualityPercent }}%</span>
-        <span v-if="sideLabel" class="chip">侧别 {{ sideLabel }}</span>
-      </div>
-    </div>
-
-    <dl v-if="kinMetrics.length" class="metrics">
-      <div v-for="metric in kinMetrics" :key="metric.id">
-        <dt>{{ metric.label }}</dt>
-        <dd>{{ metric.value }}<small v-if="metric.unit"> {{ metric.unit }}</small></dd>
-      </div>
-    </dl>
+    <h2>动作曲线</h2>
+    <MotionMetricCards
+      v-if="kinMetrics.length" class="kin-metrics" :metrics="kinMetrics" :action="action"
+      :primary-joint="kinematics?.primaryJoint"
+    />
 
     <div v-if="quantityOptions.length" class="switch-rows">
-      <div class="switch-group" role="group" aria-label="选择物理量">
+      <div class="switch-group" role="group" aria-label="选择要看的动作变化">
         <button
           v-for="item in quantityOptions"
           :key="item.id"
@@ -46,8 +33,14 @@
 
     <div v-if="hasCurrentData" class="curve-block">
       <div class="curve-head">
-        <strong>{{ title }}</strong>
-        <span>{{ unit }}</span>
+        <div>
+          <h3>{{ title }}</h3>
+          <p>{{ curveExplanation }}</p>
+        </div>
+        <div class="curve-meta">
+          <span v-if="dataLabel">{{ dataLabel }}</span>
+          <span>采样画面 {{ coverage }}% 可测</span>
+        </div>
       </div>
       <MotionCurve
         :points="currentSeries"
@@ -58,29 +51,27 @@
         :domain="domain"
         :zero-line="zeroLine"
         :digits="digits"
-        :interactive="interactive"
+        :describe="describePoint"
+        :can-replay="canReplay"
         @seek="$emit('seek', $event)"
       />
     </div>
-    <p v-else-if="kinematics || angles.length" class="muted small">这一段没有足够的有效帧，未计算该曲线。</p>
+    <p v-else class="muted small">这条曲线需要更多可测的画面。</p>
 
     <div v-if="repBars.length" class="rep-bars">
       <div class="rep-head">
-        <strong>组内{{ upLabel }}峰值角速度</strong>
+        <strong>每次{{ upLabel }}最快有多快</strong>
         <span>{{ repBars.length }} 次</span>
       </div>
       <div v-for="bar in repBars" :key="bar.index" class="rep-row">
         <span class="rep-label">第 {{ bar.index }} 次</span>
         <span class="rep-track"><i :style="{ width: `${bar.ratio * 100}%` }"></i></span>
-        <span class="rep-value">{{ bar.value.toFixed(1) }} °/s</span>
+        <span class="rep-value">{{ bar.value.toFixed(1) }} °/秒</span>
       </div>
-      <p class="note">只观察组内变化，不判断疲劳；节奏、幅度和拍摄角度变化也会影响数值。</p>
+      <p class="note">条越长，表示那一次的最快伸展速度越高。动作幅度和拍摄角度也会影响读数。</p>
     </div>
 
-    <p class="note">{{ note }}</p>
-    <p v-if="!kinematics" class="note warn">
-      逐帧运动学曲线不可用（可能未开启「保存动作数据」，或有效帧不足）；这条记录的结构化测量仍然保留。
-    </p>
+    <p v-if="methodNote" class="note">{{ methodNote }}</p>
   </BaseCard>
 </template>
 
@@ -88,6 +79,7 @@
 import { computed, ref, watch } from 'vue'
 import BaseCard from '@/components/common/BaseCard.vue'
 import MotionCurve from '@/components/analysis/MotionCurve.vue'
+import MotionMetricCards from '@/components/analysis/MotionMetricCards.vue'
 import { KINEMATICS_CONFIG, isKinematicsMetric } from '@/services/motionKinematics'
 import { configForAction } from '@/services/motionConfig'
 import type {
@@ -104,10 +96,10 @@ const props = withDefaults(defineProps<{
   action: AnalysisAction
   fps: number
   markerTimes?: number[]
-  interactive?: boolean
+  canReplay?: boolean
 }>(), {
   markerTimes: () => [],
-  interactive: true
+  canReplay: false
 })
 
 defineEmits<{ seek: [timeMs: number] }>()
@@ -117,12 +109,12 @@ type Joint = 'knee' | 'hip' | 'trunk'
 
 const QUANTITY_LABELS: Record<Quantity, string> = {
   angle: '角度',
-  angularVelocity: '角速度',
-  angularAcceleration: '角加速度',
-  linearVelocity: '线速度',
-  linearAcceleration: '线加速度'
+  angularVelocity: '弯伸快慢',
+  angularAcceleration: '弯伸速度变化',
+  linearVelocity: '髋部上下速度',
+  linearAcceleration: '髋部上下速度变化'
 }
-const JOINT_LABELS: Record<Joint, string> = { knee: '膝', hip: '髋', trunk: '躯干' }
+const JOINT_LABELS: Record<Joint, string> = { knee: '膝盖', hip: '髋关节', trunk: '上身' }
 const JOINT_ORDER: Joint[] = ['knee', 'hip', 'trunk']
 
 const kinMetrics = computed(() => props.metrics.filter(isKinematicsMetric))
@@ -132,20 +124,19 @@ const hasRawAngles = computed(() => props.angles.some(sample =>
 const hasKinematicAngles = computed(() => props.kinematics?.joints.some(joint =>
   joint.samples.some(sample => sample.angle !== null)) ?? false)
 const hasAngle = computed(() => hasRawAngles.value || hasKinematicAngles.value)
-const hasAngular = computed(() => props.kinematics?.joints.some(joint =>
-  joint.samples.some(sample => sample.angularVelocity !== null)) ?? false)
-const hasLinear = computed(() => props.kinematics?.linear?.samples.some(sample =>
-  sample.velocity !== null) ?? false)
-
 const availableQuantities = computed<Quantity[]>(() => {
   const list: Quantity[] = []
+  const joints = props.kinematics?.joints ?? []
+  const linear = props.kinematics?.linear?.samples ?? []
   if (hasAngle.value) list.push('angle')
-  if (hasAngular.value) list.push('angularVelocity', 'angularAcceleration')
-  if (hasLinear.value) list.push('linearVelocity', 'linearAcceleration')
+  if (joints.some(joint => joint.samples.some(sample => sample.angularVelocity !== null))) list.push('angularVelocity')
+  if (joints.some(joint => joint.samples.some(sample => sample.angularAcceleration !== null))) list.push('angularAcceleration')
+  if (linear.some(sample => sample.velocity !== null)) list.push('linearVelocity')
+  if (linear.some(sample => sample.acceleration !== null)) list.push('linearAcceleration')
   return list
 })
 
-const quantity = ref<Quantity>('angularVelocity')
+const quantity = ref<Quantity>('angle')
 const activeQuantity = computed<Quantity>({
   get: () => availableQuantities.value.includes(quantity.value)
     ? quantity.value
@@ -175,7 +166,8 @@ const availableJoints = computed<Joint[]>(() => {
   }
   const present = new Set<Joint>()
   for (const series of props.kinematics?.joints ?? []) {
-    if (series.samples.some(sample => sample.angularVelocity !== null)) present.add(series.joint)
+    const key = activeQuantity.value === 'angularAcceleration' ? 'angularAcceleration' : 'angularVelocity'
+    if (series.samples.some(sample => sample[key] !== null)) present.add(series.joint)
   }
   return JOINT_ORDER.filter(item => present.has(item))
 })
@@ -187,7 +179,11 @@ const activeJoint = computed<Joint>({
   set: value => { joint.value = value }
 })
 
-const quantityOptions = computed(() => availableQuantities.value.map(id => ({ id, label: QUANTITY_LABELS[id] })))
+const quantityOptions = computed(() => availableQuantities.value.map(id => ({
+  id,
+  label: activeJoint.value === 'trunk' && id === 'angularVelocity' ? '倾斜快慢'
+    : activeJoint.value === 'trunk' && id === 'angularAcceleration' ? '倾斜速度变化' : QUANTITY_LABELS[id]
+})))
 const jointOptions = computed(() => availableJoints.value.map(id => ({ id, label: JOINT_LABELS[id] })))
 
 const currentJoint = computed(() => props.kinematics?.joints.find(series => series.joint === activeJoint.value) ?? null)
@@ -236,12 +232,16 @@ const currentSeries = computed<{ timeMs: number; value: number | null }[]>(() =>
 })
 
 const hasCurrentData = computed(() => currentSeries.value.some(point => point.value !== null))
+const coverage = computed(() => {
+  const points = currentSeries.value
+  return points.length ? Math.round(points.filter(point => point.value !== null).length / points.length * 100) : 0
+})
 
 const unit = computed(() => {
   switch (activeQuantity.value) {
     case 'angle': return '°'
-    case 'angularVelocity': return '°/s'
-    case 'angularAcceleration': return '°/s²'
+    case 'angularVelocity': return '°/秒'
+    case 'angularAcceleration': return '°/秒²'
     case 'linearVelocity': return '躯干长/秒'
     default: return '躯干长/秒²'
   }
@@ -249,25 +249,57 @@ const unit = computed(() => {
 
 const digits = computed(() => activeQuantity.value === 'angle' ? 0 : isLinear.value ? 2 : 1)
 const zeroLine = computed(() => activeQuantity.value !== 'angle')
-const domain = computed<[number, number] | null>(() => activeQuantity.value === 'angle' ? [60, 180] : null)
+const domain = computed<[number, number] | null>(() =>
+  activeQuantity.value === 'angle' ? [0, activeJoint.value === 'trunk' ? 90 : 180] : null
+)
 
 const title = computed(() => {
-  if (activeQuantity.value === 'angle') return `${JOINT_LABELS[activeJoint.value]}角曲线`
-  if (activeQuantity.value === 'angularVelocity') return `${JOINT_LABELS[activeJoint.value]}角速度曲线`
-  if (activeQuantity.value === 'angularAcceleration') return `${JOINT_LABELS[activeJoint.value]}角加速度曲线`
-  return activeQuantity.value === 'linearVelocity' ? '髋部竖直速度曲线' : '髋部竖直加速度曲线'
+  if (isLinear.value) return activeQuantity.value === 'linearVelocity' ? '髋部上下移动有多快' : '髋部上下移动的速度怎样变化'
+  const body = JOINT_LABELS[activeJoint.value]
+  if (activeQuantity.value === 'angle') return body + (activeJoint.value === 'trunk' ? '倾斜了多少' : '弯曲了多少')
+  if (activeJoint.value === 'trunk') return '上身' + (activeQuantity.value === 'angularVelocity' ? '倾斜得有多快' : '倾斜速度怎样变化')
+  return body + (activeQuantity.value === 'angularVelocity' ? '弯曲或伸直有多快' : '弯伸速度怎样变化')
 })
 
-const activeValidRatio = computed(() => {
-  if (isLinear.value) return props.kinematics?.linear?.validRatio ?? 0
-  return currentJoint.value?.validRatio ?? 0
+const curveExplanation = computed(() => {
+  if (activeQuantity.value === 'angle') {
+    if (activeJoint.value === 'trunk') return '接近 0° 时上身接近竖直。数值越大，倾斜越明显。'
+    if (activeJoint.value === 'hip') return '角度越小，大腿和上身越靠近。'
+    return '角度越小，膝盖越弯。腿伸直时接近 180°。'
+  }
+  if (activeQuantity.value === 'linearVelocity') return '零线上方在上升，下方在下降。离零线越远，移动越快。'
+  if (activeQuantity.value === 'linearAcceleration') return '零线上方表示速度正朝上变化，比如上升变快或下降变慢。下方表示朝下变化。'
+  if (activeQuantity.value === 'angularAcceleration') {
+    return activeJoint.value === 'trunk'
+      ? '零线上方表示速度朝更倾斜的方向变化，下方表示朝回正的方向变化。'
+      : '零线上方表示速度朝伸直方向变化，下方表示朝弯曲方向变化。实际在弯还是伸，可看「弯伸快慢」。'
+  }
+  return activeJoint.value === 'trunk'
+    ? '零线上方表示倾斜增大，下方表示上身正在回正。离零线越远，变化越快。'
+    : '零线上方在伸直，下方在弯曲。离零线越远，弯伸越快。'
 })
-const qualityPercent = computed(() => Math.round(activeValidRatio.value * 100))
 
-const sideLabel = computed(() => {
-  if (isLinear.value || !props.kinematics) return null
+function describePoint(value: number) {
+  const trunk = activeJoint.value === 'trunk'
+  if (activeQuantity.value === 'angle') return JOINT_LABELS[activeJoint.value] + '在这一刻的角度'
+  if (Number(value.toFixed(digits.value)) === 0) {
+    return activeQuantity.value.endsWith('Acceleration') ? '这一刻速度变化很小' : '这一刻的变化很小'
+  }
+  const positive = value > 0
+  if (activeQuantity.value === 'linearVelocity') return positive ? '髋部正在上升' : '髋部正在下降'
+  if (activeQuantity.value === 'linearAcceleration') return positive ? '速度朝上变化' : '速度朝下变化'
+  if (activeQuantity.value === 'angularAcceleration') {
+    if (trunk) return positive ? '速度朝更倾斜的方向变化' : '速度朝回正的方向变化'
+    return positive ? '速度朝伸直方向变化' : '速度朝弯曲方向变化'
+  }
+  if (trunk) return positive ? '上身倾斜正在增大' : '上身正在回正'
+  return positive ? '正在伸直' : '正在弯曲'
+}
+
+const dataLabel = computed(() => {
+  if (isLinear.value || activeQuantity.value === 'angle') return null
   const side = currentJoint.value?.side
-  return side === 'left' ? '左' : side === 'right' ? '右' : null
+  return side === 'left' ? '左侧曲线' : side === 'right' ? '右侧曲线' : null
 })
 
 const config = computed(() => configForAction(props.action))
@@ -289,42 +321,27 @@ const repBars = computed(() => {
   }))
 })
 
-const note = computed(() => {
-  const parts: string[] = []
-  if (!availableQuantities.value.length) {
-    parts.push('这条记录只有聚合测量值，没有逐帧曲线数据。')
-  } else if (activeQuantity.value === 'angle') {
-    parts.push('角度是逐帧测量值。')
-  } else if (activeQuantity.value === 'linearVelocity' || activeQuantity.value === 'linearAcceleration') {
-    parts.push('线速度按躯干长度归一化，向上为正；单位「躯干长/秒」，不是 m/s，也不能当作对地速度。')
-  } else {
-    parts.push('角速度/角加速度由平滑后的关节角求导；正值=关节角增大（伸展），负值=减小（屈曲），躯干为前倾角。')
-  }
-  parts.push(`Savitzky–Golay 局部二次拟合，窗口 ${KINEMATICS_CONFIG.windowSec} 秒；缺失或遮挡帧断开，不补 0。`)
-  if (repRanges.value) parts.push('曲线只显示识别到的完整重复区间，视频首尾的准备与离开画面不计入。')
-  parts.push('二阶导数对关键点噪声敏感，结果只作复盘测量，不构成评分、诊断或训练处方。')
-  return parts.join('')
+const methodNote = computed(() => {
+  if (!hasCurrentData.value) return ''
+  if (activeQuantity.value === 'angle') return '曲线取自逐帧测量。空白处表示该时段缺少可靠数据。'
+  const scaleNote = isLinear.value ? '髋部上下位移以画面里的躯干长度为参照。镜头上下移动也会计入位移。' : ''
+  const windowSec = props.kinematics?.quality.windowSec ?? KINEMATICS_CONFIG.windowSec
+  const derivativeNote = '速度和加速度从 ' + windowSec + ' 秒拟合窗口计算（Savitzky–Golay）。'
+  const noiseNote = activeQuantity.value.endsWith('Acceleration') ? '关键点抖动会影响加速度的读数。' : ''
+  return scaleNote + derivativeNote + noiseNote
 })
 </script>
 
 <style scoped>
 .kinematics { padding: 16px 18px; }
-.kin-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
-.kin-title { min-width: 0; }
-.micro { display: block; font-family: var(--font-num); font-size: 8.5px; font-weight: 600; letter-spacing: .14em; color: var(--pole-movement-strong); }
-.kin-title h2 { margin: 2px 0 0; font-size: 17px; }
-.kin-chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
-.chip { padding: 2px 8px; border: 1px solid var(--pole-movement-line); border-radius: 999px; background: var(--pole-movement-soft); font-family: var(--font-num); font-size: 9px; font-weight: 600; color: var(--pole-movement-strong); white-space: nowrap; }
-.chip.warn { border-color: var(--color-caution); background: var(--color-caution-soft); color: var(--color-caution); }
-.metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0 0 12px; }
-.metrics div { padding: 10px 12px; border-radius: var(--radius-md); background: var(--color-neutral-soft); }
-.metrics dt { font-size: 11px; color: var(--color-text-muted); }
-.metrics dd { margin: 3px 0 0; font-family: var(--font-num); font-size: 17px; font-weight: 700; }
-.metrics small { font-size: 10.5px; font-weight: 500; color: var(--color-text-muted); }
-.curve-block { margin-top: 4px; }
-.curve-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
-.curve-head strong { font-size: 12.5px; font-weight: 600; }
-.curve-head span { font-family: var(--font-num); font-size: 10px; color: var(--color-text-muted); }
+.kinematics > h2 { margin: 0 0 14px; font-size: 1.15rem; }
+.kin-metrics { margin-block-end: 18px; }
+.curve-block { margin-top: 14px; }
+.curve-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.curve-head h3 { margin: 0 0 4px; font-size: 1rem; }
+.curve-head p { margin: 0; color: var(--color-text-secondary); font-size: .85rem; line-height: 1.5; }
+.curve-meta { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 2px 8px; flex-shrink: 0; }
+.curve-meta span { color: var(--color-text-secondary); font-size: .75rem; }
 .switch-rows { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-bottom: 8px; }
 .switch-group { display: flex; flex-wrap: wrap; gap: 5px; }
 .switch-chip { padding: 3px 10px; min-height: var(--target-size); border: 1px solid var(--color-border); border-radius: 999px; background: var(--color-card); color: var(--color-text-secondary); font-family: inherit; font-size: 10.5px; font-weight: 600; cursor: pointer; transition: border-color var(--motion-fast), background var(--motion-fast); }
@@ -345,8 +362,7 @@ const note = computed(() => {
 .note.warn { color: var(--color-caution); }
 @media (max-width: 767px) {
   .kinematics { padding: 14px; }
-  .kin-head { flex-direction: column; align-items: stretch; }
-  .kin-chips { justify-content: flex-start; }
+  .curve-head { flex-direction: column; gap: 4px; }
   .rep-row { grid-template-columns: 52px 1fr 78px; }
 }
 </style>

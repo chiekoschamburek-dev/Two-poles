@@ -13,6 +13,8 @@ export interface PeakOptions {
   maxGapMs?: number
   /** 边界峰是否算数；默认 false（视频首尾多半是不完整动作） */
   includeEdges?: boolean
+  /** 把水平峰谷作为一个事件；步态支撑段可能有多帧高度相同。 */
+  includePlateaus?: boolean
 }
 
 export interface Peak {
@@ -84,19 +86,25 @@ export function findPeaks(values: (number | null)[], times: number[], options: P
   for (const segment of segmentsOf(values, times, maxGapMs)) {
     for (let index = segment.start; index < segment.endExclusive; index++) {
       const value = values[index] as number
+      let end = index
+      if (options.includePlateaus) {
+        while (end + 1 < segment.endExclusive && values[end + 1] === value) end++
+      }
       const hasLeft = index > segment.start
-      const hasRight = index < segment.endExclusive - 1
-      if (!includeEdges && (!hasLeft || !hasRight)) continue
       const left = hasLeft ? values[index - 1] as number : value
-      const right = hasRight ? values[index + 1] as number : value
+      const hasRight = end < segment.endExclusive - 1
+      const right = hasRight ? values[end + 1] as number : value
+      const center = Math.floor((index + end) / 2)
+      index = end
+      if (!includeEdges && (!hasLeft || !hasRight)) continue
       const isMax = value > left && value > right
       const isMin = value < left && value < right
       const kind: 'max' | 'min' | null = isMax ? 'max' : isMin ? 'min' : null
       if (!kind) continue
       if (direction !== 'both' && direction !== kind) continue
-      const prominence = prominenceAt(values as number[], index, kind, segment)
+      const prominence = prominenceAt(values as number[], center, kind, segment)
       if (prominence < minProminence) continue
-      peaks.push({ index, timeMs: times[index], value, prominence, kind })
+      peaks.push({ index: center, timeMs: times[center], value, prominence, kind })
     }
   }
 

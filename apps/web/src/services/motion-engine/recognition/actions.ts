@@ -5,7 +5,7 @@
 //   底部膝角与躯干前倾；
 // - 深蹲 vs 椅子起坐：起始站姿 + 末段坐姿（或单向下降未起身）+ 底部平台；
 // - 弯举：肘角主导、膝/髋几乎不动；
-// - 跑步 vs 步行：步态大类内用步频/触地手感做连续打分（步频仍然不是大类硬门槛）。
+// - 跑步 vs 步行：步频只用于给出建议，具体动作由用户确认。
 
 import { extractRecognitionFeatures, type RecognitionFeatures } from './features'
 import { decideFamily, type MotionFamily } from './family'
@@ -78,7 +78,8 @@ function scoreStrength(features: RecognitionFeatures): ActionCandidate[] {
   let squat = 0
   squat += (features.kneeRange ?? 0) >= 45 ? 0.35 : (features.kneeRange ?? 0) >= 30 ? 0.25 : 0
   squat += (features.kneeBottom ?? 999) <= 140 ? 0.25 : 0
-  squat += (features.wristBelowKneeMax === null || features.wristBelowKneeMax < 0.05) ? 0.2 : 0
+  // 手腕点缺失是“没有证据”，不是“手腕在膝上方”；不能给深蹲加分。
+  squat += (features.wristBelowKneeMax !== null && features.wristBelowKneeMax < 0.05) ? 0.2 : 0
   squat += (features.hipKneeRomRatio === null || features.hipKneeRomRatio <= 1.2) ? 0.1 : 0
   squat += (features.hipDrop ?? 0) >= 0.3 ? 0.1 : 0
   squat += (features.kneeSync ?? 0) >= 0.5 ? 0.1 : 0
@@ -130,7 +131,7 @@ function scoreStrength(features: RecognitionFeatures): ActionCandidate[] {
   ].map(candidate => ({ ...candidate, evidence })) as ActionCandidate[]
 }
 
-/** 步态大类内：跑步 vs 步行。步频/触地时间是连续特征，不用来做大类硬门槛 */
+/** 步频给出跑走建议，画面中缺少足够的支撑/腾空证据时交给用户确认。 */
 function scoreLocomotion(features: RecognitionFeatures): ActionCandidate[] {
   const cadence = features.gait.cadence
   const cadence01 = cadence === null
@@ -169,9 +170,7 @@ export function recognizeAction(frames: Parameters<typeof extractRecognitionFeat
     candidates = attachMargins(scoreLocomotion(features))
     const top = [...candidates].sort((a, b) => b.score - a.score)[0]
     action = top.action
-    confident = features.gait.cycles >= ACTION_CONFIDENCE.gaitMinCycles
-      && top.score >= ACTION_CONFIDENCE.minScore
-      && (top.margin ?? 0) >= ACTION_CONFIDENCE.minMargin
+    reasons.push('已检测到步态，跑步或步行需要确认')
     if (features.gait.cycles < ACTION_CONFIDENCE.gaitMinCycles) {
       reasons.push(`步态周期不足（${features.gait.cycles} 个）`)
     }
@@ -184,10 +183,18 @@ export function recognizeAction(frames: Parameters<typeof extractRecognitionFeat
     const hasEvent = features.cycleCount >= 1 || features.oneWayTrip || features.seatedEnd
       || (features.kneeRange ?? 0) >= 30 || (features.hipRange ?? 0) >= 30
       || (features.elbowRange ?? 0) >= 45
+    // 手腕缺失时无法可靠区分深蹲/硬拉（手在膝上方 vs 膝附近/下方）；
+    // 即使其他特征把某个候选推高，也不能给高置信度，交给用户确认动作。
+    const wristAmbiguous = features.wristBelowKneeMax === null
+      && (action === 'squat' || action === 'deadlift')
     confident = hasEvent
       && top.score >= ACTION_CONFIDENCE.minScore
       && (top.margin ?? 0) >= ACTION_CONFIDENCE.minMargin
+      && !wristAmbiguous
     if (!hasEvent) reasons.push('没有识别到可验证的完整动作/周期')
+    if (features.wristBelowKneeMax === null) {
+      reasons.push('手腕关键点缺失，深蹲/硬拉的相对位置证据不足')
+    }
     if (top.score < ACTION_CONFIDENCE.minScore) reasons.push(`动作特征不够强（最高分 ${top.score.toFixed(2)}）`)
     else if ((top.margin ?? 0) < ACTION_CONFIDENCE.minMargin) {
       reasons.push(`候选动作分差太小（${top.action} ${top.score.toFixed(2)} vs ${second?.action ?? '—'} ${second?.score.toFixed(2)}），需要确认`)

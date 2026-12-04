@@ -78,18 +78,42 @@ export interface RepIntervalValidation {
   dropped: { startMs: number; endMs: number; reason: string }[]
 }
 
+export interface RunningPaceInterval {
+  startMs: number
+  endMs: number
+  sampleTimeMs: number
+  stepCount: number
+  /** 每个连续片段的第一个区间为 100。 */
+  speedIndex: number
+}
+
+export type RunningPace = (
+  | { status: 'unavailable'; reason: 'view' | 'steps' }
+  | { status: 'measured'; early: { startMs: number; endMs: number }; late: { startMs: number; endMs: number }; changePercent: number }
+) & {
+  /** 不跨视角变化、方向变化或落地证据中断比较。旧记录没有该字段。 */
+  intervalGroups?: RunningPaceInterval[][]
+}
+
 export interface MotionAnalysisResult {
   findings: MotionAnalysisFinding[]
   metrics: MotionAnalysisMetric[]
   repCount: number | null
   gaitCycles: number | null
+  /** 可测侧拍区间的分段速度，以及最长连续区间内的前后变化。 */
+  runningPace?: RunningPace
   /** 静态保持型动作的分析区间秒数；计次/步态动作为 null */
   holdSeconds?: number | null
+  /** 原片回放所用的步态事件及保持区间。 */
+  gaitReplay?: Pick<import('@/services/motion-engine/temporal/gait').GaitEventEstimate, 'strikes' | 'method' | 'singleSide'> & { periodSec?: number | null }
+  holdRange?: { startMs: number; sampleTimeMs: number; endMs: number }
   usableRatio: number
   /** 本次分析的实际采样帧率；曲线断线判定与缺口阈值都依赖它 */
   fps: number
   /** 逐次摘要；此前算完即丢，现在留给一致性规则、曲线与留存用 */
   reps?: RepAnalysisRecord[]
+  /** 站姿弯举全片计数及肘角数据使用的手臂。 */
+  elbowMeasurementSide?: 'left' | 'right'
   /** 逐帧角度序列；曲线与关键帧定位用 */
   angles?: MotionAngleSample[]
   /** 由逐帧角度/髋部位置派生的运动学序列；只在本机会话与可选留存里使用 */
@@ -163,7 +187,28 @@ export interface MotionEvidenceJson {
   [key: string]: unknown
 }
 
-/** 与 motionAnalysis.RepAnalysis 同形，放这里避免 types 反向依赖 services */
+export type RepMeasurement = 'bottomKneeAngle' | 'bottomHipAngle' | 'bottomTrunkAngle'
+  | 'endKneeAngle' | 'endHipAngle' | 'endTrunkAngle' | 'depthOffset'
+  | 'leftKneeAngle' | 'rightKneeAngle' | 'kneeAnkleRatio' | 'shoulderHeightDiff' | 'hipHeightDiff'
+  | 'eccentricMs' | 'bottomHoldMs' | 'bottomPrimaryAngle' | 'endPrimaryAngle'
+  | 'rangeOfMotion' | 'bodyAlignment' | 'leftPrimaryAngle' | 'rightPrimaryAngle'
+
+export interface RepMeasurementQuality {
+  /** 该次主关节满足测量要求的采样帧占比。 */
+  primaryCoverage: number
+  hasSampleGap: boolean
+  timingObservable: boolean
+  /** 有原始数值但证据不够的指标。缺失值仍以 null 表示。 */
+  withheld: RepMeasurement[]
+}
+
+export interface SquatRepPhases {
+  side: 'left' | 'right' | null
+  startMs: number | null
+  bottomMs: number | null
+  endMs: number | null
+}
+
 export interface RepAnalysisRecord {
   index: number
   startMs: number
@@ -186,12 +231,18 @@ export interface RepAnalysisRecord {
   visibilityMean: number | null
   /** 通用分段口径：本次实际用的主关节与底部/结束角度；旧记录没有这些字段 */
   primaryJoint?: 'knee' | 'hip' | 'elbow'
+  /** 弯举逐次计数、测量与回放使用的同一只手臂。 */
+  measurementSide?: 'left' | 'right'
   bottomPrimaryAngle?: number | null
   endPrimaryAngle?: number | null
   rangeOfMotion?: number | null
   bodyAlignment?: number | null
   leftPrimaryAngle?: number | null
   rightPrimaryAngle?: number | null
+  /** 深蹲测量使用的关键帧。起止与计数区间各自独立。 */
+  phases?: SquatRepPhases
+  /** 旧记录可省略。质量字段仅约束测量，完整重复计数独立确定。 */
+  quality?: RepMeasurementQuality
 }
 
 export interface MotionAngleSample {
@@ -235,6 +286,8 @@ export interface MotionKinematicsLinearSample {
 
 export interface MotionKinematicsLinear {
   unit: '躯干长/秒'
+  /** 线速度来自 2D 图像坐标，未做镜头运动补偿：要求固定机位 */
+  assumption?: 'fixed-camera'
   /** 归一化用的躯干长度（2D 归一化单位），仅供诊断 */
   scaleLength: number
   samples: MotionKinematicsLinearSample[]

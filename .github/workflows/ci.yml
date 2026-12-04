@@ -20,7 +20,7 @@ jobs:
         run: npm ci --include=dev
       - name: Typecheck
         run: npm run typecheck
-      - name: Selfcheck（907 项领域断言）
+      - name: Selfcheck（领域断言）
         run: npm run selfcheck
       - name: API tests（42 项，内存 SQLite）
         run: npm run test:api
@@ -28,6 +28,8 @@ jobs:
       # 缺夹具会直接红（replay.ts 对 0 条夹具与 manifest 缺失都有断言），不再有"空跑即通过"。
       - name: Motion replay gate（冻结夹具 + sha256 + 真值对比）
         run: npm run eval:replay -- --gate
+      - name: Motion upload scoring tests
+        run: npm run test:motion-upload
       - name: Build
         run: npm run build
 

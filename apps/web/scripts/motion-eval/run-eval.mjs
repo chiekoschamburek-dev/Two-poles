@@ -7,6 +7,9 @@
 // 重采冻结夹具必须走 `--target preview --recapture`（worker/GPU）：dev 强制主线程 CPU，
 // 采到的 landmarks 会改变判定（easy-run 在 CPU 下被判 deadlift，GPU 下才是 running）。
 import { spawn } from 'node:child_process'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { Cdp, chromePath, waitForDebugger } from './cdp.mjs'
+import { evaluateGate, describeGateFailures } from './gate.mjs'
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync } from 'node:fs'
 import { resolve, basename, extname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -43,62 +46,6 @@ const CANDIDATES = [
   'apps/web/public/demo-videos/easy-run.mp4',
   'apps/web/public/demo-videos/brisk-walk.mp4'
 ]
-
-function chromePath() {
-  const candidates = [
-    process.env.CHROME_PATH,
-    'C:/Program Files/Google/Chrome/Application/chrome.exe',
-    'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
-    '/usr/bin/google-chrome',
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
-  ].filter(Boolean)
-  return candidates.find(path => existsSync(path)) ?? null
-}
-
-const sleep = ms => new Promise(r => setTimeout(r, ms))
-
-async function waitForDebugger(timeoutMs = 30000) {
-  const start = Date.now()
-  while (Date.now() - start < timeoutMs) {
-    try {
-      const res = await fetch(`http://127.0.0.1:${PORT}/json/version`)
-      if (res.ok) return await res.json()
-    } catch { /* 还没起来 */ }
-    await sleep(300)
-  }
-  throw new Error(`Chrome 调试端口 ${PORT} 未就绪`)
-}
-
-class Cdp {
-  constructor(ws) { this.ws = ws; this.seq = 0; this.pending = new Map()
-    ws.addEventListener('message', event => {
-      const msg = JSON.parse(event.data)
-      const slot = this.pending.get(msg.id)
-      if (!slot) return
-      this.pending.delete(msg.id)
-      msg.error ? slot.reject(new Error(JSON.stringify(msg.error))) : slot.resolve(msg.result)
-    })
-  }
-  static async connect(url) {
-    const ws = new WebSocket(url)
-    await new Promise((resolve, reject) => { ws.addEventListener('open', resolve, { once: true }); ws.addEventListener('error', reject, { once: true }) })
-    return new Cdp(ws)
-  }
-  send(method, params = {}) {
-    const id = ++this.seq
-    return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject })
-      this.ws.send(JSON.stringify({ id, method, params }))
-      setTimeout(() => { if (this.pending.delete(id)) reject(new Error(`${method} 超时`)) }, 300000)
-    })
-  }
-  async evaluate(expression) {
-    const res = await this.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })
-    if (res.exceptionDetails) throw new Error(res.exceptionDetails.exception?.description ?? '页面求值失败')
-    return res.result.value
-  }
-  close() { this.ws.close() }
-}
 
 function loadTruth() {
   if (!existsSync(TRUTH_DIR)) return new Map()
@@ -238,21 +185,9 @@ async function main() {
     ], { stdio: 'ignore' })
   }
 
-  const version = await waitForDebugger()
+  const version = await waitForDebugger(PORT)
   const cdp = await Cdp.connect(version.webSocketDebuggerUrl)
-  const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' })
-  const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true })
-  // 会话级 CDP：把 sessionId 包进每条消息
-  const rawSend = cdp.send.bind(cdp)
-  cdp.send = (method, params = {}) => {
-    const id = ++cdp.seq
-    return new Promise((resolve, reject) => {
-      cdp.pending.set(id, { resolve, reject })
-      cdp.ws.send(JSON.stringify({ id, method, params, sessionId }))
-      setTimeout(() => { if (cdp.pending.delete(id)) reject(new Error(`${method} 超时`)) }, 300000)
-    })
-  }
-  void rawSend
+  await cdp.openPage()
 
   await cdp.send('Page.enable')
   await cdp.send('Runtime.enable')
@@ -345,13 +280,10 @@ async function main() {
   if (noTruth.length) console.log(`缺真值标注（只出耗时与识别结果，不出准确率）：${noTruth.join(', ')}`)
 
   if (gate) {
-    const failed = results.filter(r => r.gate && Object.values(r.gate).includes(false))
-    if (failed.length) {
-      console.error(`\n门禁失败：${failed.map(r => r.clip).join(', ')}`)
-      for (const row of failed) {
-        const bad = Object.entries(row.gate).filter(([, hit]) => hit === false).map(([key]) => key)
-        console.error(`  ${row.clip}: ${bad.join(', ')}`)
-      }
+    const verdict = evaluateGate(results)
+    if (!verdict.passed) {
+      console.error('\n门禁失败：')
+      for (const line of describeGateFailures(verdict)) console.error(line)
       process.exitCode = 1
     } else {
       console.log('\n门禁通过：全部素材 action/view/count 命中 provisional 真值')

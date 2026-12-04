@@ -14,7 +14,8 @@ import type {
   AnalysisAction,
   AnalysisView,
   MotionAnalysisFinding,
-  MotionAnalysisMetric
+  MotionAnalysisMetric,
+  MotionEvidenceJson
 } from '@/types/domain'
 import {
   MOTION_ENGINE_VERSION,
@@ -147,7 +148,7 @@ export function buildMotionEvidence(input: EvidenceInput): MotionEvidencePayload
 }
 
 /** 证据 JSON 用于持久化时限制体积（服务端 TEXT 列，避免异常数据撑爆同步包） */
-export function compactEvidence(evidence: MotionEvidencePayload, limit = 6000): string {
+export function compactEvidence(evidence: MotionEvidenceJson, limit = 6000): string {
   const text = JSON.stringify(evidence)
   if (text.length <= limit) return text
   const trimmed = JSON.stringify({
@@ -155,7 +156,7 @@ export function compactEvidence(evidence: MotionEvidencePayload, limit = 6000): 
     compacted: true,
     finding: {
       ...evidence.finding,
-      skippedRules: evidence.finding.skippedRules.slice(0, 3).map(item => ({
+      skippedRules: evidence.finding?.skippedRules?.slice(0, 3).map(item => ({
         ruleId: item.ruleId,
         reason: item.reason.slice(0, 80)
       }))

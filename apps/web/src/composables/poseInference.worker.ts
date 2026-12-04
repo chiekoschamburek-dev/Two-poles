@@ -76,7 +76,8 @@ async function handleDetect(req: Extract<WorkerRequest, { type: 'detect' }>) {
       const result = landmarker.detectForVideo(req.bitmap, req.timestamp)
       const first = result.landmarks[0] ?? []
       landmarks.push(...first)
-      metrics = computeMetrics(first)
+      const aspect = req.bitmap.width > 0 && req.bitmap.height > 0 ? req.bitmap.width / req.bitmap.height : undefined
+      metrics = computeMetrics(first, aspect)
     }
   } catch (err) {
     const message = (err as Error)?.message || '推理失败'
