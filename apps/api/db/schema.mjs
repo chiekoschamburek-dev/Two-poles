@@ -34,6 +34,31 @@ export const PROFILES_COLUMNS = `
   updated_at TEXT NOT NULL
 `
 
+/**
+ * 索引单独抽出来：重建表的迁移（motion_analyses）会连索引一起 DROP，
+ * openDatabase 在迁移之后再跑一遍这里，保证旧库也能补齐。
+ * 全部 IF NOT EXISTS，重复执行是幂等的。
+ */
+export const INDEXES = `
+CREATE INDEX IF NOT EXISTS idx_sessions_user_date ON training_sessions(user_id, date);
+CREATE INDEX IF NOT EXISTS idx_meals_user_date ON meal_records(user_id, date);
+CREATE INDEX IF NOT EXISTS idx_plans_user_week ON plans(user_id, week_start);
+CREATE INDEX IF NOT EXISTS idx_adjustments_plan ON plan_adjustments(plan_id);
+CREATE INDEX IF NOT EXISTS idx_motion_analyses_user_date ON motion_analyses(user_id, date);
+CREATE INDEX IF NOT EXISTS idx_adjustment_resolutions_user ON adjustment_resolutions(user_id, updated_at);
+
+-- 子表按父 id 取条目：readItems 会按 order_index、id 排序，索引把排序也一起覆盖。
+-- 之前没有这两个索引，/sync 与导出对每条父记录都要全表扫一次，是 O(n²)。
+CREATE INDEX IF NOT EXISTS idx_meal_items_meal ON meal_items(meal_record_id, order_index, id);
+CREATE INDEX IF NOT EXISTS idx_plan_items_plan ON plan_items(plan_id, order_index, id);
+
+-- 增量同步按 updated_at / deleted_at 过滤：没有这些索引时每次都扫该用户的全部行。
+CREATE INDEX IF NOT EXISTS idx_sessions_user_updated ON training_sessions(user_id, updated_at);
+CREATE INDEX IF NOT EXISTS idx_meals_user_updated ON meal_records(user_id, updated_at);
+CREATE INDEX IF NOT EXISTS idx_motion_analyses_user_updated ON motion_analyses(user_id, updated_at);
+CREATE INDEX IF NOT EXISTS idx_plans_user_updated ON plans(user_id, updated_at);
+`
+
 export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
@@ -279,10 +304,5 @@ CREATE TABLE IF NOT EXISTS adjustment_resolutions (
   PRIMARY KEY (user_id, resolution_key)
 );
 
-CREATE INDEX IF NOT EXISTS idx_sessions_user_date ON training_sessions(user_id, date);
-CREATE INDEX IF NOT EXISTS idx_meals_user_date ON meal_records(user_id, date);
-CREATE INDEX IF NOT EXISTS idx_plans_user_week ON plans(user_id, week_start);
-CREATE INDEX IF NOT EXISTS idx_adjustments_plan ON plan_adjustments(plan_id);
-CREATE INDEX IF NOT EXISTS idx_motion_analyses_user_date ON motion_analyses(user_id, date);
-CREATE INDEX IF NOT EXISTS idx_adjustment_resolutions_user ON adjustment_resolutions(user_id, updated_at);
+${INDEXES}
 `

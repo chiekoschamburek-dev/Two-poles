@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { SCHEMA } from './schema.mjs'
+import { SCHEMA, INDEXES } from './schema.mjs'
 import {
   migrateRemoveMode, migrateProfileDisciplines, backfillDisciplines,
   migrateMotionActionCheck, migrateMotionViewCheck, dropUnusedTablesOnce
@@ -50,6 +50,8 @@ export function openDatabase(path = ':memory:') {
   migrateMotionActionCheck(db)
   migrateMotionViewCheck(db)
   dropUnusedTablesOnce(db)
+  // 重建表的迁移会连索引一起 DROP：迁移之后再补一遍，旧库也能拿到新索引。
+  db.exec(INDEXES)
   return db
 }
 

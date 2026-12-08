@@ -1371,6 +1371,30 @@ test('密码哈希带参数版本，旧格式仍可验证', async () => {
   assert.equal(await verifyPassword('correct-horse', 'not-a-hash'), false)
 })
 
+test('软删除会同时更新 updated_at，增量同步才能带回墓碑', async () => {
+  const account = await request('/auth/device', { method: 'POST', token: '', cookie: '' })
+  const token = account.body.accessToken
+  const created = await request('/sessions', {
+    method: 'POST',
+    token,
+    body: { clientId: 'tombstone-session', date: weekStart, exerciseName: '待删除', completionStatus: 'completed' }
+  })
+  assert.equal(created.status, 201)
+  const before = await request('/sync', { token })
+  const since = before.body.serverTime
+  await new Promise(resolve => setTimeout(resolve, 10))
+  const removed = await request(`/sessions/${created.body.session.id}`, { method: 'DELETE', token })
+  assert.ok([200, 204].includes(removed.status))
+
+  const incremental = await request(`/sync?since=${encodeURIComponent(since)}`, { token })
+  assert.deepEqual(
+    incremental.body.deleted.sessions.map(item => item.clientId),
+    ['tombstone-session'],
+    '删除必须出现在增量同步的墓碑里'
+  )
+  assert.equal(incremental.body.sessions.length, 0)
+})
+
 test.after(async () => {
   await api.close()
 })

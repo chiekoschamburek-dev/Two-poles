@@ -60,28 +60,31 @@ export function createReportsRoutes(api) {
       const privacyRow = db.prepare('SELECT * FROM privacy_settings WHERE user_id = ?').get(user.id)
       const profileChanged = !since || (profileRow && profileRow.updated_at > since)
       const privacyChanged = !since || (privacyRow && privacyRow.updated_at > since)
+      // 只按 updated_at 过滤：软删除同时会更新 updated_at（见 sessions/meals/analyses 的 DELETE），
+      // 所以墓碑也在窗口内。写成 (updated_at > ? OR deleted_at > ?) 会让 SQLite 放弃范围扫描，
+      // 退化成只按 user_id 取该用户全部行。
       const sessionPage = since
         ? page(
             `SELECT * FROM training_sessions
-             WHERE user_id = ? AND (updated_at > ? OR deleted_at > ?)
+             WHERE user_id = ? AND updated_at > ?
              ORDER BY date ASC`,
-            user.id, since, since
+            user.id, since
           )
         : page('SELECT * FROM training_sessions WHERE user_id = ? ORDER BY date ASC', user.id)
       const mealPage = since
         ? page(
             `SELECT * FROM meal_records
-             WHERE user_id = ? AND (updated_at > ? OR deleted_at > ?)
+             WHERE user_id = ? AND updated_at > ?
              ORDER BY date ASC`,
-            user.id, since, since
+            user.id, since
           )
         : page('SELECT * FROM meal_records WHERE user_id = ? ORDER BY date ASC', user.id)
       const analysisPage = since
         ? page(
             `SELECT * FROM motion_analyses
-             WHERE user_id = ? AND (updated_at > ? OR deleted_at > ?)
+             WHERE user_id = ? AND updated_at > ?
              ORDER BY date DESC, created_at DESC`,
-            user.id, since, since
+            user.id, since
           )
         : page(
             'SELECT * FROM motion_analyses WHERE user_id = ? ORDER BY date DESC, created_at DESC',

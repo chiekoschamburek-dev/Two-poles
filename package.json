@@ -11,7 +11,7 @@
     "lint": "npm --prefix apps/web run lint",
     "format:check": "npm --prefix apps/web run format:check",
     "selfcheck": "npm --prefix apps/web run selfcheck",
-    "test:api": "node --test apps/api/api.test.mjs apps/api/data-version.test.mjs apps/api/llm-origin.test.mjs apps/api/llm-budget.test.mjs",
+    "test:api": "node --test apps/api/api.test.mjs apps/api/data-version.test.mjs apps/api/llm-origin.test.mjs apps/api/llm-budget.test.mjs apps/api/indexes.test.mjs",
     "test:sync": "npm --prefix apps/web run test:sync",
     "test:motion-gate": "node --test apps/web/scripts/motion-eval/gate.test.mjs",
     "eval:replay": "npm --prefix apps/web run eval:replay --",
