@@ -6,7 +6,12 @@ import type { PoseMetrics } from './poseMath'
 import { createPoseLandmarker } from './poseLandmarkerFactory'
 import type { PoseDelegate, PoseModelPaths } from './poseLandmarkerFactory'
 import type { WorkerResponse } from './poseInference.worker'
-import { POSE_DETECT_TIMEOUT_MS, POSE_FIRST_DETECT_TIMEOUT_MS, POSE_INIT_TIMEOUT_MS, PoseTimeoutError } from '@/services/analysisRuntime'
+import {
+  POSE_DETECT_TIMEOUT_MS,
+  POSE_FIRST_DETECT_TIMEOUT_MS,
+  POSE_INIT_TIMEOUT_MS,
+  PoseTimeoutError
+} from '@/services/analysisRuntime'
 // 必须是经典 worker：MediaPipe 的 wasm 加载器在 worker 里走 importScripts，
 // 而 module worker 下 Vite 不会把 public/ 里的 glue 当模块解析（dev 直接 500）。
 import PoseInferenceWorker from './poseInference.worker?worker'
@@ -59,7 +64,11 @@ async function createWorkerEngine(paths: PoseModelPaths): Promise<PoseEngine> {
   let initTimer: ReturnType<typeof setTimeout> | undefined
   const initTimeout = new Promise<never>((_, reject) => {
     initTimer = setTimeout(() => {
-      try { worker.terminate() } catch { /* worker 可能已关闭 */ }
+      try {
+        worker.terminate()
+      } catch {
+        /* worker 可能已关闭 */
+      }
       reject(new Error(`姿态模型初始化超时（${Math.round(POSE_INIT_TIMEOUT_MS / 1000)} 秒）`))
     }, POSE_INIT_TIMEOUT_MS)
   })
@@ -67,7 +76,11 @@ async function createWorkerEngine(paths: PoseModelPaths): Promise<PoseEngine> {
     await Promise.race([ready, initTimeout])
   } catch (error) {
     // 初始化失败（worker 上报 failed / onerror / 超时）时统一收尸，别把线程留在后台。
-    try { worker.terminate() } catch { /* worker 可能已关闭 */ }
+    try {
+      worker.terminate()
+    } catch {
+      /* worker 可能已关闭 */
+    }
     throw error
   } finally {
     if (initTimer !== undefined) clearTimeout(initTimer)
@@ -85,8 +98,14 @@ async function createWorkerEngine(paths: PoseModelPaths): Promise<PoseEngine> {
           reject(new PoseTimeoutError())
         }, timeoutMs)
         pending.set(id, {
-          resolve: result => { clearTimeout(timer); resolve(result) },
-          reject: error => { clearTimeout(timer); reject(error) }
+          resolve: result => {
+            clearTimeout(timer)
+            resolve(result)
+          },
+          reject: error => {
+            clearTimeout(timer)
+            reject(error)
+          }
         })
         worker.postMessage({ type: 'detect', id, bitmap, timestamp }, [bitmap])
       })

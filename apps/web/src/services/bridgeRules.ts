@@ -102,12 +102,8 @@ export function readDayFacts(sessions: TrainingSession[], meals: Meal[], date: s
   const dayMeals = meals.filter(m => m.date === date)
   const items = dayMeals.flatMap(m => m.items)
   const present = new Set<FoodCategory>(items.map(i => i.category))
-  const mainSlots = new Set(
-    dayMeals.filter(m => m.mealType !== 'snack').map(m => m.mealType)
-  )
-  const rpes = daySessions
-    .map(s => s.rpe)
-    .filter((rpe): rpe is number => rpe !== null)
+  const mainSlots = new Set(dayMeals.filter(m => m.mealType !== 'snack').map(m => m.mealType))
+  const rpes = daySessions.map(s => s.rpe).filter((rpe): rpe is number => rpe !== null)
 
   return {
     date,
@@ -125,11 +121,7 @@ export function readDayFacts(sessions: TrainingSession[], meals: Meal[], date: s
 }
 
 /** 自然周（周一起）的同期事实 */
-export function buildWeekFacts(
-  sessions: TrainingSession[],
-  meals: Meal[],
-  reference: Date = new Date()
-): WeekFacts {
+export function buildWeekFacts(sessions: TrainingSession[], meals: Meal[], reference: Date = new Date()): WeekFacts {
   const dates = weekDates(weekStart(reference)).map(toISODate)
   const days = dates.map(date => readDayFacts(sessions, meals, date))
 
@@ -169,9 +161,7 @@ export function buildWeekFacts(
     avgCoverageRest: avgRest === null ? null : round1(avgRest),
     trainingSampleDays: trainingDays.length,
     restSampleDays: restDays.length,
-    coverageGap: hasSamples && avgTraining !== null && avgRest !== null
-      ? round1(avgTraining - avgRest)
-      : null,
+    coverageGap: hasSamples && avgTraining !== null && avgRest !== null ? round1(avgTraining - avgRest) : null,
     movementRate: sessionDays / 7,
     nutritionRate: mealDays / 7
   }

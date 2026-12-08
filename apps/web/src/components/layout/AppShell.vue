@@ -8,7 +8,12 @@
   <WelcomeView v-else-if="!store.hasCompletedOnboarding" />
   <div v-else class="shell">
     <TopBar :menu-open="mobileOpen" @toggle-menu="mobileOpen = !mobileOpen" />
-    <SidebarNav :open="mobileOpen" :assistant-open="assistantOpen" @close="mobileOpen = false" @assistant="openAssistant" />
+    <SidebarNav
+      :open="mobileOpen"
+      :assistant-open="assistantOpen"
+      @close="mobileOpen = false"
+      @assistant="openAssistant"
+    />
     <Transition name="fade">
       <div v-if="mobileOpen" class="scrim" @click="mobileOpen = false"></div>
     </Transition>
@@ -103,31 +108,35 @@ watch(
   [() => store.initialized, () => store.hasCompletedOnboarding, () => route.meta.title as string | undefined],
   ([ready, completed, title]) => {
     if (!ready) return
-    document.title = completed
-      ? (title ? `${title} - 两仪·TwoPoles` : '两仪·TwoPoles')
-      : '首次设置 - 两仪·TwoPoles'
+    document.title = completed ? (title ? `${title} - 两仪·TwoPoles` : '两仪·TwoPoles') : '首次设置 - 两仪·TwoPoles'
   },
   { immediate: true }
 )
 
-watch(() => route.fullPath, () => {
-  mobileOpen.value = false
-  // 页面级弹层随路由卸载；兜底清掉可能残留的 body 锁，避免整页划不动。
-  // 进站 Tips 弹窗是全局的，仍开着时不能替它解锁。
-  if (!wellnessModalOpen.value) resetBodyScroll()
-})
+watch(
+  () => route.fullPath,
+  () => {
+    mobileOpen.value = false
+    // 页面级弹层随路由卸载；兜底清掉可能残留的 body 锁，避免整页划不动。
+    // 进站 Tips 弹窗是全局的，仍开着时不能替它解锁。
+    if (!wellnessModalOpen.value) resetBodyScroll()
+  }
+)
 
 /**
  * 路由切换后把焦点交给主区：键盘用户的焦点原本停在侧栏链接上，
  * 新页面内容却已换掉，继续 Tab 会从旧位置开始。焦点落到 main（tabindex="-1"）
  * 既能立刻接上阅读顺序，也不会抢走表单的焦点。
  */
-watch(() => route.path, async () => {
-  const title = (route.meta.title as string | undefined) ?? ''
-  pageAnnouncement.value = title ? `已进入${title}` : ''
-  await nextTick()
-  mainRef.value?.focus({ preventScroll: true })
-})
+watch(
+  () => route.path,
+  async () => {
+    const title = (route.meta.title as string | undefined) ?? ''
+    pageAnnouncement.value = title ? `已进入${title}` : ''
+    await nextTick()
+    mainRef.value?.focus({ preventScroll: true })
+  }
+)
 
 let stopSupplements: (() => void) | null = null
 
@@ -141,7 +150,8 @@ async function noticeAppUpdate() {
   store.showToast({
     type: 'info',
     title: `发现新版本 ${status.latest.versionName}`,
-    message: '网页内容已自动更新；只有 App 壳（通知等原生能力）需要换包。到「设置 → 安装 App」可一键更新，也可以在那里关掉这个版本的提醒。',
+    message:
+      '网页内容已自动更新；只有 App 壳（通知等原生能力）需要换包。到「设置 → 安装 App」可一键更新，也可以在那里关掉这个版本的提醒。',
     duration: 9000
   })
 }
@@ -172,7 +182,10 @@ onBeforeUnmount(() => {
 /* 背景由 body 的固定纸面 + 颗粒层承担：这里若再画一遍会盖掉噪点并让渐变随滚动重复 */
 /* 整页最小高度用 dvh：手机地址栏收放时 vh 会按最大视口算，页面底部会多出一段空白。
    先写一行 vh 兜底，不认识 dvh 的浏览器会忽略后一条。 */
-.shell { min-height: 100vh; min-height: 100dvh; }
+.shell {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
 /* 初始化只等一次 localStorage 读取，不渲染任何导航骨架，避免首屏闪动 */
 .boot-screen {
   min-height: 100vh;
@@ -185,7 +198,10 @@ onBeforeUnmount(() => {
   color: var(--color-text-muted);
   font-size: 12px;
 }
-.boot-screen p { margin: 0; letter-spacing: .02em; }
+.boot-screen p {
+  margin: 0;
+  letter-spacing: var(--tracking-normal);
+}
 /* 导航脊是 fixed 且贯穿整屏，主区只让出它的宽度；页头自己负责吸顶（含 PWA 刘海让位，见 TopBar） */
 .main-content {
   min-height: calc(100vh - var(--topbar-height) - var(--safe-top));
@@ -206,7 +222,9 @@ onBeforeUnmount(() => {
   min-height: 0;
   min-width: 0;
 }
-.main-content > * { min-width: 0; }
+.main-content > * {
+  min-width: 0;
+}
 /* 同步问题常驻角标：放在底栏之上，不动主区布局（工作台两栏是固定高度） */
 .sync-flag {
   position: fixed;
@@ -217,7 +235,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   padding: 8px 12px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--color-caution);
   background: var(--color-caution-soft);
   color: var(--color-caution);
@@ -227,32 +245,71 @@ onBeforeUnmount(() => {
   cursor: pointer;
   box-shadow: var(--shadow-card-lg);
 }
-.sync-flag:hover { filter: brightness(0.97); }
-.sync-flag:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.sync-flag:hover {
+  filter: brightness(0.97);
+}
+.sync-flag:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
 @media (min-width: 768px) {
-  .sync-flag { bottom: var(--space-5); right: var(--space-5); }
+  .sync-flag {
+    bottom: var(--space-5);
+    right: var(--space-5);
+  }
 }
 /* 程序化聚焦（路由切换）不该画出一圈焦点环，只有键盘 Tab 过来时才显示 */
-.main-content:focus { outline: none; }
-.main-content:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
-.scrim { position: fixed; inset: 0; background: var(--overlay); z-index: calc(var(--z-sticky) + 1); }
-.fade-enter-active, .fade-leave-active { transition: opacity var(--motion-base); }
-.fade-enter-from, .fade-leave-to { opacity: 0; }
+.main-content:focus {
+  outline: none;
+}
+.main-content:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+.scrim {
+  position: fixed;
+  inset: 0;
+  background: var(--overlay);
+  z-index: calc(var(--z-sticky) + 1);
+}
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity var(--motion-base);
+}
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+}
 /* out-in 的总时长 = 离场 + 入场。离场只做淡化，缩到 120ms：
    新页面挂载早 130ms，察觉不到"离场被缩短"，但切页整体快四分之一。 */
-.page-enter-active { transition: opacity var(--motion-base) var(--easing-ease-out), transform var(--motion-base) var(--easing-ease-out); }
-.page-leave-active { transition: opacity 120ms var(--easing-ease-out); }
-.page-enter-from { opacity: 0; transform: translateY(10px); }
-.page-leave-to { opacity: 0; }
+.page-enter-active {
+  transition:
+    opacity var(--motion-base) var(--easing-ease-out),
+    transform var(--motion-base) var(--easing-ease-out);
+}
+.page-leave-active {
+  transition: opacity 120ms var(--easing-ease-out);
+}
+.page-enter-from {
+  opacity: 0;
+  transform: translateY(10px);
+}
+.page-leave-to {
+  opacity: 0;
+}
 @media (max-width: 1099px) {
-  .main-content { margin-left: 0; padding: var(--space-3) var(--space-6) var(--space-8); }
-  .main-content.main-workspace { padding: 8px 12px; }
+  .main-content {
+    margin-left: 0;
+    padding: var(--space-3) var(--space-6) var(--space-8);
+  }
+  .main-content.main-workspace {
+    padding: 8px 12px;
+  }
 }
 @media (max-width: 767px) {
   /* 底栏胶囊浮在视口底部：主区自己让出高度，页面内容不会被压住 */
   .main-content {
-    padding: var(--space-2) var(--space-4)
-      calc(var(--mobile-nav-height) + var(--safe-bottom) + var(--space-3));
+    padding: var(--space-2) var(--space-4) calc(var(--mobile-nav-height) + var(--safe-bottom) + var(--space-3));
   }
   .main-content.main-workspace {
     height: calc(100dvh - var(--topbar-height) - var(--safe-top) - var(--mobile-nav-height) - var(--safe-bottom));

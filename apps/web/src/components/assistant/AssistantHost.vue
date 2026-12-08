@@ -21,8 +21,14 @@
             <h2 id="assistant-title">两仪助手</h2>
             <p>{{ statusLine }}</p>
           </div>
-          <button type="button" class="icon-button" title="新对话" aria-label="新对话"
-            :disabled="!hasConversation" @click="resetConversation">
+          <button
+            type="button"
+            class="icon-button"
+            title="新对话"
+            aria-label="新对话"
+            :disabled="!hasConversation"
+            @click="resetConversation"
+          >
             <SquarePen :size="18" aria-hidden="true" />
           </button>
           <button type="button" class="icon-button" title="收起助手" aria-label="收起助手" @click="close">
@@ -49,10 +55,17 @@
             <p v-if="message.proactive" class="message-label">
               <Sparkles :size="12" aria-hidden="true" />主动提醒 · {{ formatTime(message.at) }}
             </p>
-            <p v-if="message.photoName" class="image-name"><Image :size="14" aria-hidden="true" />{{ message.photoName }}</p>
+            <p v-if="message.photoName" class="image-name">
+              <Image :size="14" aria-hidden="true" />{{ message.photoName }}
+            </p>
             <p class="message-text">{{ message.text }}</p>
             <div v-if="message.proactive && message.findings?.length" class="message-links">
-              <button v-for="finding in uniqueLinks(message.findings)" :key="finding.id" type="button" @click="go(finding.route)">
+              <button
+                v-for="finding in uniqueLinks(message.findings)"
+                :key="finding.id"
+                type="button"
+                @click="go(finding.route)"
+              >
                 {{ finding.actionLabel }}
               </button>
             </div>
@@ -62,7 +75,9 @@
                 <BaseButton size="sm" :disabled="busy" @click="applyChange(message)">应用修改</BaseButton>
                 <button type="button" class="text-button" @click="message.changeState = 'discarded'">暂不修改</button>
               </div>
-              <small v-else-if="message.changeState" :class="{ error: message.changeState === 'stale' }">{{ changeStatus[message.changeState] }}</small>
+              <small v-else-if="message.changeState" :class="{ error: message.changeState === 'stale' }">{{
+                changeStatus[message.changeState]
+              }}</small>
             </div>
           </article>
           <p v-if="busy" class="working" role="status">正在整理答复…</p>
@@ -78,7 +93,9 @@
           <div v-if="photo" class="attachment">
             <img :src="photo.url" alt="" />
             <span>{{ photo.name }}</span>
-            <button type="button" class="icon-button" aria-label="移除图片" @click="photo = null"><X :size="16" aria-hidden="true" /></button>
+            <button type="button" class="icon-button" aria-label="移除图片" @click="photo = null">
+              <X :size="16" aria-hidden="true" />
+            </button>
           </div>
           <textarea
             ref="inputEl"
@@ -93,7 +110,14 @@
           />
           <div class="composer-actions">
             <input ref="fileEl" type="file" accept="image/*" hidden @change="attachPhoto" />
-            <button type="button" class="icon-button" title="添加图片" aria-label="添加图片" :disabled="reading || busy" @click="fileEl?.click()">
+            <button
+              type="button"
+              class="icon-button"
+              title="添加图片"
+              aria-label="添加图片"
+              :disabled="reading || busy"
+              @click="fileEl?.click()"
+            >
               <Paperclip :size="19" aria-hidden="true" />
             </button>
             <label><input v-model="includeData" type="checkbox" :disabled="busy" /> 参考我的记录</label>
@@ -107,7 +131,12 @@
 
     <!-- 主动提醒小卡片：默认不弹，只有规则引擎发现值得说的事才出现 -->
     <Transition name="assistant-bubble">
-      <aside v-if="!open && !wellnessModalOpen && bubble" class="assistant-bubble" role="region" aria-label="两仪助手主动提醒">
+      <aside
+        v-if="!open && !wellnessModalOpen && bubble"
+        class="assistant-bubble"
+        role="region"
+        aria-label="两仪助手主动提醒"
+      >
         <button type="button" class="bubble-open" @click="emit('open')">
           <span class="bubble-mark"><Bot :size="16" aria-hidden="true" /></span>
           <span class="bubble-copy">
@@ -180,7 +209,9 @@ const busy = ref(false)
 const checking = ref(false)
 const error = ref('')
 const modelReady = computed(() => canUseLlm(store.llmConfig, store.llmDefault))
-const canSend = computed(() => !reading.value && !busy.value && modelReady.value && !!(input.value.trim() || photo.value))
+const canSend = computed(
+  () => !reading.value && !busy.value && modelReady.value && !!(input.value.trim() || photo.value)
+)
 const ideas = ['看看这周的训练安排', '回顾最近的饮食', '把主题改为深色']
 const changeStatus = { applied: '已应用', discarded: '未应用', stale: '相关记录已变化，请重新发出指令。' }
 const statusLine = computed(() => {
@@ -219,7 +250,11 @@ let openAnnounced = false
 
 /** 主动消息与本次对话按时间合并；主动消息只读，修改动作只存在于本地消息 */
 const timeline = computed<TimelineMessage[]>(() => {
-  const local: TimelineMessage[] = messages.value.map(message => ({ ...message, key: `m-${message.id}`, source: message }))
+  const local: TimelineMessage[] = messages.value.map(message => ({
+    ...message,
+    key: `m-${message.id}`,
+    source: message
+  }))
   const proactive: TimelineMessage[] = proactiveHistory.value
     .filter(message => message.at > conversationStart.value)
     .map(message => ({
@@ -234,40 +269,54 @@ const timeline = computed<TimelineMessage[]>(() => {
     }))
   return [...proactive, ...local].sort((a, b) => a.at - b.at)
 })
-const hasConversation = computed(() =>
-  !!messages.value.length || !!input.value || !!photo.value || timeline.value.length > 0)
+const hasConversation = computed(
+  () => !!messages.value.length || !!input.value || !!photo.value || timeline.value.length > 0
+)
 
-watch(() => props.open, async open => {
-  if (!open) {
-    setPanelOpen(false)
-    openAnnounced = false
-    return
+watch(
+  () => props.open,
+  async open => {
+    if (!open) {
+      setPanelOpen(false)
+      openAnnounced = false
+      return
+    }
+    setPanelOpen(true)
+    if (usingDefault(store.llmConfig) && !modelReady.value) void checkModel()
+    await nextTick()
+    panelEl.value?.focus({ preventScroll: true })
+    // 手机上不要一打开就弹键盘：先让人读主动消息；桌面端直接进入输入状态
+    if (!openAnnounced) {
+      openAnnounced = true
+      if (!window.matchMedia('(max-width: 767px)').matches) inputEl.value?.focus({ preventScroll: true })
+    }
+    scrollToLatest(true)
   }
-  setPanelOpen(true)
-  if (usingDefault(store.llmConfig) && !modelReady.value) void checkModel()
-  await nextTick()
-  panelEl.value?.focus({ preventScroll: true })
-  // 手机上不要一打开就弹键盘：先让人读主动消息；桌面端直接进入输入状态
-  if (!openAnnounced) {
-    openAnnounced = true
-    if (!window.matchMedia('(max-width: 767px)').matches) inputEl.value?.focus({ preventScroll: true })
+)
+
+watch(
+  () => proactiveHistory.value.length,
+  () => {
+    if (props.open) scrollToLatest()
   }
-  scrollToLatest(true)
-})
+)
 
-watch(() => proactiveHistory.value.length, () => {
-  if (props.open) scrollToLatest()
-})
-
-watch([() => syncState.user?.id, owner], () => {
-  resetConversation()
-  close()
-}, { flush: 'sync' })
+watch(
+  [() => syncState.user?.id, owner],
+  () => {
+    resetConversation()
+    close()
+  },
+  { flush: 'sync' }
+)
 
 // 换页时收起浮层：它只是主界面之上的一层，不跟着路由一起搬走
-watch(() => route.fullPath, () => {
-  if (props.open) close()
-})
+watch(
+  () => route.fullPath,
+  () => {
+    if (props.open) close()
+  }
+)
 
 onMounted(() => {
   window.addEventListener('keydown', onKeydown)
@@ -289,8 +338,11 @@ function onKeydown(event: KeyboardEvent) {
 async function checkModel() {
   if (checking.value) return
   checking.value = true
-  try { await store.refreshLlmStatus() }
-  finally { checking.value = false }
+  try {
+    await store.refreshLlmStatus()
+  } finally {
+    checking.value = false
+  }
 }
 
 function close() {
@@ -397,8 +449,11 @@ async function send() {
   const controller = new AbortController()
   const currentOwner = owner.value
   const context: AssistantContext = {
-    store, owner: currentOwner,
-    get reminders() { return reminders.value },
+    store,
+    owner: currentOwner,
+    get reminders() {
+      return reminders.value
+    },
     setReminder: (id, enabled) => {
       if (reminders.value.some(row => row.id === id && row.enabled !== enabled)) toggleReminder(id)
     }
@@ -406,20 +461,46 @@ async function send() {
   request = controller
   busy.value = true
   error.value = ''
-  messages.value.push({ id: ++messageId, role: 'user', text: question, at: Date.now(), photoName: attached?.name, usedData: withRecords })
+  messages.value.push({
+    id: ++messageId,
+    role: 'user',
+    text: question,
+    at: Date.now(),
+    photoName: attached?.name,
+    usedData: withRecords
+  })
   input.value = ''
   photo.value = null
   scrollToLatest(true)
   const timeout = setTimeout(() => controller.abort(), 120_000)
   try {
-    const result = await askAssistant({ config: store.llmConfig, context, includeData: withRecords,
-      history, question, photo: attached?.url, signal: controller.signal })
+    const result = await askAssistant({
+      config: store.llmConfig,
+      context,
+      includeData: withRecords,
+      history,
+      question,
+      photo: attached?.url,
+      signal: controller.signal
+    })
     if (request !== controller || owner.value !== currentOwner) return
-    messages.value.push({ id: ++messageId, role: 'assistant', text: result.message + (result.invalidChange ? '\n这项修改无法应用，请核对目标后重试。' : ''),
-      at: Date.now(), change: result.change ?? undefined, changeState: result.change ? 'pending' : undefined, owner: currentOwner, usedData: withRecords })
+    messages.value.push({
+      id: ++messageId,
+      role: 'assistant',
+      text: result.message + (result.invalidChange ? '\n这项修改无法应用，请核对目标后重试。' : ''),
+      at: Date.now(),
+      change: result.change ?? undefined,
+      changeState: result.change ? 'pending' : undefined,
+      owner: currentOwner,
+      usedData: withRecords
+    })
   } catch (cause) {
     if (request !== controller) return
-    error.value = controller.signal.aborted ? 'AI 回复超时，请重试。' : cause instanceof Error ? cause.message : '无法获取 AI 回复。'
+    error.value = controller.signal.aborted
+      ? 'AI 回复超时，请重试。'
+      : cause instanceof Error
+        ? cause.message
+        : '无法获取 AI 回复。'
     input.value ||= question
     photo.value = attached
     messages.value.pop()
@@ -477,13 +558,22 @@ function applyChange(message: TimelineMessage) {
   place-items: center;
   width: 38px;
   height: 38px;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   flex: none;
   background: var(--color-accent-soft);
   color: var(--color-accent);
 }
-.assistant-title { flex: 1; min-width: 0; }
-.assistant-title h2 { margin: 0; font-size: 17px; font-weight: 650; color: var(--color-ink); line-height: 1.2; }
+.assistant-title {
+  flex: 1;
+  min-width: 0;
+}
+.assistant-title h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 650;
+  color: var(--color-ink);
+  line-height: 1.2;
+}
 .assistant-title p {
   margin: 2px 0 0;
   overflow: hidden;
@@ -497,12 +587,17 @@ function applyChange(message: TimelineMessage) {
   place-items: center;
   width: 34px;
   height: 34px;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   flex: none;
   color: var(--color-text-secondary);
 }
-.icon-button:hover { background: var(--color-neutral-soft); color: var(--color-ink); }
-.icon-button:disabled { opacity: .45; }
+.icon-button:hover {
+  background: var(--color-neutral-soft);
+  color: var(--color-ink);
+}
+.icon-button:disabled {
+  opacity: 0.45;
+}
 
 .conversation {
   overflow-y: auto;
@@ -513,27 +608,47 @@ function applyChange(message: TimelineMessage) {
   gap: 12px;
   scrollbar-gutter: stable;
 }
-.intro { margin: auto 0; padding: 8px 2px; color: var(--color-ink); }
-.intro h3 { font-size: 22px; margin: 0 0 8px; }
-.intro-copy { margin: 0 0 16px; font-size: 12.5px; line-height: 1.6; color: var(--color-text-muted); }
-.suggestions { display: grid; gap: 8px; }
+.intro {
+  margin: auto 0;
+  padding: 8px 2px;
+  color: var(--color-ink);
+}
+.intro h3 {
+  font-size: 22px;
+  margin: 0 0 8px;
+}
+.intro-copy {
+  margin: 0 0 16px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--color-text-muted);
+}
+.suggestions {
+  display: grid;
+  gap: 8px;
+}
 .suggestions button {
   text-align: left;
   border: 1px solid var(--color-border);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   padding: 10px 12px;
   background: var(--color-card);
   color: var(--color-text-secondary);
   font-size: 13px;
-  transition: border-color var(--motion-fast), color var(--motion-fast);
+  transition:
+    border-color var(--motion-fast),
+    color var(--motion-fast);
 }
-.suggestions button:hover { border-color: var(--color-ink); color: var(--color-ink); }
+.suggestions button:hover {
+  border-color: var(--color-ink);
+  color: var(--color-ink);
+}
 
 .message {
   max-width: 92%;
   align-self: flex-start;
   padding: 10px 12px;
-  border-radius: 14px;
+  border-radius: var(--radius-xl);
   background: var(--color-neutral-soft);
   color: var(--color-text-primary);
   font-size: 14px;
@@ -547,19 +662,21 @@ function applyChange(message: TimelineMessage) {
 }
 .message.proactive {
   max-width: 100%;
-  background:
-    linear-gradient(135deg, var(--color-accent-soft) 0%, var(--color-card) 72%);
+  background: linear-gradient(135deg, var(--color-accent-soft) 0%, var(--color-card) 72%);
   border: 1px solid var(--color-accent-line);
 }
-.message .message-text { margin: 0; white-space: pre-wrap; }
+.message .message-text {
+  margin: 0;
+  white-space: pre-wrap;
+}
 .message-label {
   display: flex;
   align-items: center;
   gap: 5px;
   margin: 0 0 6px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: .04em;
+  letter-spacing: var(--tracking-normal);
   color: var(--color-accent-strong);
 }
 .message .image-name {
@@ -570,23 +687,56 @@ function applyChange(message: TimelineMessage) {
   font-size: 11px;
   color: var(--color-text-muted);
 }
-.message-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+.message-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 9px;
+}
 .message-links button {
   padding: 5px 9px;
   border: 1px solid var(--color-accent-line);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--color-card);
   color: var(--color-accent-strong);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
 }
-.message-links button:hover { border-color: var(--color-accent); }
+.message-links button:hover {
+  border-color: var(--color-accent);
+}
 
-.change { display: grid; gap: 8px; margin-top: 10px; padding: 10px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-card); }
-.change-actions, .composer-actions { display: flex; align-items: center; gap: 10px; }
-.text-button, .model-state a { color: var(--color-accent); font-size: 12px; text-decoration: underline; }
-.working, .model-state, .sharing { margin: 0; color: var(--color-text-muted); font-size: 12px; }
-.working { padding-left: 2px; }
+.change {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-base);
+  background: var(--color-card);
+}
+.change-actions,
+.composer-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.text-button,
+.model-state a {
+  color: var(--color-accent);
+  font-size: 12px;
+  text-decoration: underline;
+}
+.working,
+.model-state,
+.sharing {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+.working {
+  padding-left: 2px;
+}
 
 .composer {
   display: grid;
@@ -602,20 +752,56 @@ function applyChange(message: TimelineMessage) {
   resize: none;
   padding: 10px 12px;
   border: 1px solid var(--color-border);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: var(--color-bg);
   color: var(--color-ink);
   font: inherit;
   font-size: 14px;
   line-height: 1.55;
 }
-.composer textarea::placeholder { color: var(--color-text-muted); }
-.composer-actions label { flex: 1; display: flex; align-items: center; gap: 5px; color: var(--color-text-secondary); font-size: 12px; }
-.model-state { display: flex; flex-wrap: wrap; gap: 9px; }
-.attachment { display: flex; gap: 8px; align-items: center; padding: 4px 6px; background: var(--color-neutral-soft); border-radius: 8px; font-size: 12px; }
-.attachment img { width: 34px; height: 34px; border-radius: 6px; object-fit: cover; }
-.attachment span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.error { margin: 0; color: var(--color-danger); font-size: 12px; overflow-wrap: anywhere; }
+.composer textarea::placeholder {
+  color: var(--color-text-muted);
+}
+.composer-actions label {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+.model-state {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.attachment {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 6px;
+  background: var(--color-neutral-soft);
+  border-radius: var(--radius-base);
+  font-size: 12px;
+}
+.attachment img {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+}
+.attachment span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.error {
+  margin: 0;
+  color: var(--color-danger);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
 
 /* ——— 主动提醒小卡片 ——— */
 .assistant-bubble {
@@ -645,22 +831,33 @@ function applyChange(message: TimelineMessage) {
   gap: 10px;
   width: 100%;
   text-align: left;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
 }
-.bubble-open:hover { background: var(--color-neutral-soft); }
+.bubble-open:hover {
+  background: var(--color-neutral-soft);
+}
 .bubble-mark {
   display: grid;
   place-items: center;
   width: 30px;
   height: 30px;
   margin: 2px 0 0 2px;
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   flex: none;
   background: var(--color-accent-soft);
   color: var(--color-accent);
 }
-.bubble-copy { display: grid; gap: 3px; min-width: 0; }
-.bubble-copy strong { font-size: 11px; font-weight: 650; letter-spacing: .03em; color: var(--color-accent-strong); }
+.bubble-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.bubble-copy strong {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: var(--tracking-normal);
+  color: var(--color-accent-strong);
+}
 .bubble-text {
   display: -webkit-box;
   -webkit-line-clamp: 4;
@@ -679,18 +876,28 @@ function applyChange(message: TimelineMessage) {
 }
 .bubble-actions button {
   padding: 5px 9px;
-  border-radius: 999px;
-  font-size: 11.5px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
   font-weight: 600;
   color: var(--color-text-muted);
 }
-.bubble-actions button:hover { background: var(--color-neutral-soft); color: var(--color-ink); }
+.bubble-actions button:hover {
+  background: var(--color-neutral-soft);
+  color: var(--color-ink);
+}
 .bubble-actions .bubble-primary {
   border: 1px solid var(--color-accent-line);
   background: var(--color-card);
   color: var(--color-accent-strong);
 }
-.bubble-actions .bubble-x { margin-left: auto; width: 26px; height: 26px; padding: 0; display: grid; place-items: center; }
+.bubble-actions .bubble-x {
+  margin-left: auto;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
 
 /* ——— 手机/平板入口 ——— */
 .assistant-fab {
@@ -702,7 +909,7 @@ function applyChange(message: TimelineMessage) {
   z-index: calc(var(--z-modal-backdrop) - 1);
   width: 50px;
   height: 50px;
-  border-radius: 16px;
+  border-radius: var(--radius-xl);
   border: 1px solid var(--color-border);
   background: var(--surface-glass-strong);
   backdrop-filter: blur(16px) saturate(1.3);
@@ -713,7 +920,9 @@ function applyChange(message: TimelineMessage) {
     0 2px 8px rgba(11, 16, 20, 0.14),
     var(--inner-light);
 }
-.assistant-fab:hover { color: var(--color-accent-strong); }
+.assistant-fab:hover {
+  color: var(--color-accent-strong);
+}
 .fab-badge {
   position: absolute;
   top: -5px;
@@ -723,12 +932,12 @@ function applyChange(message: TimelineMessage) {
   padding: 0 4px;
   display: grid;
   place-items: center;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 2px solid var(--color-bg);
   background: var(--color-danger);
   color: var(--color-on-danger);
   font-family: var(--font-num);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   line-height: 1;
 }
@@ -738,15 +947,25 @@ function applyChange(message: TimelineMessage) {
 .assistant-pop-leave-active,
 .assistant-bubble-enter-active,
 .assistant-bubble-leave-active {
-  transition: opacity var(--motion-base) var(--easing-ease-out), transform var(--motion-base) var(--easing-ease-out);
+  transition:
+    opacity var(--motion-base) var(--easing-ease-out),
+    transform var(--motion-base) var(--easing-ease-out);
 }
 .assistant-pop-enter-from,
-.assistant-pop-leave-to { opacity: 0; transform: translateY(10px) scale(.98); }
+.assistant-pop-leave-to {
+  opacity: 0;
+  transform: translateY(10px) scale(0.98);
+}
 .assistant-bubble-enter-from,
-.assistant-bubble-leave-to { opacity: 0; transform: translateY(8px) scale(.98); }
+.assistant-bubble-leave-to {
+  opacity: 0;
+  transform: translateY(8px) scale(0.98);
+}
 
 @media (max-width: 1099px) {
-  .assistant-fab { display: grid; }
+  .assistant-fab {
+    display: grid;
+  }
   .assistant-float {
     right: 16px;
     bottom: 16px;
@@ -768,7 +987,7 @@ function applyChange(message: TimelineMessage) {
     width: auto;
     height: min(72dvh, 640px);
     max-height: calc(100dvh - var(--mobile-nav-height) - var(--safe-bottom) - 24px);
-    border-radius: 18px;
+    border-radius: var(--radius-xl);
     transform-origin: bottom center;
   }
   .assistant-bubble {
@@ -781,13 +1000,25 @@ function applyChange(message: TimelineMessage) {
     right: 14px;
     bottom: calc(var(--mobile-nav-height) + var(--safe-bottom) + 14px);
   }
-  .assistant-head { padding: 10px 12px; }
-  .assistant-title h2 { font-size: 16px; }
-  .conversation { padding: 14px 12px 8px; }
-  .composer { padding: 9px 12px calc(10px + var(--safe-bottom, 0px)); }
+  .assistant-head {
+    padding: 10px 12px;
+  }
+  .assistant-title h2 {
+    font-size: 16px;
+  }
+  .conversation {
+    padding: 14px 12px 8px;
+  }
+  .composer {
+    padding: 9px 12px calc(10px + var(--safe-bottom, 0px));
+  }
   /* 16px 避免 iOS 聚焦时自动放大页面 */
-  .composer textarea { font-size: 16px; }
-  .sharing { font-size: 10.5px; }
+  .composer textarea {
+    font-size: 16px;
+  }
+  .sharing {
+    font-size: 11px;
+  }
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -804,6 +1035,8 @@ function applyChange(message: TimelineMessage) {
   .assistant-pop-enter-active,
   .assistant-pop-leave-active,
   .assistant-bubble-enter-active,
-  .assistant-bubble-leave-active { transition: none; }
+  .assistant-bubble-leave-active {
+    transition: none;
+  }
 }
 </style>

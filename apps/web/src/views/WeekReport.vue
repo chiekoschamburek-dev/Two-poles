@@ -1,9 +1,11 @@
 <template>
-  <div class="week-report" role="tabpanel" id="report-panel-week" aria-labelledby="report-tab-week">
+  <div id="report-panel-week" class="week-report" role="tabpanel" aria-labelledby="report-tab-week">
     <header class="lede">
       <div>
         <span class="micro kick"><i></i>Weekly report · 只统计被记录的部分</span>
-        <h2 class="range-title">{{ rangeLabel }}<small>第 {{ weekNo }} 周</small></h2>
+        <h2 class="range-title">
+          {{ rangeLabel }}<small>第 {{ weekNo }} 周</small>
+        </h2>
         <p>没记录的日子显示为「—」，不当作 0，也不当作没练。</p>
       </div>
       <div class="weeknav">
@@ -45,7 +47,9 @@
             {{ WEEK_LABELS[i] }}<i v-if="day.planned" class="dot"></i>
           </span>
         </div>
-        <p class="axis-note">圆点＝按你当前档案过滤后、该日计划应训练的日子；无档案时退回周一 / 周三 / 周五基础模板。</p>
+        <p class="axis-note">
+          圆点＝按你当前档案过滤后、该日计划应训练的日子；无档案时退回周一 / 周三 / 周五基础模板。
+        </p>
       </BaseCard>
 
       <BaseCard variant="flush" class="chart-card">
@@ -68,7 +72,9 @@
         </div>
         <div v-if="missingCats.length" class="mx-foot">
           <span class="micro">本周没出现过</span>
-          <span class="tags"><i v-for="c in missingCats" :key="c">{{ c }}</i></span>
+          <span class="tags"
+            ><i v-for="c in missingCats" :key="c">{{ c }}</i></span
+          >
         </div>
         <p class="axis-note">出现次数按记录条目累计，不代表分量或营养摄入量。</p>
       </BaseCard>
@@ -79,7 +85,9 @@
       <div class="card-head">
         <div>
           <span class="micro">Sessions</span>
-          <h2>本周训练记录 <em>{{ sessions.length }} 条 · 按时间</em></h2>
+          <h2>
+            本周训练记录 <em>{{ sessions.length }} 条 · 按时间</em>
+          </h2>
         </div>
         <span class="micro">RPE 为自评，空着就是不填</span>
       </div>
@@ -87,7 +95,15 @@
       <div v-if="sessions.length" class="table-wrap">
         <table>
           <thead>
-            <tr><th>日期</th><th>动作</th><th>时长</th><th>次数 / 组</th><th>RPE</th><th>负荷</th><th>状态</th></tr>
+            <tr>
+              <th>日期</th>
+              <th>动作</th>
+              <th>时长</th>
+              <th>次数 / 组</th>
+              <th>RPE</th>
+              <th>负荷</th>
+              <th>状态</th>
+            </tr>
           </thead>
           <tbody>
             <tr v-for="s in sessions" :key="s.id">
@@ -98,7 +114,15 @@
               <td class="num">{{ s.rpe ?? '—' }}</td>
               <td class="num">{{ loadOf(s) ?? '—' }}</td>
               <td>
-                <StatusBadge :variant="s.completionStatus === 'completed' ? 'success' : s.completionStatus === 'partial' ? 'warning' : 'neutral'">
+                <StatusBadge
+                  :variant="
+                    s.completionStatus === 'completed'
+                      ? 'success'
+                      : s.completionStatus === 'partial'
+                        ? 'warning'
+                        : 'neutral'
+                  "
+                >
                   {{ statusText(s.completionStatus) }}
                 </StatusBadge>
               </td>
@@ -116,12 +140,23 @@
       </div>
     </BaseCard>
 
-    <InsightCard class="quality" card-id="report-quality" eyebrow="DATA QUALITY" title="这份报告没说的三件事" tone="ink">
+    <InsightCard
+      class="quality"
+      card-id="report-quality"
+      eyebrow="DATA QUALITY"
+      title="这份报告没说的三件事"
+      tone="ink"
+    >
       <template #icon><ShieldCheck :size="20" /></template>
       <ul class="lims">
         <li v-for="q in report.dataQuality" :key="q">{{ q }}</li>
       </ul>
-      <p class="ver">{{ syncState.user ? '账号同步已启用，本机保留离线缓存' : '数据保存在本机浏览器' }}（{{ store.sessions.length }} 条训练 / {{ store.meals.length }} 条餐食）</p>
+      <p class="ver">
+        {{ syncState.user ? '账号同步已启用，本机保留离线缓存' : '数据保存在本机浏览器' }}（{{
+          store.sessions.length
+        }}
+        条训练 / {{ store.meals.length }} 条餐食）
+      </p>
     </InsightCard>
 
     <footer class="footnote">
@@ -186,9 +221,15 @@ async function loadRemoteReport() {
   if (!syncState.apiEnabled || !syncState.user) return
   const localPlan = store.weekPlan(refDate.value)
   // 本机计划还没同步到服务端时，服务端算不出计划场次，继续用本机口径
-  if (syncState.pending || syncState.status === 'offline' || syncState.status === 'syncing' || (localPlan && localPlan._sync !== 'synced')) return
+  if (
+    syncState.pending ||
+    syncState.status === 'offline' ||
+    syncState.status === 'syncing' ||
+    (localPlan && localPlan._sync !== 'synced')
+  )
+    return
   try {
-    const result = await fetchWeeklyReport(toISODate(start.value)) as ReportView
+    const result = (await fetchWeeklyReport(toISODate(start.value))) as ReportView
     if (requestId === reportRequest) remoteReport.value = result
   } catch {
     if (requestId === reportRequest) remoteReport.value = null
@@ -203,7 +244,9 @@ watch(
     () => syncState.status,
     () => syncState.user?.id
   ],
-  () => { void loadRemoteReport() },
+  () => {
+    void loadRemoteReport()
+  },
   { immediate: true }
 )
 
@@ -233,9 +276,10 @@ const stats = computed<StatItem[]>(() => {
       label: '有记录场次',
       value: r.completedSessions,
       unit: '场',
-      hint: r.completionRate === null
-        ? '本周没有训练计划'
-        : `计划记录覆盖率 ${Math.round((r.completionRate ?? 0) * 100)}%${r.offPlanSessions ? ` · 另有 ${r.offPlanSessions} 天不在计划日` : ''}`,
+      hint:
+        r.completionRate === null
+          ? '本周没有训练计划'
+          : `计划记录覆盖率 ${Math.round((r.completionRate ?? 0) * 100)}%${r.offPlanSessions ? ` · 另有 ${r.offPlanSessions} 天不在计划日` : ''}`,
       tone: r.completedSessions ? 'accent' : 'default'
     },
     {
@@ -248,9 +292,10 @@ const stats = computed<StatItem[]>(() => {
       label: '训练负荷',
       value: r.totalLoad === null ? '—' : r.totalLoad,
       unit: r.totalLoad === null ? '' : 'AU',
-      hint: r.totalLoad === null
-        ? '本周没有一条带 RPE 的记录'
-        : `RPE × 时长 · 覆盖 ${r.loadDays} 天${r.unloadedDays > 0 ? `，${r.unloadedDays} 天缺 RPE 未计入` : ''}`
+      hint:
+        r.totalLoad === null
+          ? '本周没有一条带 RPE 的记录'
+          : `RPE × 时长 · 覆盖 ${r.loadDays} 天${r.unloadedDays > 0 ? `，${r.unloadedDays} 天缺 RPE 未计入` : ''}`
     }
   ]
 })
@@ -262,15 +307,16 @@ interface DayState {
   planned: boolean
 }
 
-const dayStates = computed<DayState[]>(() => days.value.map(d => {
-  const iso = toISODate(d)
-  const ofDay = store.sessions.filter(s => s.date === iso)
-  const loads = ofDay.map(loadOf)
-  const load = ofDay.length && loads.every(l => l !== null)
-    ? loads.reduce<number>((sum, l) => sum + (l ?? 0), 0)
-    : null
-  return { iso, load, hasSession: ofDay.length > 0, planned: [1, 3, 5].includes(d.getDay()) }
-}))
+const dayStates = computed<DayState[]>(() =>
+  days.value.map(d => {
+    const iso = toISODate(d)
+    const ofDay = store.sessions.filter(s => s.date === iso)
+    const loads = ofDay.map(loadOf)
+    const load =
+      ofDay.length && loads.every(l => l !== null) ? loads.reduce<number>((sum, l) => sum + (l ?? 0), 0) : null
+    return { iso, load, hasSession: ofDay.length > 0, planned: [1, 3, 5].includes(d.getDay()) }
+  })
+)
 
 const maxLoad = computed(() => Math.max(120, ...dayStates.value.map(d => d.load ?? 0)))
 const PLOT_H = 132
@@ -290,11 +336,13 @@ function barClass(day: DayState, i: number) {
 
 const isToday = (day: DayState) => day.iso === todayIso
 
-const categoryRows = computed(() => FOOD_CATEGORIES.slice(0, 8).map(name => {
-  const count = report.value.categoryCoverage[name] ?? 0
-  const max = Math.max(1, ...FOOD_CATEGORIES.slice(0, 8).map(c => report.value.categoryCoverage[c] ?? 0))
-  return { name, count, level: count ? Math.max(1, Math.round((count / max) * 4)) : 0 }
-}))
+const categoryRows = computed(() =>
+  FOOD_CATEGORIES.slice(0, 8).map(name => {
+    const count = report.value.categoryCoverage[name] ?? 0
+    const max = Math.max(1, ...FOOD_CATEGORIES.slice(0, 8).map(c => report.value.categoryCoverage[c] ?? 0))
+    return { name, count, level: count ? Math.max(1, Math.round((count / max) * 4)) : 0 }
+  })
+)
 
 /** 一周里一次都没出现过的类别，比"出现过几次"更值得被看见 */
 const missingCats = computed(() =>
@@ -324,26 +372,79 @@ function goToday() {
 
 <style scoped>
 /* ——— 抬头 ——— */
-.lede { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding: 18px 0 16px; }
-.kick { display: inline-flex; align-items: center; gap: 8px; }
-.kick i { width: 14px; height: 1px; background: var(--color-accent); display: block; }
-.lede .range-title { display: flex; align-items: baseline; gap: 12px; margin: 9px 0 0; font-size: 38px; letter-spacing: -0.03em; }
-.lede .range-title small { font-family: var(--font-num); font-size: 12px; font-weight: 500; letter-spacing: 0.08em; color: var(--color-text-muted); }
-.lede p { margin: 8px 0 0; font-size: 12.5px; color: var(--color-text-muted); }
-.weeknav { display: flex; align-items: center; gap: 6px; flex: none; padding-bottom: 3px; }
+.lede {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 18px 0 16px;
+}
+.kick {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.kick i {
+  width: 14px;
+  height: 1px;
+  background: var(--color-accent);
+  display: block;
+}
+.lede .range-title {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 9px 0 0;
+  font-size: 44px;
+  letter-spacing: var(--tracking-display);
+}
+.lede .range-title small {
+  font-family: var(--font-num);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: var(--tracking-eyebrow);
+  color: var(--color-text-muted);
+}
+.lede p {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+.weeknav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding-bottom: 3px;
+}
 .weeknav button {
-  height: 34px; min-width: 34px; padding: 0 10px;
-  display: grid; place-items: center;
+  height: 34px;
+  min-width: 34px;
+  padding: 0 10px;
+  display: grid;
+  place-items: center;
   border-radius: var(--radius-sm);
   border: 1px solid var(--hair-strong);
   background: var(--color-card);
   color: var(--color-text-secondary);
-  font-family: inherit; font-size: 12.5px; font-weight: 600;
-  transition: border-color var(--motion-fast), color var(--motion-fast);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  transition:
+    border-color var(--motion-fast),
+    color var(--motion-fast);
 }
-.weeknav button:hover:enabled { border-color: var(--color-ink); color: var(--color-ink); }
-.weeknav button:disabled { opacity: 0.4; cursor: not-allowed; }
-.weeknav .today { padding: 0 14px; }
+.weeknav button:hover:enabled {
+  border-color: var(--color-ink);
+  color: var(--color-ink);
+}
+.weeknav button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.weeknav .today {
+  padding: 0 14px;
+}
 
 .safety {
   margin: 14px 0 0;
@@ -357,101 +458,380 @@ function goToday() {
 }
 
 /* ——— 图 ——— */
-.charts { display: grid; grid-template-columns: 1.22fr 1fr; gap: 14px; margin-top: 14px; }
-.chart-card { display: flex; flex-direction: column; }
-.card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 13px 20px 0; }
-.card-head h2 { margin: 5px 0 0; font-size: 16px; font-weight: 600; letter-spacing: -0.015em; }
-.card-head h2 em { font-style: normal; font-size: 11.5px; font-weight: 400; color: var(--color-text-muted); margin-left: 6px; }
+.charts {
+  display: grid;
+  grid-template-columns: 1.22fr 1fr;
+  gap: 14px;
+  margin-top: 14px;
+}
+.chart-card {
+  display: flex;
+  flex-direction: column;
+}
+.card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 20px 0;
+}
+.card-head h2 {
+  margin: 5px 0 0;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: var(--tracking-tight);
+}
+.card-head h2 em {
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--color-text-muted);
+  margin-left: 6px;
+}
 .chip {
-  display: inline-flex; align-items: center; height: 24px; padding: 0 9px;
-  border-radius: var(--radius-sm); border: 1px solid var(--color-border);
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
   background: var(--color-card);
-  font-family: var(--font-num); font-size: 11px; font-weight: 600;
-  color: var(--color-text-secondary); font-variant-numeric: tabular-nums;
+  font-family: var(--font-num);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
-.plot { display: flex; align-items: flex-end; gap: 12px; height: 158px; padding: 14px 20px 0; border-bottom: 1px solid var(--hair-strong); margin: 0 20px; }
-.plot .col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
-.plot .bar { width: 100%; max-width: 34px; border-radius: 2px 2px 0 0; background: linear-gradient(180deg, #12857c, #0c655e); }
+.plot {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  height: 158px;
+  padding: 14px 20px 0;
+  border-bottom: 1px solid var(--hair-strong);
+  margin: 0 20px;
+}
+.plot .col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+}
+.plot .bar {
+  width: 100%;
+  max-width: 34px;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: linear-gradient(180deg, #12857c, #0c655e);
+}
 /* 未记录：只描边（和悬停图例里的空框一致）；缺 RPE：斜纹；今天且还没数据：强调色描边 */
-.plot .bar.zero { background: transparent; box-shadow: inset 0 0 0 1px var(--hair-strong); }
-.plot .bar.hatch { background: repeating-linear-gradient(45deg, var(--color-neutral) 0 2px, transparent 2px 5px); }
-.plot .bar.today { background: transparent; box-shadow: inset 0 0 0 1.4px var(--color-accent); }
-.plot .v { font-family: var(--font-num); font-size: 11.5px; font-weight: 600; color: var(--color-ink); font-variant-numeric: tabular-nums; }
-.plot .v.dim { color: var(--color-text-muted); font-weight: 500; }
+.plot .bar.zero {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--hair-strong);
+}
+.plot .bar.hatch {
+  background: repeating-linear-gradient(45deg, var(--color-neutral) 0 2px, transparent 2px 5px);
+}
+.plot .bar.today {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.4px var(--color-accent);
+}
+.plot .v {
+  font-family: var(--font-num);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+.plot .v.dim {
+  color: var(--color-text-muted);
+  font-weight: 500;
+}
 
-.days { display: flex; padding: 7px 20px 0; margin: 0; }
-.days span { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; font-family: var(--font-num); font-size: 10.5px; letter-spacing: 0.1em; color: var(--color-text-muted); }
-.days span.today { color: var(--color-accent); font-weight: 700; }
-.days .dot { width: 4px; height: 4px; border-radius: 50%; background: var(--color-accent); display: block; }
+.days {
+  display: flex;
+  padding: 7px 20px 0;
+  margin: 0;
+}
+.days span {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-num);
+  font-size: 11px;
+  letter-spacing: var(--tracking-eyebrow);
+  color: var(--color-text-muted);
+}
+.days span.today {
+  color: var(--color-accent);
+  font-weight: 700;
+}
+.days .dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  display: block;
+}
 
-.legend { display: flex; gap: 12px; flex-wrap: wrap; padding-top: 3px; }
-.legend span { display: flex; align-items: center; gap: 5px; font-size: 10.5px; color: var(--color-text-muted); }
-.sw { width: 11px; height: 9px; border-radius: 2px; display: inline-block; }
-.sw.solid { background: var(--color-accent); }
-.sw.hatch { background: repeating-linear-gradient(45deg, var(--color-neutral) 0 2px, transparent 2px 5px); box-shadow: inset 0 0 0 1px var(--hair-strong); }
-.sw.none { box-shadow: inset 0 0 0 1px var(--hair); }
+.legend {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 3px;
+}
+.legend span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+.sw {
+  width: 11px;
+  height: 9px;
+  border-radius: var(--radius-sm);
+  display: inline-block;
+}
+.sw.solid {
+  background: var(--color-accent);
+}
+.sw.hatch {
+  background: repeating-linear-gradient(45deg, var(--color-neutral) 0 2px, transparent 2px 5px);
+  box-shadow: inset 0 0 0 1px var(--hair-strong);
+}
+.sw.none {
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
 
-.axis-note { margin: auto 0 0; padding: 10px 20px 13px; font-size: 10.5px; line-height: 1.6; color: var(--color-text-muted); }
+.axis-note {
+  margin: auto 0 0;
+  padding: 10px 20px 13px;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--color-text-muted);
+}
 
 /* 类别矩阵：点阵比长条更适合"出现了几次"这种粗粒度 */
-.matrix { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 20px; padding: 14px 20px 0; }
-.mx { display: grid; grid-template-columns: 46px 1fr auto; align-items: center; gap: 8px; }
-.mx .nm { font-size: 12px; color: var(--color-text-secondary); }
-.mx .cells { display: flex; gap: 3px; }
-.mx .cells i { width: 10px; height: 10px; border-radius: 2px; box-shadow: inset 0 0 0 1.2px var(--hair-strong); }
-.mx .cells i.f { background: var(--color-accent); box-shadow: none; }
-.mx .c { font-family: var(--font-num); font-size: 10.5px; color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
-.mx.none .nm { color: var(--color-text-muted); }
+.matrix {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px 20px;
+  padding: 14px 20px 0;
+}
+.mx {
+  display: grid;
+  grid-template-columns: 46px 1fr auto;
+  align-items: center;
+  gap: 8px;
+}
+.mx .nm {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+.mx .cells {
+  display: flex;
+  gap: 3px;
+}
+.mx .cells i {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1.2px var(--hair-strong);
+}
+.mx .cells i.f {
+  background: var(--color-accent);
+  box-shadow: none;
+}
+.mx .c {
+  font-family: var(--font-num);
+  font-size: 11px;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.mx.none .nm {
+  color: var(--color-text-muted);
+}
 
-.mx-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 20px 0; margin: auto 0 0; border-top: 1px solid var(--hair-soft); }
-.mx-foot .tags { display: flex; flex-wrap: wrap; gap: 5px; }
-.mx-foot .tags i { font-style: normal; font-size: 10.5px; color: var(--color-text-muted); padding: 3px 7px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); }
+.mx-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 20px 0;
+  margin: auto 0 0;
+  border-top: 1px solid var(--hair-soft);
+}
+.mx-foot .tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.mx-foot .tags i {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--color-text-muted);
+  padding: 3px 7px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
 
 /* ——— 账本 ——— */
-.ledger-card { margin-top: 14px; }
-.table-wrap { overflow-x: auto; padding: 10px 20px 4px; }
-table { width: 100%; border-collapse: collapse; min-width: 720px; }
+.ledger-card {
+  margin-top: 14px;
+}
+.table-wrap {
+  overflow-x: auto;
+  padding: 10px 20px 4px;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 720px;
+}
 th {
-  text-align: left; padding: 0 10px 8px 0;
-  font-family: var(--font-num); font-size: 9.5px; font-weight: 600;
-  letter-spacing: 0.16em; text-transform: uppercase;
+  text-align: left;
+  padding: 0 10px 8px 0;
+  font-family: var(--font-num);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: var(--tracking-eyebrow);
+  text-transform: uppercase;
   color: var(--color-text-muted);
   border-bottom: 1px solid var(--color-ink);
   white-space: nowrap;
 }
-td { padding: 9px 10px 9px 0; font-size: 12.5px; color: var(--color-text-secondary); border-bottom: 1px solid var(--hair-soft); vertical-align: middle; }
-tbody tr:last-child td { border-bottom: 0; }
-td.num { font-family: var(--font-num); font-variant-numeric: tabular-nums; color: var(--color-text-primary); }
-td.d { font-family: var(--font-num); font-variant-numeric: tabular-nums; color: var(--color-text-muted); font-size: 11.5px; white-space: nowrap; }
-td.name { color: var(--color-ink); font-weight: 500; }
+td {
+  padding: 9px 10px 9px 0;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  border-bottom: 1px solid var(--hair-soft);
+  vertical-align: middle;
+}
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+td.num {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-primary);
+}
+td.d {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+td.name {
+  color: var(--color-ink);
+  font-weight: 500;
+}
 
-.empty { padding: 16px 20px 20px; }
-.empty p { margin: 0 0 14px; font-size: 12.5px; color: var(--color-text-secondary); }
-.empty-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.empty {
+  padding: 16px 20px 20px;
+}
+.empty p {
+  margin: 0 0 14px;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+.empty-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
 
-.quality { margin-top: 14px; }
-.lims { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
-.lims li { position: relative; padding-left: 15px; font-size: 12px; color: var(--color-text-secondary); line-height: 1.7; }
-.lims li::before { content: '·'; position: absolute; left: 2px; top: -1px; color: var(--color-accent); font-weight: 700; font-size: 16px; }
-.ver { font-size: 10.5px; color: var(--color-text-muted); margin: 10px 0 0; }
+.quality {
+  margin-top: 14px;
+}
+.lims {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+.lims li {
+  position: relative;
+  padding-left: 15px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  line-height: 1.7;
+}
+.lims li::before {
+  content: '·';
+  position: absolute;
+  left: 2px;
+  top: -1px;
+  color: var(--color-accent);
+  font-weight: 700;
+  font-size: 16px;
+}
+.ver {
+  font-size: 11px;
+  color: var(--color-text-muted);
+  margin: 10px 0 0;
+}
 
-.footnote { display: flex; justify-content: space-between; align-items: center; padding: 10px 2px 4px; }
-.footnote span { font-size: 10.5px; color: var(--color-text-muted); }
+.footnote {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 2px 4px;
+}
+.footnote span {
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
 
 @media (max-width: 1099px) {
-  .charts { grid-template-columns: 1fr; }
+  .charts {
+    grid-template-columns: 1fr;
+  }
 }
 @media (max-width: 767px) {
-  .lede { flex-direction: column; align-items: stretch; gap: 12px; padding: 14px 0 12px; }
-  .lede .range-title { font-size: 28px; }
-  .weeknav { justify-content: flex-start; }
-  .plot { padding: 12px 14px 0; margin: 0 14px; gap: 8px; height: 138px; }
-  .days { padding: 6px 14px 0; }
-  .card-head { padding: 12px 14px 0; }
-  .axis-note { padding: 9px 14px 12px; }
-  .matrix { padding: 12px 14px 0; gap: 6px 12px; }
-  .table-wrap { padding: 8px 14px 2px; }
-  .empty { padding: 14px 14px 18px; }
+  .lede {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 14px 0 12px;
+  }
+  .lede .range-title {
+    font-size: 34px;
+  }
+  .weeknav {
+    justify-content: flex-start;
+  }
+  .plot {
+    padding: 12px 14px 0;
+    margin: 0 14px;
+    gap: 8px;
+    height: 138px;
+  }
+  .days {
+    padding: 6px 14px 0;
+  }
+  .card-head {
+    padding: 12px 14px 0;
+  }
+  .axis-note {
+    padding: 9px 14px 12px;
+  }
+  .matrix {
+    padding: 12px 14px 0;
+    gap: 6px 12px;
+  }
+  .table-wrap {
+    padding: 8px 14px 2px;
+  }
+  .empty {
+    padding: 14px 14px 18px;
+  }
 }
 </style>

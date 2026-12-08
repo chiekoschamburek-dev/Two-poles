@@ -29,7 +29,7 @@ export interface OutboxOp {
 }
 
 function read(): OutboxOp[] {
-  return readOutbox<OutboxOp>().filter((op) => op && typeof op.id === 'string' && typeof op.kind === 'string')
+  return readOutbox<OutboxOp>().filter(op => op && typeof op.id === 'string' && typeof op.kind === 'string')
 }
 
 function write(ops: OutboxOp[]) {
@@ -55,7 +55,7 @@ export function enqueue(kind: OutboxKind, clientId: string, payload: unknown): O
   const ops = read()
   let filtered = ops
   if (kind === 'session.feedback') {
-    const create = ops.find((op) => op.kind === 'session.create' && op.clientId === clientId && !inFlight.has(op.id))
+    const create = ops.find(op => op.kind === 'session.create' && op.clientId === clientId && !inFlight.has(op.id))
     if (create) {
       const next = payload as { session?: unknown }
       if (next.session) create.payload = next.session
@@ -69,7 +69,7 @@ export function enqueue(kind: OutboxKind, clientId: string, payload: unknown): O
     }
   }
   if (kind === 'meal.update') {
-    const create = ops.find((op) => op.kind === 'meal.create' && op.clientId === clientId && !inFlight.has(op.id))
+    const create = ops.find(op => op.kind === 'meal.create' && op.clientId === clientId && !inFlight.has(op.id))
     if (create) {
       create.payload = payload
       create.createdAt = now
@@ -82,7 +82,7 @@ export function enqueue(kind: OutboxKind, clientId: string, payload: unknown): O
     }
   }
   if (kind === 'analysis.update') {
-    const create = ops.find((op) => op.kind === 'analysis.create' && op.clientId === clientId && !inFlight.has(op.id))
+    const create = ops.find(op => op.kind === 'analysis.create' && op.clientId === clientId && !inFlight.has(op.id))
     if (create) {
       create.payload = payload
       create.createdAt = now
@@ -95,18 +95,25 @@ export function enqueue(kind: OutboxKind, clientId: string, payload: unknown): O
     }
   }
   if (kind === 'profile.update' || kind === 'privacy.update') {
-    filtered = ops.filter((op) => op.kind !== kind)
+    filtered = ops.filter(op => op.kind !== kind)
   } else if (kind === 'session.feedback' || kind === 'meal.update' || kind === 'analysis.update') {
-    filtered = ops.filter((op) => !sameResource(op, kind, clientId))
-  } else if (kind === 'session.create' || kind === 'meal.create' || kind === 'plan.create' || kind === 'analysis.create') {
-    filtered = ops.filter((op) => !sameResource(op, kind, clientId))
+    filtered = ops.filter(op => !sameResource(op, kind, clientId))
+  } else if (
+    kind === 'session.create' ||
+    kind === 'meal.create' ||
+    kind === 'plan.create' ||
+    kind === 'analysis.create'
+  ) {
+    filtered = ops.filter(op => !sameResource(op, kind, clientId))
   } else if (kind === 'meal.delete') {
-    filtered = ops.filter((op) => !(op.clientId === clientId && (op.kind === 'meal.create' || op.kind === 'meal.update')))
+    filtered = ops.filter(op => !(op.clientId === clientId && (op.kind === 'meal.create' || op.kind === 'meal.update')))
   } else if (kind === 'analysis.delete') {
-    filtered = ops.filter((op) => !(op.clientId === clientId && (op.kind === 'analysis.create' || op.kind === 'analysis.update')))
+    filtered = ops.filter(
+      op => !(op.clientId === clientId && (op.kind === 'analysis.create' || op.kind === 'analysis.update'))
+    )
   } else if (kind === 'adjustment.resolve') {
     // 同一条建议只保留最后一次选择；accepted/dismissed 互相覆盖，排队时也不重复
-    filtered = ops.filter((op) => !sameResource(op, kind, clientId))
+    filtered = ops.filter(op => !sameResource(op, kind, clientId))
   }
   const op: OutboxOp = {
     id: newId(),
@@ -124,11 +131,11 @@ export function enqueue(kind: OutboxKind, clientId: string, payload: unknown): O
 }
 
 export function removeOp(id: string) {
-  write(read().filter((op) => op.id !== id))
+  write(read().filter(op => op.id !== id))
 }
 
 export function updateOp(id: string, patch: Partial<OutboxOp>) {
-  write(read().map((op) => op.id === id ? { ...op, ...patch } : op))
+  write(read().map(op => (op.id === id ? { ...op, ...patch } : op)))
 }
 
 export function clearOutbox() {
@@ -136,5 +143,5 @@ export function clearOutbox() {
 }
 
 export function pendingCount(): number {
-  return read().filter((op) => op.status === 'pending').length
+  return read().filter(op => op.status === 'pending').length
 }

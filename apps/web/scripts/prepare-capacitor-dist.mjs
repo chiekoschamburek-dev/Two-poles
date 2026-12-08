@@ -33,7 +33,7 @@ function copyDir(from, to, rel) {
 }
 
 copyDir(src, out, '')
-const size = (p) => {
+const size = p => {
   let total = 0
   for (const e of readdirSync(p, { recursive: true })) {
     const s = join(p, e)

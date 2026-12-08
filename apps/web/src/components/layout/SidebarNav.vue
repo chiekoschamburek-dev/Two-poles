@@ -83,12 +83,7 @@
 
       <span class="nav-sep" aria-hidden="true"></span>
 
-      <RouterLink
-        to="/report"
-        class="nav-item"
-        title="记录报告"
-        @click="emit('close')"
-      >
+      <RouterLink to="/report" class="nav-item" title="记录报告" @click="emit('close')">
         <ClipboardList :size="19" />
         <span class="short">报告</span>
         <span class="full">记录报告</span>
@@ -96,9 +91,17 @@
     </nav>
 
     <div class="rail-bottom">
-      <button id="rail-assistant" type="button" class="nav-item rail-assistant"
-        :title="assistantUnread ? `两仪助手（${assistantUnread} 条主动提醒）` : '两仪助手'" aria-label="两仪助手"
-        aria-haspopup="dialog" aria-controls="personal-assistant" :aria-expanded="assistantOpen" @click="emit('assistant')">
+      <button
+        id="rail-assistant"
+        type="button"
+        class="nav-item rail-assistant"
+        :title="assistantUnread ? `两仪助手（${assistantUnread} 条主动提醒）` : '两仪助手'"
+        aria-label="两仪助手"
+        aria-haspopup="dialog"
+        aria-controls="personal-assistant"
+        :aria-expanded="assistantOpen"
+        @click="emit('assistant')"
+      >
         <Bot :size="19" aria-hidden="true" />
         <span class="short">助手</span>
         <span class="full">两仪助手</span>
@@ -174,7 +177,9 @@ const emit = defineEmits<{ (e: 'close'): void; (e: 'assistant'): void }>()
 
 const route = useRoute()
 const router = useRouter()
-const movementActive = computed(() => route.path.startsWith('/plan') || route.path.startsWith('/execution') || route.path.startsWith('/analysis'))
+const movementActive = computed(
+  () => route.path.startsWith('/plan') || route.path.startsWith('/execution') || route.path.startsWith('/analysis')
+)
 const nutritionActive = computed(() => route.path.startsWith('/meals') || route.path.startsWith('/supplements'))
 
 function focusGroup(pole: 'movement' | 'nutrition') {
@@ -194,11 +199,8 @@ const {
 } = useWellnessDock()
 
 /** 今天的 Tips 还没看过（进站弹窗被关掉、小卡片也没开）时才提示未读 */
-const showTipDot = computed(() =>
-  wellnessReady.value
-  && !wellnessModalOpen.value
-  && !wellnessCardOpen.value
-  && !wellnessDismissed.value
+const showTipDot = computed(
+  () => wellnessReady.value && !wellnessModalOpen.value && !wellnessCardOpen.value && !wellnessDismissed.value
 )
 
 function openWellness() {
@@ -241,13 +243,34 @@ const nutritionItems = [
   overflow-y: auto;
   scrollbar-width: none;
 }
-.rail::-webkit-scrollbar { display: none; }
+.rail::-webkit-scrollbar {
+  display: none;
+}
 
-.brand { width: 44px; height: 44px; display: grid; place-items: center; margin-bottom: 14px; border-radius: var(--radius-md); flex: none; }
-.brand svg { width: 30px; height: 30px; }
-.brand:hover { background: var(--color-neutral-soft); }
+.brand {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 14px;
+  border-radius: var(--radius-md);
+  flex: none;
+}
+.brand svg {
+  width: 30px;
+  height: 30px;
+}
+.brand:hover {
+  background: var(--color-neutral-soft);
+}
 
-nav { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 100%; }
+nav {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+}
 
 .nav-item {
   width: 64px;
@@ -259,31 +282,51 @@ nav { display: flex; flex-direction: column; align-items: center; gap: 2px; widt
   align-items: center;
   gap: 4px;
   color: var(--color-text-muted);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 500;
-  letter-spacing: 0.04em;
+  letter-spacing: var(--tracking-normal);
   line-height: 1.2;
   text-decoration: none;
-  transition: color var(--motion-fast) var(--easing-ease-out), background var(--motion-fast), border-color var(--motion-fast);
+  transition:
+    color var(--motion-fast) var(--easing-ease-out),
+    background var(--motion-fast),
+    border-color var(--motion-fast);
 }
-.nav-item :deep(svg) { stroke-width: 1.6; }
-.nav-item:hover { color: var(--color-text-secondary); background: var(--color-neutral-soft); }
+.nav-item :deep(svg) {
+  stroke-width: 1.6;
+}
+.nav-item:hover {
+  color: var(--color-text-secondary);
+  background: var(--color-neutral-soft);
+}
 
 /* 激活态：白底 + 左侧 2px 竖条。运动/饮食各自用自己的极色，其余用全站强调色 */
 .nav-item.router-link-active {
   color: var(--color-ink);
   background: var(--color-card);
   border-color: var(--color-border);
-  box-shadow: inset 2px 0 0 var(--color-accent), var(--shadow-card);
+  box-shadow:
+    inset 2px 0 0 var(--color-accent),
+    var(--shadow-card);
   font-weight: 600;
 }
-.nav-item.movement.router-link-active { box-shadow: inset 2px 0 0 var(--pole-movement), var(--shadow-card); }
-.nav-item.nutrition.router-link-active { box-shadow: inset 2px 0 0 var(--pole-nutrition), var(--shadow-card); }
 /* 当前项的文字与图标也吃本极的强色：比旁边的常驻 Tips 更"亮"，一眼能认出在哪一页 */
-.nav-item.movement.router-link-active { color: var(--pole-movement-strong); }
-.nav-item.nutrition.router-link-active { color: var(--pole-nutrition-strong); }
+.nav-item.movement.router-link-active {
+  box-shadow:
+    inset 2px 0 0 var(--pole-movement),
+    var(--shadow-card);
+  color: var(--pole-movement-strong);
+}
+.nav-item.nutrition.router-link-active {
+  box-shadow:
+    inset 2px 0 0 var(--pole-nutrition),
+    var(--shadow-card);
+  color: var(--pole-nutrition-strong);
+}
 
-.nav-item .full { display: none; }
+.nav-item .full {
+  display: none;
+}
 
 /* 分组：一级是「运动 / 饮食」，组内才是计划、跟练、记录 */
 .nav-group {
@@ -294,8 +337,14 @@ nav { display: flex; flex-direction: column; align-items: center; gap: 2px; widt
   gap: 2px;
   margin-top: 5px;
 }
-.nav-group.movement { --pole-color: var(--pole-movement); --pole-strong: var(--pole-movement-strong); }
-.nav-group.nutrition { --pole-color: var(--pole-nutrition); --pole-strong: var(--pole-nutrition-strong); }
+.nav-group.movement {
+  --pole-color: var(--pole-movement);
+  --pole-strong: var(--pole-movement-strong);
+}
+.nav-group.nutrition {
+  --pole-color: var(--pole-nutrition);
+  --pole-strong: var(--pole-nutrition-strong);
+}
 
 .group-head {
   width: 64px;
@@ -310,12 +359,14 @@ nav { display: flex; flex-direction: column; align-items: center; gap: 2px; widt
   font-family: var(--font-num);
   font-size: 9px;
   font-weight: 600;
-  letter-spacing: 0.16em;
+  letter-spacing: var(--tracking-eyebrow);
   color: var(--color-text-muted);
   cursor: pointer;
   transition: color var(--motion-fast);
 }
-.group-head:hover { color: var(--pole-strong, var(--color-text-secondary)); }
+.group-head:hover {
+  color: var(--pole-strong, var(--color-text-secondary));
+}
 .group-head i {
   width: 5px;
   height: 5px;
@@ -324,8 +375,12 @@ nav { display: flex; flex-direction: column; align-items: center; gap: 2px; widt
   opacity: 0.5;
   flex: none;
 }
-.group-head.on { color: var(--pole-strong); }
-.group-head.on i { opacity: 1; }
+.group-head.on {
+  color: var(--pole-strong);
+}
+.group-head.on i {
+  opacity: 1;
+}
 
 .nav-sep {
   width: 32px;
@@ -345,9 +400,21 @@ nav { display: flex; flex-direction: column; align-items: center; gap: 2px; widt
   gap: 2px;
   flex: none;
 }
-.rail-foot { display: flex; flex-direction: column; align-items: center; gap: 2px; padding-top: 10px; width: 100%; }
-.rail-assistant { position: relative; }
-.rail-assistant[aria-expanded='true'] { color: var(--color-accent); background: var(--color-neutral-soft); }
+.rail-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding-top: 10px;
+  width: 100%;
+}
+.rail-assistant {
+  position: relative;
+}
+.rail-assistant[aria-expanded='true'] {
+  color: var(--color-accent);
+  background: var(--color-neutral-soft);
+}
 .assistant-dot {
   position: absolute;
   top: 6px;
@@ -358,7 +425,10 @@ nav { display: flex; flex-direction: column; align-items: center; gap: 2px; widt
   background: var(--color-danger);
   box-shadow: 0 0 0 2px var(--surface-glass-strong);
 }
-.rail-foot .nav-item { font-size: 9.5px; padding: 7px 0 6px; }
+.rail-foot .nav-item {
+  font-size: 11px;
+  padding: 7px 0 6px;
+}
 
 /* 每日 Tips：不是导航项，是一张可以随时点开的小卡片；默认降权，别抢当前页 */
 .rail-wellness {
@@ -378,7 +448,10 @@ nav { display: flex; flex-direction: column; align-items: center; gap: 2px; widt
   background: transparent;
   color: var(--color-text-muted);
   text-align: center;
-  transition: border-color var(--motion-fast), background var(--motion-fast), color var(--motion-fast);
+  transition:
+    border-color var(--motion-fast),
+    background var(--motion-fast),
+    color var(--motion-fast);
 }
 .rail-wellness:hover {
   border-color: var(--color-border);
@@ -401,8 +474,13 @@ nav { display: flex; flex-direction: column; align-items: center; gap: 2px; widt
   color: var(--color-text-secondary);
   flex: none;
 }
-.rail-wellness:hover .rw-icon { color: var(--color-ink); }
-.rail-wellness.on .rw-icon { background: var(--color-card); color: var(--color-accent); }
+.rail-wellness:hover .rw-icon {
+  color: var(--color-ink);
+}
+.rail-wellness.on .rw-icon {
+  background: var(--color-card);
+  color: var(--color-accent);
+}
 .tip-dot {
   position: absolute;
   top: 7px;
@@ -414,17 +492,36 @@ nav { display: flex; flex-direction: column; align-items: center; gap: 2px; widt
   box-shadow: 0 0 0 2px var(--color-bg);
   flex: none;
 }
-.rw-text { display: flex; flex-direction: column; align-items: center; min-width: 0; }
-.rail-wellness .full { display: none; }
-.rail-wellness .short { font-size: 10px; font-weight: 600; letter-spacing: 0.04em; line-height: 1.2; }
-.rw-sub { display: none; }
+.rw-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+.rail-wellness .full {
+  display: none;
+}
+.rail-wellness .short {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: var(--tracking-normal);
+  line-height: 1.2;
+}
+.rw-sub {
+  display: none;
+}
 
 .wk-rail-enter-active,
 .wk-rail-leave-active {
-  transition: opacity var(--motion-base) var(--easing-ease-out), transform var(--motion-base) var(--easing-ease-out);
+  transition:
+    opacity var(--motion-base) var(--easing-ease-out),
+    transform var(--motion-base) var(--easing-ease-out);
 }
 .wk-rail-enter-from,
-.wk-rail-leave-to { opacity: 0; transform: translateY(6px) scale(0.97); }
+.wk-rail-leave-to {
+  opacity: 0;
+  transform: translateY(6px) scale(0.97);
+}
 
 @media (max-width: 1099px) {
   .rail {
@@ -438,9 +535,18 @@ nav { display: flex; flex-direction: column; align-items: center; gap: 2px; widt
     box-shadow: var(--shadow-lg);
     z-index: calc(var(--z-sticky) + 3);
   }
-  .rail.open { transform: translateX(0); }
-  .brand { align-self: flex-start; margin: 0 0 12px 2px; }
-  nav, .rail-foot { align-items: stretch; gap: 2px; }
+  .rail.open {
+    transform: translateX(0);
+  }
+  .brand {
+    align-self: flex-start;
+    margin: 0 0 12px 2px;
+  }
+  nav,
+  .rail-foot {
+    align-items: stretch;
+    gap: 2px;
+  }
   .nav-item {
     width: 100%;
     flex-direction: row;
@@ -450,24 +556,45 @@ nav { display: flex; flex-direction: column; align-items: center; gap: 2px; widt
     font-size: 14px;
     letter-spacing: 0;
   }
-  .nav-item.router-link-active { box-shadow: inset 2px 0 0 var(--color-accent); }
-  .nav-item.movement.router-link-active { box-shadow: inset 2px 0 0 var(--pole-movement); }
-  .nav-item.nutrition.router-link-active { box-shadow: inset 2px 0 0 var(--pole-nutrition); }
-  .nav-item .short { display: none; }
-  .nav-item .full { display: inline; }
+  .nav-item.router-link-active {
+    box-shadow: inset 2px 0 0 var(--color-accent);
+  }
+  .nav-item.movement.router-link-active {
+    box-shadow: inset 2px 0 0 var(--pole-movement);
+  }
+  .nav-item.nutrition.router-link-active {
+    box-shadow: inset 2px 0 0 var(--pole-nutrition);
+  }
+  .nav-item .short {
+    display: none;
+  }
+  .nav-item .full {
+    display: inline;
+  }
 
-  .nav-group { align-items: stretch; margin-top: 7px; }
+  .nav-group {
+    align-items: stretch;
+    margin-top: 7px;
+  }
   .group-head {
     width: 100%;
     justify-content: flex-start;
     padding: 4px 12px 3px;
-    font-size: 10.5px;
-    letter-spacing: 0.14em;
+    font-size: 11px;
+    letter-spacing: var(--tracking-eyebrow);
   }
-  .group-head i { width: 6px; height: 6px; }
-  .nav-sep { width: calc(100% - 24px); margin: 9px 12px 5px; }
+  .group-head i {
+    width: 6px;
+    height: 6px;
+  }
+  .nav-sep {
+    width: calc(100% - 24px);
+    margin: 9px 12px 5px;
+  }
 
-  .rail-bottom { align-items: stretch; }
+  .rail-bottom {
+    align-items: stretch;
+  }
   .rail-wellness {
     width: 100%;
     min-height: 52px;
@@ -481,22 +608,50 @@ nav { display: flex; flex-direction: column; align-items: center; gap: 2px; widt
     border-color: var(--color-border);
     background: var(--color-card);
   }
-  .rail-wellness .rw-text { align-items: flex-start; }
-  .rail-wellness .short { display: none; }
-  .rail-wellness .full { display: block; font-size: 13px; font-weight: 600; }
-  .rw-sub { display: block; margin-top: 1px; font-size: 10.5px; font-weight: 500; color: var(--color-text-muted); }
-  .tip-dot { top: 8px; right: 12px; }
+  .rail-wellness .rw-text {
+    align-items: flex-start;
+  }
+  .rail-wellness .short {
+    display: none;
+  }
+  .rail-wellness .full {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .rw-sub {
+    display: block;
+    margin-top: 1px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--color-text-muted);
+  }
+  .tip-dot {
+    top: 8px;
+    right: 12px;
+  }
 
-  .rail-foot { padding-top: 10px; border-top: 1px solid var(--color-divider); }
-  .rail-foot .nav-item { font-size: 13.5px; }
+  .rail-foot {
+    padding-top: 10px;
+    border-top: 1px solid var(--color-divider);
+  }
+  .rail-foot .nav-item {
+    font-size: 14px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .wk-rail-enter-active,
-  .wk-rail-leave-active { transition: none; }
+  .wk-rail-leave-active {
+    transition: none;
+  }
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .rail { background: var(--color-card); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .rail {
+    background: var(--color-card);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
 }
 </style>

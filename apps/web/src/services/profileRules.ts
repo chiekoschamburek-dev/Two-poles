@@ -20,10 +20,7 @@ export const TIME_RANGE = { min: 5, max: 300 }
 
 /** 年龄必须是区间内的整数；空值不算合法 */
 export function isValidAge(age: number | '' | null | undefined): age is number {
-  return typeof age === 'number'
-    && Number.isInteger(age)
-    && age >= AGE_RANGE.min
-    && age <= AGE_RANGE.max
+  return typeof age === 'number' && Number.isInteger(age) && age >= AGE_RANGE.min && age <= AGE_RANGE.max
 }
 
 /** 档案页/引导页共用的年龄错误文案；合法时返回 null */
@@ -35,9 +32,7 @@ export function ageError(age: number | '' | null | undefined): string | null {
  * 专项的统一读法：新档案是可多选的 disciplines，旧档案是单选的 discipline。
  * 旧值不丢；读的地方一律走这里，不再直接碰 profile.discipline。
  */
-export function disciplinesOf(
-  p: Pick<UserProfile, 'disciplines' | 'discipline'> | null | undefined
-): string[] {
+export function disciplinesOf(p: Pick<UserProfile, 'disciplines' | 'discipline'> | null | undefined): string[] {
   if (!p) return []
   const list = (p.disciplines ?? []).map(item => item.trim()).filter(Boolean)
   if (list.length) return [...new Set(list)]
@@ -77,7 +72,9 @@ export function sortTimeLabels(list: string[]): string[] {
     else labels.set(`m:${minutes}`, timeLabel(minutes))
   }
   // 解析不出来的历史值排在最后：它们不参与预算，不该插在真实档位中间
-  return [...labels.values()].sort((a, b) => (parseTimeMinutes(a) ?? Number.POSITIVE_INFINITY) - (parseTimeMinutes(b) ?? Number.POSITIVE_INFINITY))
+  return [...labels.values()].sort(
+    (a, b) => (parseTimeMinutes(a) ?? Number.POSITIVE_INFINITY) - (parseTimeMinutes(b) ?? Number.POSITIVE_INFINITY)
+  )
 }
 
 /** 自定义时长的错误文案；没填不算错，合法也返回 null */

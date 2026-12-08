@@ -76,7 +76,9 @@ export function dayIntakeFacts(meals: Meal[], date: string): DayIntakeFacts {
       if (!categories.includes(item.category)) categories.push(item.category)
       if (item.category === '谷薯类') stapleCount += 1
       const portion = item.portionSize !== undefined ? ` ×${item.portionSize}${item.portionUnit ?? ''}` : ''
-      itemLines.push(`${meal.mealType === 'snack' ? '加餐' : meal.mealType}：${item.foodName}（${item.category}）${portion}`)
+      itemLines.push(
+        `${meal.mealType === 'snack' ? '加餐' : meal.mealType}：${item.foodName}（${item.category}）${portion}`
+      )
     }
   }
   return {
@@ -174,7 +176,9 @@ export function dietFindings(facts: DayIntakeFacts, time: string, opts: { summar
     findings.push({
       id: 'snack-heavy',
       title: DIET_RULE_TITLES['snack-heavy'],
-      advice: summary ? '今天加餐记了 3 次以上，正餐吃得更饱一点，加餐自然会少。' : '今天加餐已经 3 次了，正餐尽量吃饱，减少额外加餐。',
+      advice: summary
+        ? '今天加餐记了 3 次以上，正餐吃得更饱一点，加餐自然会少。'
+        : '今天加餐已经 3 次了，正餐尽量吃饱，减少额外加餐。',
       basis: `加餐 ${facts.snackCount} 次`,
       priority: 5
     })

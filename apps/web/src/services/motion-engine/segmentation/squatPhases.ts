@@ -27,19 +27,27 @@ function read(frame: MotionFrame, side: PoseSide): Reading {
     return { timeMs, knee: null, hip: null, visibility: 0 }
   }
   const angle = angleAtExact(hip, knee, ankle, frame.aspect)
-  return { timeMs, knee: angle, hip: angle === null ? null : hip.y - ankle.y, visibility: angle === null ? 0 : visibility }
+  return {
+    timeMs,
+    knee: angle,
+    hip: angle === null ? null : hip.y - ankle.y,
+    visibility: angle === null ? 0 : visibility
+  }
 }
 
 function standingReference(rows: Reading[]) {
-  const knees = rows.flatMap(row => row.knee === null ? [] : [row.knee]).sort((a, b) => b - a)
-  const hips = rows.flatMap(row => row.hip === null ? [] : [row.hip]).sort((a, b) => a - b)
+  const knees = rows.flatMap(row => (row.knee === null ? [] : [row.knee])).sort((a, b) => b - a)
+  const hips = rows.flatMap(row => (row.hip === null ? [] : [row.hip])).sort((a, b) => a - b)
   if (knees.length < 2) return null
   const index = Math.floor(knees.length / 4)
   return { knee: knees[index], hip: hips[index] }
 }
 
 export function measureSquatPhases(
-  frames: MotionFrame[], intervals: readonly RepInterval[], index: number, fps: number
+  frames: MotionFrame[],
+  intervals: readonly RepInterval[],
+  index: number,
+  fps: number
 ): SquatPhaseMeasurement {
   const interval = intervals[index]
   const previous = intervals[index - 1]
@@ -56,8 +64,9 @@ export function measureSquatPhases(
   }
   const leftCoverage = coverage(left)
   const rightCoverage = coverage(right)
-  const preferRight = rightCoverage.count > leftCoverage.count
-    || (rightCoverage.count === leftCoverage.count && rightCoverage.visibility > leftCoverage.visibility)
+  const preferRight =
+    rightCoverage.count > leftCoverage.count ||
+    (rightCoverage.count === leftCoverage.count && rightCoverage.visibility > leftCoverage.visibility)
   const side = leftCoverage.count || rightCoverage.count ? (preferRight ? 'right' : 'left') : null
   const measurement: SquatPhaseMeasurement = {
     phases: { side, startMs: null, bottomMs: null, endMs: null },
@@ -69,9 +78,14 @@ export function measureSquatPhases(
   const step = 1000 / fps
   const maxGapMs = step * 1.6 + 1
   const smooth = (key: 'knee' | 'hip') =>
-    savitzkyGolay(raw.map(row => ({ timeMs: row.timeMs, value: row[key] })), {
-      windowSec: 0.22, minPoints: 3, maxGapMs
-    })
+    savitzkyGolay(
+      raw.map(row => ({ timeMs: row.timeMs, value: row[key] })),
+      {
+        windowSec: 0.22,
+        minPoints: 3,
+        maxGapMs
+      }
+    )
   const knee = smooth('knee')
   const hip = smooth('hip')
   const rows = raw.map((row, i) => ({ ...row, knee: knee[i].value ?? row.knee, hip: hip[i].value ?? row.hip }))
@@ -85,8 +99,8 @@ export function measureSquatPhases(
   }
   const minimum = rows[deepest]?.knee
   if (minimum == null) return measurement
-  const linked = (a: number, b: number) => rows[a]?.knee != null && rows[b]?.knee != null
-    && Math.abs(rows[b].timeMs - rows[a].timeMs) <= maxGapMs
+  const linked = (a: number, b: number) =>
+    rows[a]?.knee != null && rows[b]?.knee != null && Math.abs(rows[b].timeMs - rows[a].timeMs) <= maxGapMs
 
   // A minimum next to an occlusion has only one measured flank.
   let entry = deepest
@@ -100,7 +114,8 @@ export function measureSquatPhases(
     const near = raw.slice(entry, exit + 1).flatMap((row, offset) => {
       const filtered = rows[entry + offset].knee
       return row.knee !== null && filtered !== null && Math.abs(row.knee - filtered) <= 10
-        ? [{ timeMs: row.timeMs, knee: row.knee }] : []
+        ? [{ timeMs: row.timeMs, knee: row.knee }]
+        : []
     })
     const best = Math.min(...near.map(row => row.knee))
     const bottom = near.find(row => row.knee <= best + 1)
@@ -116,11 +131,14 @@ export function measureSquatPhases(
     if (excursion < MIN_EXCURSION_DEG) return null
     const kneeBand = Math.max(6, excursion * 0.12)
     const hipDrop = (rows[deepest].hip ?? reference.hip) - reference.hip
-    const hipBand = Math.max(0.012, hipDrop * 0.20)
+    const hipBand = Math.max(0.012, hipDrop * 0.2)
     const nearStanding = (i: number) => {
       const row = rows[i]
-      return row?.knee != null && row.knee >= reference.knee - kneeBand
-        && (hipDrop < 0.025 || (row.hip !== null && row.hip <= reference.hip + hipBand))
+      return (
+        row?.knee != null &&
+        row.knee >= reference.knee - kneeBand &&
+        (hipDrop < 0.025 || (row.hip !== null && row.hip <= reference.hip + hipBand))
+      )
     }
     for (let i = deepest + direction; i >= 0 && i < rows.length; i += direction) {
       if (!nearStanding(i) || !nearStanding(i + direction) || !linked(i, i + direction)) continue

@@ -1,12 +1,6 @@
 <template>
   <div class="curve">
-    <svg
-      class="plot"
-      :viewBox="`0 0 ${W} ${H}`"
-      role="img"
-      :aria-label="ariaLabel"
-      @click="onPlotClick"
-    >
+    <svg class="plot" :viewBox="`0 0 ${W} ${H}`" role="img" :aria-label="ariaLabel" @click="onPlotClick">
       <line class="base" :x1="PAD" :y1="H - AXIS" :x2="W - PAD" :y2="H - AXIS" />
 
       <g v-if="zeroY !== null">
@@ -21,20 +15,19 @@
 
       <g v-for="marker in markers" :key="marker.key">
         <line class="marker-line" :x1="x(marker.timeMs)" :y1="TOP" :x2="x(marker.timeMs)" :y2="H - AXIS" />
-        <circle
-          v-if="marker.value !== null"
-          class="marker-dot"
-          :cx="x(marker.timeMs)"
-          :cy="y(marker.value)"
-          r="4"
-        />
+        <circle v-if="marker.value !== null" class="marker-dot" :cx="x(marker.timeMs)" :cy="y(marker.value)" r="4" />
       </g>
 
       <line class="cursor-line" :x1="x(activeTime)" :x2="x(activeTime)" :y1="TOP" :y2="H - AXIS" />
       <circle v-if="reading !== null" class="cursor-dot" :cx="x(activeTime)" :cy="y(reading)" r="4" />
-      <text v-for="(time, index) in timeTicks" :key="time"
-        class="axis-label" :x="x(time)" :y="H - 8"
-        :text-anchor="index === 0 ? 'start' : index === timeTicks.length - 1 ? 'end' : 'middle'">
+      <text
+        v-for="(time, index) in timeTicks"
+        :key="time"
+        class="axis-label"
+        :x="x(time)"
+        :y="H - 8"
+        :text-anchor="index === 0 ? 'start' : index === timeTicks.length - 1 ? 'end' : 'middle'"
+      >
         {{ formatSeconds(time) }} 秒
       </text>
     </svg>
@@ -57,7 +50,9 @@
         <strong v-if="reading !== null">{{ formatValue(reading) }} {{ unit }}</strong>
         <span class="readout-explanation">{{ reading === null ? '这一刻缺少可靠读数' : describe(reading) }}</span>
       </output>
-      <BaseButton v-if="canReplay" variant="ghost" size="sm" @click="$emit('seek', activeTime)">看这一刻的原片</BaseButton>
+      <BaseButton v-if="canReplay" variant="ghost" size="sm" @click="$emit('seek', activeTime)"
+        >看这一刻的原片</BaseButton
+      >
     </div>
   </div>
 </template>
@@ -66,25 +61,28 @@
 import { computed, ref, watch } from 'vue'
 import BaseButton from '@/components/common/BaseButton.vue'
 
-const props = withDefaults(defineProps<{
-  points: { timeMs: number; value: number | null }[]
-  unit: string
-  title: string
-  fps: number
-  markerTimes?: number[]
-  /** 固定纵轴；不传则按数据自动，zeroLine 时强制包含 0 */
-  domain?: [number, number] | null
-  zeroLine?: boolean
-  digits?: number
-  describe: (value: number) => string
-  canReplay?: boolean
-}>(), {
-  markerTimes: () => [],
-  domain: null,
-  zeroLine: false,
-  digits: 1,
-  canReplay: false
-})
+const props = withDefaults(
+  defineProps<{
+    points: { timeMs: number; value: number | null }[]
+    unit: string
+    title: string
+    fps: number
+    markerTimes?: number[]
+    /** 固定纵轴；不传则按数据自动，zeroLine 时强制包含 0 */
+    domain?: [number, number] | null
+    zeroLine?: boolean
+    digits?: number
+    describe: (value: number) => string
+    canReplay?: boolean
+  }>(),
+  {
+    markerTimes: () => [],
+    domain: null,
+    zeroLine: false,
+    digits: 1,
+    canReplay: false
+  }
+)
 
 defineEmits<{ seek: [timeMs: number] }>()
 
@@ -94,9 +92,11 @@ const PAD = 58
 const TOP = 16
 const AXIS = 26
 
-const validPoints = computed(() => props.points.filter(
-  (point): point is { timeMs: number; value: number } => point.value !== null && Number.isFinite(point.value)
-))
+const validPoints = computed(() =>
+  props.points.filter(
+    (point): point is { timeMs: number; value: number } => point.value !== null && Number.isFinite(point.value)
+  )
+)
 
 const bounds = computed(() => {
   if (props.domain) return { min: props.domain[0], max: props.domain[1] }
@@ -128,7 +128,9 @@ const span = computed(() => {
     if (point.timeMs < start) start = point.timeMs
     if (point.timeMs > end) end = point.timeMs
   }
-  return Number.isFinite(start) && Number.isFinite(end) ? { start, end: Math.max(end, start + 1) } : { start: 0, end: 1 }
+  return Number.isFinite(start) && Number.isFinite(end)
+    ? { start, end: Math.max(end, start + 1) }
+    : { start: 0, end: 1 }
 })
 
 const x = (timeMs: number) => {
@@ -175,21 +177,33 @@ const segments = computed(() => {
   return out
 })
 
-const markers = computed(() => props.markerTimes
-  .filter(timeMs => timeMs >= span.value.start && timeMs <= span.value.end)
-  .map((timeMs, index) => {
-    const nearest = validPoints.value.reduce<{ timeMs: number; value: number } | null>((best, point) =>
-      Math.abs(point.timeMs - timeMs) < Math.abs((best?.timeMs ?? Infinity) - timeMs) ? point : best, null)
-    return { key: `m-${index}`, timeMs, value: nearest?.value ?? null }
-  }))
+const markers = computed(() =>
+  props.markerTimes
+    .filter(timeMs => timeMs >= span.value.start && timeMs <= span.value.end)
+    .map((timeMs, index) => {
+      const nearest = validPoints.value.reduce<{ timeMs: number; value: number } | null>(
+        (best, point) =>
+          Math.abs(point.timeMs - timeMs) < Math.abs((best?.timeMs ?? Infinity) - timeMs) ? point : best,
+        null
+      )
+      return { key: `m-${index}`, timeMs, value: nearest?.value ?? null }
+    })
+)
 
 const timeTicks = computed(() => {
   const { start, end } = span.value
   return [start, (start + end) / 2, end]
 })
 const cursorTime = ref<number | null>(null)
-watch(() => props.points, () => { cursorTime.value = null })
-const activeTime = computed(() => cursorTime.value ?? validPoints.value[Math.floor(validPoints.value.length / 2)]?.timeMs ?? span.value.start)
+watch(
+  () => props.points,
+  () => {
+    cursorTime.value = null
+  }
+)
+const activeTime = computed(
+  () => cursorTime.value ?? validPoints.value[Math.floor(validPoints.value.length / 2)]?.timeMs ?? span.value.start
+)
 const reading = computed(() => {
   let best = maxGapMs.value / 2
   let value: number | null = null
@@ -224,26 +238,107 @@ function onPlotClick(event: MouseEvent) {
 </script>
 
 <style scoped>
-.curve { padding: 2px 0 0; }
-.plot { display: block; width: 100%; height: auto; }
-.plot { cursor: crosshair; }
-.base { stroke: var(--hair-strong); stroke-width: 1; }
-.zero { stroke: var(--hair-strong); stroke-width: 1; stroke-dasharray: 3 3; opacity: .8; }
-.axis-label { font-family: var(--font-num); font-size: 12px; fill: var(--color-text-muted); }
-.line { fill: none; stroke: var(--pole-movement); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.marker-line { stroke: var(--color-caution); stroke-width: 1; stroke-dasharray: 2 3; opacity: .7; }
-.marker-dot { fill: var(--color-caution); stroke: var(--color-card); stroke-width: 1.5; }
-.cursor-line { stroke: var(--color-text-muted); stroke-width: 1; stroke-dasharray: 3 3; }
-.cursor-dot { fill: var(--pole-movement); stroke: var(--color-card); stroke-width: 1.5; }
-.timeline { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 10px; margin-block: 8px; }
-.timeline span { color: var(--color-text-secondary); font-size: .8rem; }
-.timeline input { display: block; width: 100%; margin: 0; accent-color: var(--pole-movement); }
-.curve-readout { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 10px 12px; border-radius: var(--radius-md); background: var(--color-neutral-soft); }
-.curve-readout output { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
-.readout-time, .readout-explanation { color: var(--color-text-secondary); font-size: .82rem; }
-.curve-readout strong { font-family: var(--font-num); font-size: 1rem; }
+.curve {
+  padding: 2px 0 0;
+}
+.plot {
+  display: block;
+  width: 100%;
+  height: auto;
+  cursor: crosshair;
+}
+.base {
+  stroke: var(--hair-strong);
+  stroke-width: 1;
+}
+.zero {
+  stroke: var(--hair-strong);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  opacity: 0.8;
+}
+.axis-label {
+  font-family: var(--font-num);
+  font-size: 12px;
+  fill: var(--color-text-muted);
+}
+.line {
+  fill: none;
+  stroke: var(--pole-movement);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.marker-line {
+  stroke: var(--color-caution);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+  opacity: 0.7;
+}
+.marker-dot {
+  fill: var(--color-caution);
+  stroke: var(--color-card);
+  stroke-width: 1.5;
+}
+.cursor-line {
+  stroke: var(--color-text-muted);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+.cursor-dot {
+  fill: var(--pole-movement);
+  stroke: var(--color-card);
+  stroke-width: 1.5;
+}
+.timeline {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 10px;
+  margin-block: 8px;
+}
+.timeline span {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+.timeline input {
+  display: block;
+  width: 100%;
+  margin: 0;
+  accent-color: var(--pole-movement);
+}
+.curve-readout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--color-neutral-soft);
+}
+.curve-readout output {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.readout-time,
+.readout-explanation {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+.curve-readout strong {
+  font-family: var(--font-num);
+  font-size: 16px;
+}
 @media (max-width: 600px) {
-  .axis-label { font-size: 16px; }
-  .timeline { grid-template-columns: 1fr; gap: 2px; }
+  .axis-label {
+    font-size: 16px;
+  }
+  .timeline {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
 }
 </style>

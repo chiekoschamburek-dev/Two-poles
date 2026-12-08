@@ -110,14 +110,19 @@ export function buildWeeklyReport(
   const mealDays = new Set(weekMeals.map(m => m.date))
   const dataQuality: string[] = []
   if (!inWeek.length) dataQuality.push('本周还没有训练记录，负荷图表为空而不是 0。')
-  if (rpeMissing.length) dataQuality.push(`${rpeMissing.length} 条训练未记录 RPE：${rpeMissing.join('、')}。这些条目不参与负荷计算。`)
+  if (rpeMissing.length)
+    dataQuality.push(`${rpeMissing.length} 条训练未记录 RPE：${rpeMissing.join('、')}。这些条目不参与负荷计算。`)
   if (totalLoad !== null) {
-    dataQuality.push(`负荷合计覆盖 ${countedDays.length} 天（本周有记录的 ${recordedDays.length} 天中）；缺 RPE 的天按未计入处理，不按 0 补齐。`)
+    dataQuality.push(
+      `负荷合计覆盖 ${countedDays.length} 天（本周有记录的 ${recordedDays.length} 天中）；缺 RPE 的天按未计入处理，不按 0 补齐。`
+    )
   }
   if (!plannedDays.length) {
     dataQuality.push('这一周没有计划条目，因此不计算计划记录覆盖率。到计划页可以生成这一周的安排。')
   } else if (recordedPlannedDays.length < plannedDays.length) {
-    dataQuality.push(`计划 ${plannedDays.length} 天，其中有记录 ${recordedPlannedDays.length} 天；未记录的计划日按未覆盖计（未记录不等于没练）。`)
+    dataQuality.push(
+      `计划 ${plannedDays.length} 天，其中有记录 ${recordedPlannedDays.length} 天；未记录的计划日按未覆盖计（未记录不等于没练）。`
+    )
   }
   if (offPlanDays.length) {
     dataQuality.push(`另有 ${offPlanDays.length} 天有训练记录但不在计划日，不计入计划记录覆盖率。`)

@@ -17,12 +17,7 @@ const IGNORE = 'a,button,input,textarea,select,[role="slider"],[data-no-swipe]'
  * 单指横滑识别：只负责方向与阈值，不接管页面状态。
  * 不 preventDefault，纵向滚动始终交给浏览器。
  */
-export function usePoleSwipe({
-  enabled = () => true,
-  onSwipe,
-  threshold = 64,
-  velocity = 0.35
-}: Options) {
+export function usePoleSwipe({ enabled = () => true, onSwipe, threshold = 64, velocity = 0.35 }: Options) {
   let startX = 0
   let startY = 0
   let startTime = 0
@@ -32,8 +27,14 @@ export function usePoleSwipe({
     if (e.touches.length !== 1 || !enabled()) return
     const target = e.target instanceof Element ? e.target : null
     if (!target?.closest('[data-pole-swipe]')) return
-    if (target.closest(IGNORE)) { mode = 'aborted'; return }
-    if (window.getSelection()?.toString()) { mode = 'aborted'; return }
+    if (target.closest(IGNORE)) {
+      mode = 'aborted'
+      return
+    }
+    if (window.getSelection()?.toString()) {
+      mode = 'aborted'
+      return
+    }
 
     const t = e.touches[0]
     // 让开 iOS / Android 的屏幕边缘返回手势
@@ -60,7 +61,10 @@ export function usePoleSwipe({
   }
 
   function onEnd(e: TouchEvent) {
-    if (mode !== 'tracking') { mode = 'idle'; return }
+    if (mode !== 'tracking') {
+      mode = 'idle'
+      return
+    }
     mode = 'idle'
 
     const t = e.changedTouches[0]
@@ -76,7 +80,9 @@ export function usePoleSwipe({
     onSwipe(dx < 0 ? 'left' : 'right')
   }
 
-  const cancel = () => { mode = 'idle' }
+  const cancel = () => {
+    mode = 'idle'
+  }
 
   onMounted(() => {
     window.addEventListener('touchstart', onStart, { passive: true })

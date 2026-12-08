@@ -28,7 +28,13 @@ function messageText(message: unknown): string {
   if (typeof content === 'string' && content.trim()) return content
   if (Array.isArray(content)) {
     const text = content
-      .map(part => typeof part === 'string' ? part : (part && typeof part === 'object' && typeof (part as Record<string, unknown>).text === 'string' ? (part as Record<string, unknown>).text as string : ''))
+      .map(part =>
+        typeof part === 'string'
+          ? part
+          : part && typeof part === 'object' && typeof (part as Record<string, unknown>).text === 'string'
+            ? ((part as Record<string, unknown>).text as string)
+            : ''
+      )
       .join('')
     if (text.trim()) return text
   }
@@ -40,7 +46,7 @@ const readJson = (req: IncomingMessage, limit: number): Promise<Record<string, u
   new Promise((resolve, reject) => {
     let raw = ''
     let tooLarge = false
-    req.on('data', (chunk) => {
+    req.on('data', chunk => {
       raw += chunk
       if (raw.length > limit && !tooLarge) {
         tooLarge = true
@@ -59,7 +65,6 @@ const readJson = (req: IncomingMessage, limit: number): Promise<Record<string, u
   })
 
 function llmProxy(defaults: DefaultLlm): Plugin {
-
   const hasDefault = (): boolean => !!defaults.baseUrl && !!defaults.model
 
   /** 不带头部的状态查询：只告诉前端"有没有默认模型、叫什么"，不泄露任何密钥 */
@@ -99,7 +104,9 @@ function llmProxy(defaults: DefaultLlm): Plugin {
     const model = chosen.model
     const messages = Array.isArray(body.messages) ? body.messages : []
     if (!baseUrl || !model) {
-      return send(503, { error: wantDefault ? '服务端没有配置默认模型（LLM_DEFAULT_*），也没有填自己的接口。' : '缺少 base_url 或模型名' })
+      return send(503, {
+        error: wantDefault ? '服务端没有配置默认模型（LLM_DEFAULT_*），也没有填自己的接口。' : '缺少 base_url 或模型名'
+      })
     }
     if (!/^https?:\/\//i.test(baseUrl)) return send(400, { error: 'base_url 必须以 http:// 或 https:// 开头' })
     if (!messages.length) return send(400, { error: '缺少 messages' })
@@ -177,65 +184,72 @@ export default defineConfig(({ mode }) => {
     model: pick('LLM_DEFAULT_MODEL').trim()
   }
   return {
-  // 验证夹具入口只在 EVAL=1 时进构建产物；正常生产构建不含它。
-  ...(process.env.EVAL === '1' ? {
-    build: {
-      rollupOptions: {
-        input: {
-          main: fileURLToPath(new URL('./index.html', import.meta.url)),
-          motionEval: fileURLToPath(new URL('./eval/motion-eval.html', import.meta.url))
+    // 验证夹具入口只在 EVAL=1 时进构建产物；正常生产构建不含它。
+    ...(process.env.EVAL === '1'
+      ? {
+          build: {
+            rollupOptions: {
+              input: {
+                main: fileURLToPath(new URL('./index.html', import.meta.url)),
+                motionEval: fileURLToPath(new URL('./eval/motion-eval.html', import.meta.url))
+              }
+            }
+          }
+        }
+      : {}),
+    plugins: [
+      vue(),
+      llmProxy(defaults),
+      {
+        name: 'twopoles-dev-mock-worker',
+        apply: 'serve',
+        configureServer(server) {
+          if ((process.env.VITE_API_MOCK ?? fileEnv.VITE_API_MOCK ?? launchEnv.VITE_API_MOCK) !== 'true') return
+          server.middlewares.use('/mockServiceWorker.js', (_req, res) => {
+            res.setHeader('Content-Type', 'application/javascript')
+            res.end(readFileSync(new URL('./node_modules/msw/lib/mockServiceWorker.js', import.meta.url)))
+          })
+        }
+      },
+      {
+        // Service Worker 的缓存名带构建号：每次发布换一个，旧版本的运行时缓存会在 activate 时被清掉。
+        // 开发环境没有这一步，占位符保持不变即可（本地只有一个缓存，无影响）。
+        name: 'twopoles-sw-build-id',
+        apply: 'build',
+        closeBundle() {
+          const file = fileURLToPath(new URL('./dist/sw.js', import.meta.url))
+          try {
+            const source = readFileSync(file, 'utf8')
+            if (!source.includes('__BUILD_ID__')) return
+            writeFileSync(file, source.replaceAll('__BUILD_ID__', Date.now().toString(36)))
+          } catch {
+            // 没生成 sw.js（例如 EVAL 构建）时跳过
+          }
+        }
+      }
+    ],
+    resolve: {
+      alias: {
+        '@': fileURLToPath(new URL('./src', import.meta.url))
+      }
+    },
+    server: {
+      port: 5173,
+      host: true,
+      proxy: {
+        '/api/v1': {
+          target: process.env.API_PROXY_TARGET ?? 'http://127.0.0.1:8787',
+          changeOrigin: false
+        }
+      }
+    },
+    preview: {
+      proxy: {
+        '/api/v1': {
+          target: process.env.API_PROXY_TARGET ?? 'http://127.0.0.1:8787',
+          changeOrigin: false
         }
       }
     }
-  } : {}),
-  plugins: [vue(), llmProxy(defaults), {
-    name: 'twopoles-dev-mock-worker',
-    apply: 'serve',
-    configureServer(server) {
-      if ((process.env.VITE_API_MOCK ?? fileEnv.VITE_API_MOCK ?? launchEnv.VITE_API_MOCK) !== 'true') return
-      server.middlewares.use('/mockServiceWorker.js', (_req, res) => {
-        res.setHeader('Content-Type', 'application/javascript')
-        res.end(readFileSync(new URL('./node_modules/msw/lib/mockServiceWorker.js', import.meta.url)))
-      })
-    }
-  }, {
-    // Service Worker 的缓存名带构建号：每次发布换一个，旧版本的运行时缓存会在 activate 时被清掉。
-    // 开发环境没有这一步，占位符保持不变即可（本地只有一个缓存，无影响）。
-    name: 'twopoles-sw-build-id',
-    apply: 'build',
-    closeBundle() {
-      const file = fileURLToPath(new URL('./dist/sw.js', import.meta.url))
-      try {
-        const source = readFileSync(file, 'utf8')
-        if (!source.includes('__BUILD_ID__')) return
-        writeFileSync(file, source.replaceAll('__BUILD_ID__', Date.now().toString(36)))
-      } catch {
-        // 没生成 sw.js（例如 EVAL 构建）时跳过
-      }
-    }
-  }],
-  resolve: {
-    alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url))
-    }
-  },
-  server: {
-    port: 5173,
-    host: true,
-    proxy: {
-      '/api/v1': {
-        target: process.env.API_PROXY_TARGET ?? 'http://127.0.0.1:8787',
-        changeOrigin: false
-      }
-    }
-  },
-  preview: {
-    proxy: {
-      '/api/v1': {
-        target: process.env.API_PROXY_TARGET ?? 'http://127.0.0.1:8787',
-        changeOrigin: false
-      }
-    }
-  }
   }
 })

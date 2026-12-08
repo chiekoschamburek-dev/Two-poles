@@ -56,14 +56,23 @@ export function clampVisibility(value: unknown): number {
 }
 
 export function frameVisibility(landmarks: NormalizedLandmark[]): number {
-  return CORE_VISIBILITY_INDICES.reduce((sum, index) => sum + clampVisibility(landmarks[index]?.visibility), 0)
-    / CORE_VISIBILITY_INDICES.length
+  return (
+    CORE_VISIBILITY_INDICES.reduce((sum, index) => sum + clampVisibility(landmarks[index]?.visibility), 0) /
+    CORE_VISIBILITY_INDICES.length
+  )
 }
 
 export const EMPTY_POSE_METRICS: PoseMetrics = {
-  kneeAngle: null, hipAngle: null, elbowAngle: null, visibility: 0,
-  kneeVisibility: 0, elbowVisibility: 0, hipVisibility: 0,
-  kneeSide: null, elbowSide: null, hipSide: null
+  kneeAngle: null,
+  hipAngle: null,
+  elbowAngle: null,
+  visibility: 0,
+  kneeVisibility: 0,
+  elbowVisibility: 0,
+  hipVisibility: 0,
+  kneeSide: null,
+  elbowSide: null,
+  hipSide: null
 }
 
 /**
@@ -79,7 +88,12 @@ function safeAspect(aspect?: number): number {
  * 未取整的关节角。运动学求导不能吃取整后的角度：15fps 下 1° 的量化误差
  * 一阶差分就是 15°/s，二阶会放大到 225°/s²，足以让曲线完全失真。
  */
-export function angleAtExact(a: GeometryPoint, vertex: GeometryPoint, b: GeometryPoint, aspect?: number): number | null {
+export function angleAtExact(
+  a: GeometryPoint,
+  vertex: GeometryPoint,
+  b: GeometryPoint,
+  aspect?: number
+): number | null {
   if (![a.x, a.y, vertex.x, vertex.y, b.x, b.y].every(Number.isFinite)) return null
   const scale = safeAspect(aspect)
   const v1x = (a.x - vertex.x) * scale
@@ -98,7 +112,11 @@ export function angleAt(a: GeometryPoint, vertex: GeometryPoint, b: GeometryPoin
 }
 
 /** 躯干与竖直方向的夹角，未取整；肩在髋下时按 90° 处理，与既有口径一致。 */
-export function trunkAngleAt(shoulder: GeometryPoint | null, hip: GeometryPoint | null, aspect?: number): number | null {
+export function trunkAngleAt(
+  shoulder: GeometryPoint | null,
+  hip: GeometryPoint | null,
+  aspect?: number
+): number | null {
   if (!shoulder || !hip) return null
   if (![shoulder.x, shoulder.y, hip.x, hip.y].every(Number.isFinite)) return null
   const dx = (shoulder.x - hip.x) * safeAspect(aspect)

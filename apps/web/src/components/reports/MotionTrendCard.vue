@@ -77,34 +77,124 @@ const y = (count: number) => H - AXIS - (count / maxCount.value) * (H - AXIS - P
 const linePoints = (points: TrendPoint[]) =>
   points.map(point => `${x(point.date).toFixed(1)},${y(point.findingCount).toFixed(1)}`).join(' ')
 
-const signed = (value: number) => value > 0 ? `+${value}` : String(value)
+const signed = (value: number) => (value > 0 ? `+${value}` : String(value))
 
-const ariaLabel = computed(() =>
-  `${label.value}长期变化，共 ${props.trend.totalSamples} 次记录，分 ${props.trend.segments.length} 个规则口径段`)
+const ariaLabel = computed(
+  () => `${label.value}长期变化，共 ${props.trend.totalSamples} 次记录，分 ${props.trend.segments.length} 个规则口径段`
+)
 </script>
 
 <style scoped>
-.trend-card { padding: 14px 16px 12px; }
-.card-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
-.micro { font-family: var(--font-num); font-size: 8.5px; font-weight: 600; letter-spacing: var(--tracking-eyebrow); color: var(--pole-movement-strong); }
-.card-head h3 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
-.card-head em { font-style: normal; font-family: var(--font-num); font-size: 10px; color: var(--color-text-muted); }
-.chip { margin-left: auto; padding: 2px 8px; border: 1px solid var(--pole-movement-line); border-radius: 999px; background: var(--pole-movement-soft); font-family: var(--font-num); font-size: 9px; font-weight: 600; color: var(--pole-movement-strong); }
-.chip.warn { border-color: var(--color-caution); background: var(--color-caution-soft); color: var(--color-caution); }
-.plot { display: block; width: 100%; height: auto; }
-.base { stroke: var(--hair-strong); stroke-width: 1; }
-.axis-label { font-family: var(--font-num); font-size: 8.5px; fill: var(--color-text-muted); }
-.line { fill: none; stroke: var(--pole-movement); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.dot { fill: var(--pole-movement); stroke: var(--color-card); stroke-width: 1.5; }
-.dot.low { fill: var(--color-card); stroke: var(--color-caution); }
-.delta { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 10px 0 0; }
-.delta div { padding: 8px 10px; border-radius: var(--radius-md); background: var(--color-neutral-soft); }
-.delta dt { font-size: 10.5px; color: var(--color-text-muted); }
-.delta dd { margin: 3px 0 0; font-family: var(--font-num); font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.axis-note { margin: 8px 0 0; font-size: 10.5px; line-height: 1.7; color: var(--color-text-muted); }
+.trend-card {
+  padding: 14px 16px 12px;
+}
+.card-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.micro {
+  font-family: var(--font-num);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: var(--tracking-eyebrow);
+  color: var(--pole-movement-strong);
+}
+.card-head h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: var(--tracking-tight);
+}
+.card-head em {
+  font-style: normal;
+  font-family: var(--font-num);
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+.chip {
+  margin-left: auto;
+  padding: 2px 8px;
+  border: 1px solid var(--pole-movement-line);
+  border-radius: var(--radius-pill);
+  background: var(--pole-movement-soft);
+  font-family: var(--font-num);
+  font-size: 9px;
+  font-weight: 600;
+  color: var(--pole-movement-strong);
+}
+.chip.warn {
+  border-color: var(--color-caution);
+  background: var(--color-caution-soft);
+  color: var(--color-caution);
+}
+.plot {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.base {
+  stroke: var(--hair-strong);
+  stroke-width: 1;
+}
+.axis-label {
+  font-family: var(--font-num);
+  font-size: 9px;
+  fill: var(--color-text-muted);
+}
+.line {
+  fill: none;
+  stroke: var(--pole-movement);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.dot {
+  fill: var(--pole-movement);
+  stroke: var(--color-card);
+  stroke-width: 1.5;
+}
+.dot.low {
+  fill: var(--color-card);
+  stroke: var(--color-caution);
+}
+.delta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  margin: 10px 0 0;
+}
+.delta div {
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--color-neutral-soft);
+}
+.delta dt {
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+.delta dd {
+  margin: 3px 0 0;
+  font-family: var(--font-num);
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.axis-note {
+  margin: 8px 0 0;
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--color-text-muted);
+}
 
 @media (max-width: 767px) {
-  .trend-card { padding: 12px 13px 10px; }
-  .card-head h3 { font-size: 15px; }
+  .trend-card {
+    padding: 12px 13px 10px;
+  }
+  .card-head h3 {
+    font-size: 16px;
+  }
 }
 </style>

@@ -89,7 +89,13 @@ export interface EvidenceInput {
   metrics: MotionAnalysisMetric[]
   skippedRules: { ruleId: string; reason: string }[]
   analyzedRange?: { startMs: number; endMs: number; source: string } | null
-  actionConfidence?: { confident: boolean; score: number | null; margin: number | null; family: string | null; source: 'rule' | 'model' | 'user' } | null
+  actionConfidence?: {
+    confident: boolean
+    score: number | null
+    margin: number | null
+    family: string | null
+    source: 'rule' | 'model' | 'user'
+  } | null
 }
 
 /** 组装证据 JSON；所有字段都可缺失，绝不为"看起来完整"编造数值 */
@@ -106,8 +112,10 @@ export function buildMotionEvidence(input: EvidenceInput): MotionEvidencePayload
     },
     pose: {
       usableRatio: Math.round(input.usableRatio * 1000) / 1000,
-      meanReliability: input.meanReliability === undefined || input.meanReliability === null
-        ? null : Math.round(input.meanReliability * 1000) / 1000,
+      meanReliability:
+        input.meanReliability === undefined || input.meanReliability === null
+          ? null
+          : Math.round(input.meanReliability * 1000) / 1000,
       gaps: input.gaps ?? 0
     },
     action: {

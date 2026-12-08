@@ -25,7 +25,13 @@ export async function create(plan: Plan): Promise<Plan> {
   return body.plan
 }
 
-export async function createAdjustment(plan: Plan, baseVersion: number, changes: PlanChange[], reason: string, idempotencyKey?: string): Promise<RemoteAdjustment> {
+export async function createAdjustment(
+  plan: Plan,
+  baseVersion: number,
+  changes: PlanChange[],
+  reason: string,
+  idempotencyKey?: string
+): Promise<RemoteAdjustment> {
   const id = plan.serverId ?? plan.clientId ?? plan.id
   const body = await request<{ adjustment: RemoteAdjustment }>(`/plans/${encodeURIComponent(id)}/adjustments`, {
     method: 'POST',

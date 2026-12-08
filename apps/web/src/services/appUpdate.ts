@@ -50,7 +50,7 @@ export async function fetchLatestApk(): Promise<ApkManifest | null> {
   try {
     const response = await fetch(manifestUrl(), { cache: 'no-store' })
     if (!response.ok) return null
-    const raw = await response.json() as Partial<ApkManifest>
+    const raw = (await response.json()) as Partial<ApkManifest>
     const versionCode = Number(raw.versionCode)
     if (!Number.isFinite(versionCode) || versionCode <= 0) return null
     return {

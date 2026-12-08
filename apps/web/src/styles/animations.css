@@ -2,8 +2,12 @@
 /* 只保留"有消费者"的关键帧与工具类；入场一律无错位（不带 delay），循环动效仅用于加载/演示进行中的状态 */
 
 @keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 @keyframes slideInUp {
@@ -58,14 +62,23 @@
 
 /* 进行中状态的呼吸提示：加载骨架、休息阶段徽标 */
 @keyframes pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.7; }
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.7;
+  }
 }
 
 /* 演示回放边框上的流动扫光：只动 transform，交给合成器，不再逐帧重绘 background-position */
 @keyframes shimmerSweep {
-  from { transform: translateX(-100%); }
-  to { transform: translateX(100%); }
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
 }
 
 /* 入场/循环动效一律「默认静态、按需选入」：

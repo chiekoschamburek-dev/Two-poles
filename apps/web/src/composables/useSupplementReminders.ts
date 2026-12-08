@@ -23,7 +23,11 @@ const SupplementNotificationSettings = registerPlugin<{
     sdk: number
   }>
   requestBatteryExemption(): Promise<void>
-  scheduleAlarms(options: { alarms: NativeAlarm[]; replace?: boolean; force?: boolean }): Promise<{ exact?: boolean } | undefined>
+  scheduleAlarms(options: {
+    alarms: NativeAlarm[]
+    replace?: boolean
+    force?: boolean
+  }): Promise<{ exact?: boolean } | undefined>
   cancelAlarms(): Promise<void>
   alarmStatus(options: { id?: number }): Promise<{ lastTrigger?: NativeTrigger; delivery?: SupplementTestDelivery }>
 }>('SupplementNotificationSettings')
@@ -198,9 +202,7 @@ function hydrate() {
     if (!raw) return
     const parsed = JSON.parse(raw)
     if (!Array.isArray(parsed)) return
-    reminders.value = parsed
-      .map(normalizeReminder)
-      .filter((reminder): reminder is SupplementReminder => !!reminder)
+    reminders.value = parsed.map(normalizeReminder).filter((reminder): reminder is SupplementReminder => !!reminder)
   } catch {
     // 本地数据损坏时以空列表启动，不阻塞页面
   }
@@ -223,11 +225,16 @@ function nativeNotificationId(reminderId: string, time: string): number {
     hash = (hash * 31 + key.charCodeAt(i)) | 0
   }
   // 0 在部分安卓系统里有特殊语义，避开
-  return (Math.abs(hash) & 0x7fffffff) || 1
+  return Math.abs(hash) & 0x7fffffff || 1
 }
 
 /** 预约结果的可视化状态：补剂页直接展示，让「约没约上」可验证 */
-const scheduleStatus = ref<{ count: number; exact: boolean | null; channelImportance: number | null; error: string | null }>({
+const scheduleStatus = ref<{
+  count: number
+  exact: boolean | null
+  channelImportance: number | null
+  error: string | null
+}>({
   count: 0,
   exact: null,
   channelImportance: null,
@@ -244,11 +251,7 @@ const BODIES_WITH_DOSAGE = [
   (dosage: string) => `${dosage} · 顺手吃一下。`
 ]
 
-const BODIES_PLAIN = [
-  () => '到点啦，顺手吃一下。',
-  () => '时间到了，别忘了。',
-  () => '到点了，吃完接着忙。'
-]
+const BODIES_PLAIN = [() => '到点啦，顺手吃一下。', () => '时间到了，别忘了。', () => '到点了，吃完接着忙。']
 
 function stableHash(input: string): number {
   let hash = 0
@@ -298,9 +301,11 @@ async function reconcileNativeSchedule(force: boolean): Promise<void> {
   let exact: boolean | null = null
   let channelImportance: number | null = null
   try {
-    const granted = await refreshNativePermission() === 'granted'
+    const granted = (await refreshNativePermission()) === 'granted'
     const enabled = reminders.value.filter(reminder => reminder.enabled)
-    const desiredIds = new Set(enabled.flatMap(reminder => reminder.times.map(time => nativeNotificationId(reminder.id, time))))
+    const desiredIds = new Set(
+      enabled.flatMap(reminder => reminder.times.map(time => nativeNotificationId(reminder.id, time)))
+    )
     const { notifications: pending } = await LocalNotifications.getAll({ state: 'SCHEDULED' })
     const existing = new Map(pending.filter(isSupplementNotification).map(item => [item.id, item]))
     const removed = [...existing.keys()].filter(id => !desiredIds.has(id))
@@ -324,19 +329,21 @@ async function reconcileNativeSchedule(force: boolean): Promise<void> {
     // Android：优先用应用自己的闹钟广播发通知（不依赖后台被挂起的 WebView）
     if (isAndroid) {
       try {
-        const alarms: NativeAlarm[] = enabled.flatMap(reminder => reminder.times.map(time => {
-          const copy = buildSupplementNotification(reminder, time, new Date())
-          return {
-            id: nativeNotificationId(reminder.id, time),
-            title: copy.title,
-            body: copy.body,
-            channel: SUPPLEMENT_CHANNEL,
-            hour: Number(time.slice(0, 2)),
-            minute: Number(time.slice(3, 5)),
-            repeat: true,
-            at: nextOccurrence(time)
-          }
-        }))
+        const alarms: NativeAlarm[] = enabled.flatMap(reminder =>
+          reminder.times.map(time => {
+            const copy = buildSupplementNotification(reminder, time, new Date())
+            return {
+              id: nativeNotificationId(reminder.id, time),
+              title: copy.title,
+              body: copy.body,
+              channel: SUPPLEMENT_CHANNEL,
+              hour: Number(time.slice(0, 2)),
+              minute: Number(time.slice(3, 5)),
+              repeat: true,
+              at: nextOccurrence(time)
+            }
+          })
+        )
         const result = await SupplementNotificationSettings.scheduleAlarms({ alarms, replace: true, force })
         // 旧版插件排的同类闹钟清掉，避免同一条提醒发两遍
         const stale = [...existing.keys()]
@@ -349,25 +356,33 @@ async function reconcileNativeSchedule(force: boolean): Promise<void> {
     }
 
     const today = new Date()
-    const desired: LocalNotificationSchema[] = enabled.flatMap(reminder => reminder.times.map(time => {
-      const copy = buildSupplementNotification(reminder, time, today)
-      return {
-        id: nativeNotificationId(reminder.id, time),
-        title: copy.title,
-        body: copy.body,
-        channelId: isAndroid ? SUPPLEMENT_CHANNEL : undefined,
-        isExactNotification: exact === true,
-        extra: { supplementScheduleVersion: SCHEDULE_VERSION, supplementReminderId: reminder.id },
-        schedule: {
-          on: { hour: Number(time.slice(0, 2)), minute: Number(time.slice(3, 5)), second: 0 },
-          allowWhileIdle: true
-        }
-      } satisfies LocalNotificationSchema
-    }))
+    const desired: LocalNotificationSchema[] = enabled.flatMap(reminder =>
+      reminder.times.map(time => {
+        const copy = buildSupplementNotification(reminder, time, today)
+        return {
+          id: nativeNotificationId(reminder.id, time),
+          title: copy.title,
+          body: copy.body,
+          channelId: isAndroid ? SUPPLEMENT_CHANNEL : undefined,
+          isExactNotification: exact === true,
+          extra: { supplementScheduleVersion: SCHEDULE_VERSION, supplementReminderId: reminder.id },
+          schedule: {
+            on: { hour: Number(time.slice(0, 2)), minute: Number(time.slice(3, 5)), second: 0 },
+            allowWhileIdle: true
+          }
+        } satisfies LocalNotificationSchema
+      })
+    )
     const changed = desired.filter(item => {
       const previous = existing.get(item.id)
-      return force || !previous || previous.title !== item.title || previous.body !== item.body ||
-        previous.isExactNotification !== item.isExactNotification || previous.extra?.supplementScheduleVersion !== SCHEDULE_VERSION
+      return (
+        force ||
+        !previous ||
+        previous.title !== item.title ||
+        previous.body !== item.body ||
+        previous.isExactNotification !== item.isExactNotification ||
+        previous.extra?.supplementScheduleVersion !== SCHEDULE_VERSION
+      )
     })
     const result = changed.length ? await LocalNotifications.schedule({ notifications: changed }) : null
     const count = desired.length - changed.length + (result?.notifications.length ?? 0)
@@ -422,7 +437,10 @@ function addReminder(input: { name: string; dosage?: string; times: string[] }):
   return reminder
 }
 
-function updateReminder(id: string, input: { name: string; dosage?: string; times: string[] }): SupplementReminder | null {
+function updateReminder(
+  id: string,
+  input: { name: string; dosage?: string; times: string[] }
+): SupplementReminder | null {
   hydrate()
   const current = reminders.value.find(reminder => reminder.id === id)
   if (!current) return null
@@ -436,16 +454,16 @@ function updateReminder(id: string, input: { name: string; dosage?: string; time
     times,
     updatedAt: new Date().toISOString()
   }
-  reminders.value = reminders.value.map(reminder => reminder.id === id ? updated : reminder)
+  reminders.value = reminders.value.map(reminder => (reminder.id === id ? updated : reminder))
   persist()
   return updated
 }
 
 function toggleReminder(id: string) {
   hydrate()
-  reminders.value = reminders.value.map(reminder => reminder.id === id
-    ? { ...reminder, enabled: !reminder.enabled, updatedAt: new Date().toISOString() }
-    : reminder)
+  reminders.value = reminders.value.map(reminder =>
+    reminder.id === id ? { ...reminder, enabled: !reminder.enabled, updatedAt: new Date().toISOString() } : reminder
+  )
   persist()
 }
 
@@ -549,30 +567,34 @@ async function requestSupplementPermission(): Promise<SupplementPermission> {
   return permission.value
 }
 
-async function scheduleSupplementTest(title: string, body: string, delayMs = 12_000): Promise<{ at: number; id: number }> {
-  if (await refreshNativePermission() !== 'granted') throw new Error('请先允许「两仪」发送通知。')
+async function scheduleSupplementTest(
+  title: string,
+  body: string,
+  delayMs = 12_000
+): Promise<{ at: number; id: number }> {
+  if ((await refreshNativePermission()) !== 'granted') throw new Error('请先允许「两仪」发送通知。')
   const channel = await ensureChannel()
   const importance = channel?.importance ?? -1
   if (importance === 0) throw new Error('「补剂提醒」类别被关闭了，请在通知设置里打开。')
-  const exact = isAndroid
-    ? (await LocalNotifications.checkExactNotificationSetting()).exact_alarm === 'granted'
-    : false
+  const exact = isAndroid ? (await LocalNotifications.checkExactNotificationSetting()).exact_alarm === 'granted' : false
   const at = new Date(Date.now() + delayMs)
   const id = -nativeNotificationId('test', String(at.getTime()))
   // Android：走应用自己的闹钟广播，后台也能准点发（不阻塞在 WebView 回调上）
   if (isAndroid) {
     try {
       const result = await SupplementNotificationSettings.scheduleAlarms({
-        alarms: [{
-          id,
-          title,
-          body,
-          channel: SUPPLEMENT_CHANNEL,
-          hour: -1,
-          minute: -1,
-          repeat: false,
-          at: at.getTime()
-        }],
+        alarms: [
+          {
+            id,
+            title,
+            body,
+            channel: SUPPLEMENT_CHANNEL,
+            hour: -1,
+            minute: -1,
+            repeat: false,
+            at: at.getTime()
+          }
+        ],
         replace: false
       })
       scheduleStatus.value = { ...scheduleStatus.value, exact: result?.exact ?? exact }
@@ -585,14 +607,16 @@ async function scheduleSupplementTest(title: string, body: string, delayMs = 12_
   // 这里刻意不传 isExactMandatory：没有「闹钟和提醒」权限时，
   // mandatory 会让整个预约被系统拒绝，连粗略提醒都拿不到。
   const result = await LocalNotifications.schedule({
-    notifications: [{
-      id,
-      title,
-      body,
-      channelId: isAndroid ? SUPPLEMENT_CHANNEL : undefined,
-      isExactNotification: exact,
-      schedule: { at, allowWhileIdle: true }
-    }]
+    notifications: [
+      {
+        id,
+        title,
+        body,
+        channelId: isAndroid ? SUPPLEMENT_CHANNEL : undefined,
+        isExactNotification: exact,
+        schedule: { at, allowWhileIdle: true }
+      }
+    ]
   })
   void refreshNotificationDiagnostics()
   if (!result.notifications.some(notification => notification.id === id)) {
@@ -753,14 +777,16 @@ function nextReminderLabel(reminder: SupplementReminder, reference = new Date())
   if (!reminder.enabled) return '已暂停'
   if (!reminder.times.length) return '未设置时间'
   const now = reference.getTime()
-  const nextToday = reminder.times
-    .map(time => ({ time, at: dueAt(reference, time) }))
-    .find(item => item.at > now)
+  const nextToday = reminder.times.map(time => ({ time, at: dueAt(reference, time) })).find(item => item.at > now)
   if (nextToday) return `今天 ${nextToday.time}`
   return `明天 ${reminder.times[0]}`
 }
 
-interface NativeTrigger { at: number; title: string; id?: number }
+interface NativeTrigger {
+  at: number
+  title: string
+  id?: number
+}
 
 const lastNativeTrigger = ref<NativeTrigger | null>(null)
 let triggerListenerBound = false
@@ -813,4 +839,9 @@ export function useSupplementReminders() {
   }
 }
 
-export { startSupplementScheduler, isNative as isNativeSupplements, isAndroid as isAndroidSupplements, ANDROID_HIGH_IMPORTANCE }
+export {
+  startSupplementScheduler,
+  isNative as isNativeSupplements,
+  isAndroid as isAndroidSupplements,
+  ANDROID_HIGH_IMPORTANCE
+}

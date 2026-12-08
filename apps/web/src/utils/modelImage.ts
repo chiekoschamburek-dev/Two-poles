@@ -3,19 +3,23 @@ const MAX_INPUT_BYTES = 12 * 1024 * 1024
 /** 异步编码，避免大图同步阻塞页面。 */
 export function canvasToJpegDataUrl(canvas: HTMLCanvasElement, quality = 0.85): Promise<string> {
   return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => {
-      if (!blob) {
-        reject(new Error('浏览器无法编码这张图片'))
-        return
-      }
-      const reader = new FileReader()
-      reader.onload = () => {
-        if (typeof reader.result === 'string') resolve(reader.result)
-        else reject(new Error('浏览器无法读取压缩后的图片'))
-      }
-      reader.onerror = () => reject(reader.error ?? new Error('浏览器无法读取压缩后的图片'))
-      reader.readAsDataURL(blob)
-    }, 'image/jpeg', quality)
+    canvas.toBlob(
+      blob => {
+        if (!blob) {
+          reject(new Error('浏览器无法编码这张图片'))
+          return
+        }
+        const reader = new FileReader()
+        reader.onload = () => {
+          if (typeof reader.result === 'string') resolve(reader.result)
+          else reject(new Error('浏览器无法读取压缩后的图片'))
+        }
+        reader.onerror = () => reject(reader.error ?? new Error('浏览器无法读取压缩后的图片'))
+        reader.readAsDataURL(blob)
+      },
+      'image/jpeg',
+      quality
+    )
   })
 }
 

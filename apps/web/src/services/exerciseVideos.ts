@@ -497,10 +497,9 @@ export function videoUrl(video: ExerciseVideo): string {
     return `https://www.youtube.com/watch?v=${video.videoId}${start}`
   }
   // 多 P 合集必须能直接落到那一 P，否则 14 P 的视频点开只会看到第一节
-  const query = [
-    video.page && video.page > 1 ? `p=${video.page}` : '',
-    video.startAt ? `t=${video.startAt}` : ''
-  ].filter(Boolean).join('&')
+  const query = [video.page && video.page > 1 ? `p=${video.page}` : '', video.startAt ? `t=${video.startAt}` : '']
+    .filter(Boolean)
+    .join('&')
   const base = `https://www.bilibili.com/video/${video.videoId}/`
   return query ? `${base}?${query}` : base
 }

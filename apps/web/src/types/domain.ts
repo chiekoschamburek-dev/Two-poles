@@ -5,24 +5,9 @@ export type SyncState = 'pending' | 'synced' | 'conflict'
 export type MealCompleteness = 'complete' | 'partial' | 'unknown'
 
 export type FoodCategory =
-  | '谷薯类'
-  | '蔬菜类'
-  | '水果类'
-  | '蛋类'
-  | '奶类'
-  | '肉类'
-  | '豆类'
-  | '坚果类'
-  | '油脂类'
-  | '其他'
+  '谷薯类' | '蔬菜类' | '水果类' | '蛋类' | '奶类' | '肉类' | '豆类' | '坚果类' | '油脂类' | '其他'
 
-export type TrainingType =
-  | '跑步'
-  | '动态热身'
-  | '坐站训练'
-  | '站姿弯举'
-  | '舒缓整理'
-  | '其他'
+export type TrainingType = '跑步' | '动态热身' | '坐站训练' | '站姿弯举' | '舒缓整理' | '其他'
 
 export type ExercisePhase = 'idle' | 'ready' | 'down' | 'up' | 'occluded' | 'complete'
 
@@ -89,7 +74,12 @@ export interface RunningPaceInterval {
 
 export type RunningPace = (
   | { status: 'unavailable'; reason: 'view' | 'steps' }
-  | { status: 'measured'; early: { startMs: number; endMs: number }; late: { startMs: number; endMs: number }; changePercent: number }
+  | {
+      status: 'measured'
+      early: { startMs: number; endMs: number }
+      late: { startMs: number; endMs: number }
+      changePercent: number
+    }
 ) & {
   /** 不跨视角变化、方向变化或落地证据中断比较。旧记录没有该字段。 */
   intervalGroups?: RunningPaceInterval[][]
@@ -105,7 +95,10 @@ export interface MotionAnalysisResult {
   /** 静态保持型动作的分析区间秒数；计次/步态动作为 null */
   holdSeconds?: number | null
   /** 原片回放所用的步态事件及保持区间。 */
-  gaitReplay?: Pick<import('@/services/motion-engine/temporal/gait').GaitEventEstimate, 'strikes' | 'method' | 'singleSide'> & { periodSec?: number | null }
+  gaitReplay?: Pick<
+    import('@/services/motion-engine/temporal/gait').GaitEventEstimate,
+    'strikes' | 'method' | 'singleSide'
+  > & { periodSec?: number | null }
   holdRange?: { startMs: number; sampleTimeMs: number; endMs: number }
   usableRatio: number
   /** 本次分析的实际采样帧率；曲线断线判定与缺口阈值都依赖它 */
@@ -187,11 +180,27 @@ export interface MotionEvidenceJson {
   [key: string]: unknown
 }
 
-export type RepMeasurement = 'bottomKneeAngle' | 'bottomHipAngle' | 'bottomTrunkAngle'
-  | 'endKneeAngle' | 'endHipAngle' | 'endTrunkAngle' | 'depthOffset'
-  | 'leftKneeAngle' | 'rightKneeAngle' | 'kneeAnkleRatio' | 'shoulderHeightDiff' | 'hipHeightDiff'
-  | 'eccentricMs' | 'bottomHoldMs' | 'bottomPrimaryAngle' | 'endPrimaryAngle'
-  | 'rangeOfMotion' | 'bodyAlignment' | 'leftPrimaryAngle' | 'rightPrimaryAngle'
+export type RepMeasurement =
+  | 'bottomKneeAngle'
+  | 'bottomHipAngle'
+  | 'bottomTrunkAngle'
+  | 'endKneeAngle'
+  | 'endHipAngle'
+  | 'endTrunkAngle'
+  | 'depthOffset'
+  | 'leftKneeAngle'
+  | 'rightKneeAngle'
+  | 'kneeAnkleRatio'
+  | 'shoulderHeightDiff'
+  | 'hipHeightDiff'
+  | 'eccentricMs'
+  | 'bottomHoldMs'
+  | 'bottomPrimaryAngle'
+  | 'endPrimaryAngle'
+  | 'rangeOfMotion'
+  | 'bodyAlignment'
+  | 'leftPrimaryAngle'
+  | 'rightPrimaryAngle'
 
 export interface RepMeasurementQuality {
   /** 该次主关节满足测量要求的采样帧占比。 */

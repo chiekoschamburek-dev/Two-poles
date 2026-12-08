@@ -11,7 +11,8 @@ import type { RepRule } from '@/composables/repMachine'
 export const MOTION_TEMPLATES_VERSION = 'motion-templates-v1'
 
 export type MotionCategory = 'strength' | 'bodyweight' | 'cardio' | 'core' | 'mobility'
-export type MotionPattern = 'squat' | 'hinge' | 'push' | 'pull' | 'curl' | 'lunge' | 'core-hold' | 'gait' | 'sit-to-stand'
+export type MotionPattern =
+  'squat' | 'hinge' | 'push' | 'pull' | 'curl' | 'lunge' | 'core-hold' | 'gait' | 'sit-to-stand'
 /** 分析形态：计次 / 步态 / 静态保持 */
 export type AnalysisKind = 'reps' | 'gait' | 'hold'
 export type TemplatePoint = 'shoulder' | 'elbow' | 'wrist' | 'hip' | 'knee' | 'ankle' | 'heel' | 'toe'

@@ -63,7 +63,7 @@ withDefaults(defineProps<{ items: StatItem[] }>(), {})
   font-size: 44px;
   font-weight: 600;
   line-height: 1;
-  letter-spacing: -0.045em;
+  letter-spacing: var(--tracking-display);
   font-variant-numeric: tabular-nums;
   color: var(--color-ink);
 }
@@ -78,21 +78,35 @@ withDefaults(defineProps<{ items: StatItem[] }>(), {})
 
 .hint {
   margin: 8px 0 0;
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.5;
   color: var(--color-text-muted);
 }
 
-.accent .val b { color: var(--color-accent); }
-.caution .val b { color: var(--color-caution); }
+.accent .val b {
+  color: var(--color-accent);
+}
+.caution .val b {
+  color: var(--color-caution);
+}
 
 @media (max-width: 1099px) {
-  .strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   /* 2×2 时给第三格补一条上边线，否则中间那道横线会断 */
-  .cell:nth-child(3) { border-top: 1px solid var(--color-border); }
-  .cell:nth-child(4) { border-top: 1px solid var(--color-border); }
-  .cell:nth-child(3) { border-left: none; }
-  .val b { font-size: 34px; }
-  .cell { padding: 12px 14px 14px; }
+  .cell:nth-child(3) {
+    border-top: 1px solid var(--color-border);
+    border-left: none;
+  }
+  .cell:nth-child(4) {
+    border-top: 1px solid var(--color-border);
+  }
+  .val b {
+    font-size: 34px;
+  }
+  .cell {
+    padding: 12px 14px 14px;
+  }
 }
 </style>

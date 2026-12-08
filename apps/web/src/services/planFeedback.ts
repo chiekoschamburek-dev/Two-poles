@@ -37,7 +37,12 @@ function planFields(item: FeedbackFields): FeedbackFields {
   }
 }
 
-export function buildPlanFeedbackMessages(plan: Plan, dates: string[], feedback: string, profile: UserProfile | null): PlanMessages {
+export function buildPlanFeedbackMessages(
+  plan: Plan,
+  dates: string[],
+  feedback: string,
+  profile: UserProfile | null
+): PlanMessages {
   const items = plan.items.map(item => ({ itemId: item.id, ...planFields(item), completed: item.completed }))
   return {
     system: [
@@ -53,7 +58,9 @@ export function buildPlanFeedbackMessages(plan: Plan, dates: string[], feedback:
       可选日期: dates,
       用户反馈: feedback,
       现有计划: items,
-      档案条件: profile ? { 可用时长: profile.availableTimes, 器材: profile.equipment, 需要避开: profile.restrictions } : null,
+      档案条件: profile
+        ? { 可用时长: profile.availableTimes, 器材: profile.equipment, 需要避开: profile.restrictions }
+        : null,
       动作库: activeExercises().map(item => item.name)
     })
   }
@@ -118,18 +125,24 @@ export function validatePlanFeedback(raw: unknown, plan: Plan, dates: string[]):
     if (!fields) return null
     const current = planFields(before)
     const name = fields.exerciseName
-    const after = name && name !== before.exerciseName
-      ? planFields({
-          ...fields,
-          date: fields.date ?? before.date,
-          exerciseName: name,
-          type: findExercise(name)?.type ?? fields.type ?? '其他'
-        })
-      : { ...current, ...fields }
-    if (after.exerciseName === current.exerciseName && current.plannedTargetMinutes !== undefined
-      && current.plannedDuration === current.plannedTargetMinutes) {
-      if ('plannedDuration' in fields && !('plannedTargetMinutes' in fields)) after.plannedTargetMinutes = fields.plannedDuration
-      if ('plannedTargetMinutes' in fields && !('plannedDuration' in fields)) after.plannedDuration = fields.plannedTargetMinutes
+    const after =
+      name && name !== before.exerciseName
+        ? planFields({
+            ...fields,
+            date: fields.date ?? before.date,
+            exerciseName: name,
+            type: findExercise(name)?.type ?? fields.type ?? '其他'
+          })
+        : { ...current, ...fields }
+    if (
+      after.exerciseName === current.exerciseName &&
+      current.plannedTargetMinutes !== undefined &&
+      current.plannedDuration === current.plannedTargetMinutes
+    ) {
+      if ('plannedDuration' in fields && !('plannedTargetMinutes' in fields))
+        after.plannedTargetMinutes = fields.plannedDuration
+      if ('plannedTargetMinutes' in fields && !('plannedDuration' in fields))
+        after.plannedDuration = fields.plannedTargetMinutes
     }
     if (Object.keys(current).some(key => current[key as keyof FeedbackFields] !== after[key as keyof FeedbackFields])) {
       changes.push({ before: { ...before }, after })
@@ -138,9 +151,12 @@ export function validatePlanFeedback(raw: unknown, plan: Plan, dates: string[]):
   return {
     planId: plan.id,
     baseVersion: plan.version,
-    reason: typeof raw.reason === 'string' && raw.reason.trim()
-      ? raw.reason.trim().slice(0, 200)
-      : changes.length ? '按你提供的反馈调整训练安排' : '这次没有需要调整的项目',
+    reason:
+      typeof raw.reason === 'string' && raw.reason.trim()
+        ? raw.reason.trim().slice(0, 200)
+        : changes.length
+          ? '按你提供的反馈调整训练安排'
+          : '这次没有需要调整的项目',
     changes
   }
 }

@@ -151,23 +151,30 @@ export async function recognizeFoodWithModel(
   if (signal?.aborted) controller.abort()
   else signal?.addEventListener('abort', forwardAbort, { once: true })
   try {
-    const res = await callLlmChat(cfg, [
-      { role: 'system', content: FOOD_RECOGNITION_SYSTEM },
-      {
-        role: 'user',
-        content: [
-          { type: 'text', text: '识别这张照片里的食物，只输出 JSON。' },
-          { type: 'image_url', image_url: { url: dataUrl } }
-        ]
-      }
-    ], { temperature: 0.1, signal: controller.signal })
+    const res = await callLlmChat(
+      cfg,
+      [
+        { role: 'system', content: FOOD_RECOGNITION_SYSTEM },
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: '识别这张照片里的食物，只输出 JSON。' },
+            { type: 'image_url', image_url: { url: dataUrl } }
+          ]
+        }
+      ],
+      { temperature: 0.1, signal: controller.signal }
+    )
     if (timedOut) {
       throw new FoodRecognitionError('模型识别超时（2 分钟）。可以重试、改用本机识别或手动补录。', 'upstream')
     }
     if (res.error) {
-      const code: RecognitionErrorCode = res.error.includes('没有配置') || res.error.includes('缺少 base_url')
-        ? 'not_configured'
-        : res.error.includes('连不上模型代理') ? 'network' : 'upstream'
+      const code: RecognitionErrorCode =
+        res.error.includes('没有配置') || res.error.includes('缺少 base_url')
+          ? 'not_configured'
+          : res.error.includes('连不上模型代理')
+            ? 'network'
+            : 'upstream'
       throw new FoodRecognitionError(res.error, code)
     }
     if (!res.text.trim()) {
@@ -202,7 +209,9 @@ async function ensureLocalDetector() {
         maxResults: 16
       })
     })()
-    detectorPromise.catch(() => { detectorPromise = null })
+    detectorPromise.catch(() => {
+      detectorPromise = null
+    })
   }
   return detectorPromise
 }
@@ -263,10 +272,7 @@ async function recognizeLocallyNow(dataUrl: string, signal?: AbortSignal): Promi
     }
     const items = [...merged.values()].sort((a, b) => b.confidence - a.confidence)
     if (!items.length) {
-      throw new FoodRecognitionError(
-        `本机识别未找到支持的食物，仅支持 ${LOCAL_CLASS_COUNT} 种。`,
-        'empty'
-      )
+      throw new FoodRecognitionError(`本机识别未找到支持的食物，仅支持 ${LOCAL_CLASS_COUNT} 种。`, 'empty')
     }
     return {
       items,
@@ -332,9 +338,10 @@ export function validateRecognitionObject(raw: unknown): RecognitionValidation {
 
     // 置信度是必填项：缺失时不能用一个编造的数字补上
     const rawConfidence = row.confidence
-    let confidence = typeof rawConfidence === 'number' || (typeof rawConfidence === 'string' && rawConfidence.trim())
-      ? Number(rawConfidence)
-      : NaN
+    let confidence =
+      typeof rawConfidence === 'number' || (typeof rawConfidence === 'string' && rawConfidence.trim())
+        ? Number(rawConfidence)
+        : NaN
     if (Number.isFinite(confidence) && confidence > 1 && confidence <= 100) confidence = confidence / 100
     if (!Number.isFinite(confidence) || confidence < 0 || confidence > 1) {
       warnings.push(`「${name}」缺少有效的置信度，已忽略。`)
@@ -343,7 +350,7 @@ export function validateRecognitionObject(raw: unknown): RecognitionValidation {
 
     const categoryRaw = typeof row.category === 'string' ? row.category.trim() : ''
     let category: FoodCategory | null = FOOD_CATEGORIES.includes(categoryRaw as FoodCategory)
-      ? categoryRaw as FoodCategory
+      ? (categoryRaw as FoodCategory)
       : null
     if (!category) {
       category = suggestCategory(name)
@@ -356,7 +363,7 @@ export function validateRecognitionObject(raw: unknown): RecognitionValidation {
 
     let portionSize: number | undefined
     let portionUnit: string | undefined
-    const portion = row.portion && typeof row.portion === 'object' ? row.portion as Record<string, unknown> : null
+    const portion = row.portion && typeof row.portion === 'object' ? (row.portion as Record<string, unknown>) : null
     const sizeRaw = typeof row.portionSize === 'number' ? row.portionSize : portion?.size
     const unitRaw = typeof row.portionUnit === 'string' ? row.portionUnit : portion?.unit
     const size = typeof sizeRaw === 'number' ? sizeRaw : Number(sizeRaw)
@@ -371,9 +378,11 @@ export function validateRecognitionObject(raw: unknown): RecognitionValidation {
     }
 
     let nutrition: ModelEnergyEstimate | undefined
-    const energyRaw = row.energy ?? (row.nutrition && typeof row.nutrition === 'object'
-      ? (row.nutrition as Record<string, unknown>).energyKcal ?? (row.nutrition as Record<string, unknown>).energy
-      : row.energyKcal)
+    const energyRaw =
+      row.energy ??
+      (row.nutrition && typeof row.nutrition === 'object'
+        ? ((row.nutrition as Record<string, unknown>).energyKcal ?? (row.nutrition as Record<string, unknown>).energy)
+        : row.energyKcal)
     if (energyRaw && typeof energyRaw === 'object' && !Array.isArray(energyRaw)) {
       const e = energyRaw as Record<string, unknown>
       const low = Number(e.low)
@@ -382,7 +391,8 @@ export function validateRecognitionObject(raw: unknown): RecognitionValidation {
         nutrition = {
           low: Math.round(low),
           high: Math.round(high),
-          note: typeof e.note === 'string' && e.note.trim() ? e.note.trim().slice(0, 80) : '识别模型粗估，未与成分表核对'
+          note:
+            typeof e.note === 'string' && e.note.trim() ? e.note.trim().slice(0, 80) : '识别模型粗估，未与成分表核对'
         }
       } else {
         warnings.push(`「${name}」的营养估计不是有效区间，已忽略。`)

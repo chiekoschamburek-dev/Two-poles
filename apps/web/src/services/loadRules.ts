@@ -61,8 +61,7 @@ function shiftISO(iso: string, deltaDays: number): string {
   return toISODate(x)
 }
 
-const mean = (nums: number[]): number | null =>
-  nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : null
+const mean = (nums: number[]): number | null => (nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : null)
 const r1 = (v: number | null): number | null => (v === null ? null : Math.round(v * 10) / 10)
 const r2 = (v: number | null): number | null => (v === null ? null : Math.round(v * 100) / 100)
 
@@ -118,7 +117,8 @@ export function buildLoadSeries(
   const atlRaw = mean(acutePoints.map(p => p.load ?? 0))
   const coveredDays = known.length
   // 只有近 7 天也覆盖到足够天数时才算 ACWR，否则分子分母不是同一个样本
-  const canCompute = ctlRaw !== null && ctlRaw > 0 && coveredDays >= minDays && acutePoints.length >= Math.min(acuteDays, minDays)
+  const canCompute =
+    ctlRaw !== null && ctlRaw > 0 && coveredDays >= minDays && acutePoints.length >= Math.min(acuteDays, minDays)
 
   return {
     points,
@@ -129,12 +129,8 @@ export function buildLoadSeries(
     daysNeeded: Math.max(0, minDays - coveredDays),
     unknownDays: points.filter(p => p.state === 'unknown').length,
     missingDays: points.filter(p => p.state === 'missing').length,
-    acuteLoad: acutePoints.length
-      ? Math.round(acutePoints.reduce((sum, p) => sum + (p.load ?? 0), 0))
-      : null,
-    chronicLoad: loadedPoints.length
-      ? Math.round(loadedPoints.reduce((sum, p) => sum + (p.load ?? 0), 0))
-      : null
+    acuteLoad: acutePoints.length ? Math.round(acutePoints.reduce((sum, p) => sum + (p.load ?? 0), 0)) : null,
+    chronicLoad: loadedPoints.length ? Math.round(loadedPoints.reduce((sum, p) => sum + (p.load ?? 0), 0)) : null
   }
 }
 

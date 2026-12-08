@@ -7,8 +7,15 @@
       <p class="evidence">{{ item.evidence }}</p>
       <p v-if="item.nextStep">{{ item.nextStep }}</p>
       <div v-if="canReplay && item.targets.length" class="evidence-actions">
-        <BaseButton v-for="target in item.targets" :key="target.timeMs" type="button" size="sm" variant="ghost"
-          @click="$emit('review', target)">{{ target.label }}</BaseButton>
+        <BaseButton
+          v-for="target in item.targets"
+          :key="target.timeMs"
+          type="button"
+          size="sm"
+          variant="ghost"
+          @click="$emit('review', target)"
+          >{{ target.label }}</BaseButton
+        >
       </div>
     </section>
   </BaseCard>
@@ -25,12 +32,37 @@ defineEmits<{ review: [target: MotionReviewTarget] }>()
 </script>
 
 <style scoped>
-.motion-interpretation { display: grid; gap: 14px; }
-h2 { font-size: 1.25rem; }
-h3 { font-size: 1rem; }
-h2, h3, p { margin: 0; }
-.observation { display: grid; gap: 6px; overflow-wrap: anywhere; }
-.observation + .observation { padding-top: 14px; border-top: 1px solid var(--color-border); }
-.evidence { color: var(--color-text-secondary); }
-.evidence-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.motion-interpretation {
+  display: grid;
+  gap: 14px;
+}
+h2 {
+  font-size: 18px;
+}
+h3 {
+  font-size: 16px;
+}
+h2,
+h3,
+p {
+  margin: 0;
+}
+.observation {
+  display: grid;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.observation + .observation {
+  padding-top: 14px;
+  border-top: 1px solid var(--color-border);
+}
+.evidence {
+  color: var(--color-text-secondary);
+}
+.evidence-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
 </style>

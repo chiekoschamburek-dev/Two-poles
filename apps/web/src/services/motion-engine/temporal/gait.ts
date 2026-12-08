@@ -57,7 +57,8 @@ export const GAIT_EVENT_THRESHOLDS = {
   contactBand: 0.045
 } as const
 
-const finite = (value: number | null | undefined): value is number => typeof value === 'number' && Number.isFinite(value)
+const finite = (value: number | null | undefined): value is number =>
+  typeof value === 'number' && Number.isFinite(value)
 const sides = ['left', 'right'] as const
 const leg = ['hip', 'knee', 'ankle'] as const
 
@@ -68,10 +69,12 @@ export function selectGaitMeasurementSide(frames: MotionFrame[], fps: number): P
   const usableLegs = { left: 0, right: 0 }
   const legVotes = { left: 0, right: 0 }
   const score = (frame: MotionFrame, side: PoseSide) =>
-    Math.min(...leg.map(joint => {
-      const point = frame.points[joint][side]
-      return point && pointInFrame(point) ? point.visibility : 0
-    }))
+    Math.min(
+      ...leg.map(joint => {
+        const point = frame.points[joint][side]
+        return point && pointInFrame(point) ? point.visibility : 0
+      })
+    )
   for (const frame of frames) {
     const left = score(frame, 'left')
     const right = score(frame, 'right')
@@ -82,22 +85,38 @@ export function selectGaitMeasurementSide(frames: MotionFrame[], fps: number): P
   }
   return sides.find(side => {
     const other = side === 'left' ? 'right' : 'left'
-    return usableLegs[side] >= 0.6 * frames.length
-      && legVotes[side] >= Math.max(5, frames.length * 0.3) && legVotes[side] >= 2 * legVotes[other]
+    return (
+      usableLegs[side] >= 0.6 * frames.length &&
+      legVotes[side] >= Math.max(5, frames.length * 0.3) &&
+      legVotes[side] >= 2 * legVotes[other]
+    )
   })
 }
 
 /** 归一化踝抬升：(髋高 − 踝高)/躯干长。抬升越小越接近触地。 */
 function ankleLiftSeries(frames: MotionFrame[], fps: number): { left: (number | null)[]; right: (number | null)[] } {
   const features = buildMotionFeatureSeries(frames, fps)
-  const lift = (side: 'left' | 'right') => features.frames.map((frame, index) => {
-    const points = frames[index].points
-    const tracked = [points.ankle[side], points.hip.left, points.hip.right, points.shoulder.left, points.shoulder.right]
-    if (tracked.some(point => !point || !finite(point.visibility) || point.visibility < GAIT_EVENT_THRESHOLDS.minVisibility)) return null
-    const ankle = side === 'left' ? frame.ankleYLeft : frame.ankleYRight
-    if (!finite(ankle) || !finite(frame.hipMidY) || !finite(frame.torsoLength) || frame.torsoLength < 0.02) return null
-    return (frame.hipMidY - ankle) / frame.torsoLength
-  })
+  const lift = (side: 'left' | 'right') =>
+    features.frames.map((frame, index) => {
+      const points = frames[index].points
+      const tracked = [
+        points.ankle[side],
+        points.hip.left,
+        points.hip.right,
+        points.shoulder.left,
+        points.shoulder.right
+      ]
+      if (
+        tracked.some(
+          point => !point || !finite(point.visibility) || point.visibility < GAIT_EVENT_THRESHOLDS.minVisibility
+        )
+      )
+        return null
+      const ankle = side === 'left' ? frame.ankleYLeft : frame.ankleYRight
+      if (!finite(ankle) || !finite(frame.hipMidY) || !finite(frame.torsoLength) || frame.torsoLength < 0.02)
+        return null
+      return (frame.hipMidY - ankle) / frame.torsoLength
+    })
   return { left: lift('left'), right: lift('right') }
 }
 
@@ -105,15 +124,19 @@ function ankleLiftSeries(frames: MotionFrame[], fps: number): { left: (number | 
 export function estimateGaitSwingPeaks(frames: MotionFrame[], fps: number): Pick<GaitStrike, 'timeMs' | 'side'>[] {
   const times = frames.map(frame => frame.timeMs)
   const lifts = ankleLiftSeries(frames, fps)
-  const maxGapMs = Math.max(120, 2.1 * 1000 / Math.max(1, fps))
-  return sides.flatMap(side => swingPeaks(lifts[side], times, maxGapMs).map(peak => ({ timeMs: peak.timeMs, side })))
+  const maxGapMs = Math.max(120, (2.1 * 1000) / Math.max(1, fps))
+  return sides
+    .flatMap(side => swingPeaks(lifts[side], times, maxGapMs).map(peak => ({ timeMs: peak.timeMs, side })))
     .sort((left, right) => left.timeMs - right.timeMs)
 }
 
 function swingPeaks(lift: (number | null)[], times: number[], maxGapMs: number) {
   return findPeaks(lift, times, {
-    direction: 'max', minProminence: GAIT_EVENT_THRESHOLDS.strikeMinProminence,
-    minDistanceMs: 400, maxGapMs, includePlateaus: true
+    direction: 'max',
+    minProminence: GAIT_EVENT_THRESHOLDS.strikeMinProminence,
+    minDistanceMs: 400,
+    maxGapMs,
+    includePlateaus: true
   })
 }
 
@@ -126,14 +149,26 @@ function supportAt(lift: (number | null)[], times: number[], peak: Peak, maxGapM
   while (last + 1 < lift.length && times[last + 1] - times[last] <= maxGapMs && inBand(last + 1)) last++
   const before = lift[first - 1]
   const after = lift[last + 1]
-  if (!finite(before) || !finite(after) || before <= limit || after <= limit
-    || times[first] - times[first - 1] > maxGapMs || times[last + 1] - times[last] > maxGapMs) return null
-  const start = times[first] - (times[first] - times[first - 1]) * (limit - lift[first]!) / (before - lift[first]!)
-  const end = times[last] + (times[last + 1] - times[last]) * (limit - lift[last]!) / (after - lift[last]!)
+  if (
+    !finite(before) ||
+    !finite(after) ||
+    before <= limit ||
+    after <= limit ||
+    times[first] - times[first - 1] > maxGapMs ||
+    times[last + 1] - times[last] > maxGapMs
+  )
+    return null
+  const start = times[first] - ((times[first] - times[first - 1]) * (limit - lift[first]!)) / (before - lift[first]!)
+  const end = times[last] + ((times[last + 1] - times[last]) * (limit - lift[last]!)) / (after - lift[last]!)
   return { timeMs: times[first], contactTimeMs: end - start, support: { startMs: start, endMs: end } }
 }
 
-function detectStrikes(lift: (number | null)[], times: number[], side: 'left' | 'right', maxGapMs: number): GaitStrike[] {
+function detectStrikes(
+  lift: (number | null)[],
+  times: number[],
+  side: 'left' | 'right',
+  maxGapMs: number
+): GaitStrike[] {
   const valid = lift.filter((value): value is number => value !== null)
   if (valid.length < 8) return []
   const range = Math.max(...valid) - Math.min(...valid)
@@ -146,14 +181,19 @@ function detectStrikes(lift: (number | null)[], times: number[], side: 'left' | 
     includePlateaus: true
   })
   return minima.map(peak => ({
-    timeMs: peak.timeMs, contactTimeMs: null, ...supportAt(lift, times, peak, maxGapMs), side
+    timeMs: peak.timeMs,
+    contactTimeMs: null,
+    ...supportAt(lift, times, peak, maxGapMs),
+    side
   }))
 }
 
 function liftAmplitude(left: (number | null)[], right: (number | null)[]): number | null {
   const amplitudes = [left, right].flatMap(values => {
     const valid = values.filter(finite).sort((a, b) => a - b)
-    return valid.length ? [valid[Math.floor((valid.length - 1) * 0.9)] - valid[Math.floor((valid.length - 1) * 0.1)]] : []
+    return valid.length
+      ? [valid[Math.floor((valid.length - 1) * 0.9)] - valid[Math.floor((valid.length - 1) * 0.1)]]
+      : []
   })
   return amplitudes.length ? amplitudes.reduce((sum, value) => sum + value, 0) / amplitudes.length : null
 }
@@ -198,7 +238,11 @@ function motionBouts(times: number[], left: (number | null)[], right: (number | 
 }
 
 /** 自相关估计步幅周期；返回 null 表示证据不足 */
-function stridePeriod(liftLeft: (number | null)[], liftRight: (number | null)[], fps: number): { periodSec: number; r: number } | null {
+function stridePeriod(
+  liftLeft: (number | null)[],
+  liftRight: (number | null)[],
+  fps: number
+): { periodSec: number; r: number } | null {
   const diff = liftLeft.map((value, index) => {
     const right = liftRight[index]
     return value === null || right === null ? null : value - right
@@ -236,7 +280,15 @@ function stridePeriod(liftLeft: (number | null)[], liftRight: (number | null)[],
  */
 export function estimateGaitEvents(frames: MotionFrame[], fps: number): GaitEventEstimate {
   if (frames.length < 10) {
-    return { strikes: [], cycles: 0, cadence: null, periodSec: null, method: 'none', periodicityR: null, liftAmplitude: null }
+    return {
+      strikes: [],
+      cycles: 0,
+      cadence: null,
+      periodSec: null,
+      method: 'none',
+      periodicityR: null,
+      liftAmplitude: null
+    }
   }
   const times = frames.map(frame => frame.timeMs)
   const { left, right } = ankleLiftSeries(frames, fps)
@@ -260,7 +312,7 @@ export function estimateGaitEvents(frames: MotionFrame[], fps: number): GaitEven
     const period = stridePeriod(left.slice(start, end + 1), right.slice(start, end + 1), fps)
     if (period && spanSec >= period.periodSec && observed.some(strike => strike.side !== observed[0].side)) {
       cycles += Math.floor((spanSec + frameStepMs / 1000) / period.periodSec)
-      estimatedSteps += 2 * spanSec / period.periodSec
+      estimatedSteps += (2 * spanSec) / period.periodSec
       if (!strongestPeriod || period.r > strongestPeriod.r) strongestPeriod = period
     } else {
       // 一侧连续出峰不能组成左右各一次的完整周期。
@@ -279,7 +331,7 @@ export function estimateGaitEvents(frames: MotionFrame[], fps: number): GaitEven
   return {
     strikes,
     cycles,
-    cadence: durationSec > 0 ? Math.round(60 * estimatedSteps / durationSec) : null,
+    cadence: durationSec > 0 ? Math.round((60 * estimatedSteps) / durationSec) : null,
     periodSec: strongestPeriod ? Math.round(strongestPeriod.periodSec * 1000) / 1000 : null,
     method: strongestPeriod ? 'periodicity' : strikes.length ? 'strikes' : 'none',
     periodicityR: strongestPeriod ? Math.round(strongestPeriod.r * 1000) / 1000 : null,
@@ -289,11 +341,17 @@ export function estimateGaitEvents(frames: MotionFrame[], fps: number): GaitEven
 
 export function estimateSingleSideGait(frames: MotionFrame[], fps: number, side: PoseSide): GaitEventEstimate {
   const times = frames.map(frame => frame.timeMs)
-  const maxGapMs = Math.max(120, 2.1 * 1000 / Math.max(1, fps))
+  const maxGapMs = Math.max(120, (2.1 * 1000) / Math.max(1, fps))
   const lift = frames.map(({ points, aspect }) => {
     const { shoulder, hip, ankle } = points
     const [a, h, f] = [shoulder[side], hip[side], ankle[side]]
-    if (!a || !h || !f || [a, h, f].some(point => point.visibility < GAIT_EVENT_THRESHOLDS.minVisibility || !pointInFrame(point))) return null
+    if (
+      !a ||
+      !h ||
+      !f ||
+      [a, h, f].some(point => point.visibility < GAIT_EVENT_THRESHOLDS.minVisibility || !pointInFrame(point))
+    )
+      return null
     const torsoLength = Math.hypot((h.x - a.x) * (aspect ?? 1), h.y - a.y)
     return torsoLength >= 0.02 ? (h.y - f.y) / torsoLength : null
   })

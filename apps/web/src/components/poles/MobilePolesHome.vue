@@ -6,9 +6,7 @@
         <h1>今日两仪</h1>
         <p>点底栏的「运动」或「饮食」进入对应的一极，底栏会随极切换。</p>
       </div>
-      <RouterLink to="/report" class="mh-report">
-        记录报告 <ArrowRight :size="12" />
-      </RouterLink>
+      <RouterLink to="/report" class="mh-report"> 记录报告 <ArrowRight :size="12" /> </RouterLink>
     </header>
 
     <article class="mh-card movement">
@@ -21,7 +19,9 @@
         <span class="mh-chip" :class="movementChipTone"><i></i>{{ movementChip }}</span>
       </div>
       <div class="mh-lead">
-        <h3 v-if="mainItem">{{ mainItem.exerciseName }} <em>{{ totalMinutes }}</em><span>分钟</span></h3>
+        <h3 v-if="mainItem">
+          {{ mainItem.exerciseName }} <em>{{ totalMinutes }}</em><span>分钟</span>
+        </h3>
         <h3 v-else>今天休息</h3>
         <p>{{ movementMeta }}</p>
       </div>
@@ -32,9 +32,16 @@
         <button type="button" class="mh-btn ghost" @click="router.push('/plan')">完整计划</button>
       </div>
       <div class="mh-stats">
-        <div><b>{{ week.recordedPlannedSessions ?? week.completedSessions }}/{{ week.plannedSessions }}</b><span>计划日已记录 · 场</span></div>
-        <div><b>{{ week.totalDuration }}</b><span>本周时长 · min</span></div>
-        <div><b>{{ week.totalLoad ?? '—' }}</b><span>本周负荷 · AU</span></div>
+        <div>
+          <b>{{ week.recordedPlannedSessions ?? week.completedSessions }}/{{ week.plannedSessions }}</b
+          ><span>计划日已记录 · 场</span>
+        </div>
+        <div>
+          <b>{{ week.totalDuration }}</b><span>本周时长 · min</span>
+        </div>
+        <div>
+          <b>{{ week.totalLoad ?? '—' }}</b><span>本周负荷 · AU</span>
+        </div>
       </div>
     </article>
 
@@ -48,7 +55,9 @@
         <span class="mh-chip" :class="nutritionChipTone"><i></i>{{ dayFacts.recordedSlots }} / 3 餐</span>
       </div>
       <div class="mh-lead">
-        <h3>已记录 <em class="nut-num">{{ dayFacts.recordedSlots }}</em><span>/ 3 餐</span></h3>
+        <h3>
+          已记录 <em class="nut-num">{{ dayFacts.recordedSlots }}</em><span>/ 3 餐</span>
+        </h3>
         <p>{{ nutritionMeta }}</p>
       </div>
       <div class="mh-actions">
@@ -95,7 +104,7 @@ import { useAppStore } from '@/stores/app'
 import { useWellnessDock } from '@/composables/useWellnessDock'
 import { MAIN_MEAL_SLOTS, buildWeekFacts, readDayFacts } from '@/services/bridgeRules'
 import { MEAL_SLOTS, summarizeDay } from '@/services/mealRules'
- import { buildWeeklyReport, allPlannedDates } from '@/services/weekRules'
+import { buildWeeklyReport, allPlannedDates } from '@/services/weekRules'
 import { eyebrowDate, toISODate } from '@/utils/time'
 
 const emit = defineEmits<{ (e: 'open-bridge'): void }>()
@@ -114,16 +123,20 @@ const mainItem = computed(() => {
 })
 const totalMinutes = computed(() => items.value.reduce((sum, item) => sum + (item.plannedDuration ?? 0), 0))
 
-const week = computed(() => buildWeeklyReport(store.sessions, store.meals, now, {
-  plannedDates: allPlannedDates([...store.planHistory, ...store.plans])
-}))
+const week = computed(() =>
+  buildWeeklyReport(store.sessions, store.meals, now, {
+    plannedDates: allPlannedDates([...store.planHistory, ...store.plans])
+  })
+)
 const dayFacts = computed(() => readDayFacts(store.sessions, store.meals, today))
 const weekFacts = computed(() => buildWeekFacts(store.sessions, store.meals, now))
 const nutritionDay = computed(() => summarizeDay(store.meals, today))
 
-const movementChip = computed(() => week.value.plannedSessions
-  ? `${week.value.recordedPlannedSessions ?? week.value.completedSessions}/${week.value.plannedSessions} 场`
-  : '本周无安排')
+const movementChip = computed(() =>
+  week.value.plannedSessions
+    ? `${week.value.recordedPlannedSessions ?? week.value.completedSessions}/${week.value.plannedSessions} 场`
+    : '本周无安排'
+)
 const movementChipTone = computed<'' | 'ok' | 'part'>(() => {
   if (!week.value.plannedSessions) return ''
   if ((week.value.recordedPlannedSessions ?? week.value.completedSessions) >= week.value.plannedSessions) return 'ok'
@@ -138,15 +151,9 @@ const movementMeta = computed(() => {
   if (!mainItem.value) {
     return notice.value.gateNote || '今天没有安排训练，休息日不影响后续计划。'
   }
-  const venue = store.userProfile?.availableVenues?.length
-    ? store.userProfile.availableVenues.join(' / ')
-    : '任意场地'
-  const equip = store.userProfile?.equipment?.length
-    ? store.userProfile.equipment.join(' / ')
-    : '无器材'
-  const restrict = store.userProfile?.restrictions?.length
-    ? ` · 避开${store.userProfile.restrictions.join('、')}`
-    : ''
+  const venue = store.userProfile?.availableVenues?.length ? store.userProfile.availableVenues.join(' / ') : '任意场地'
+  const equip = store.userProfile?.equipment?.length ? store.userProfile.equipment.join(' / ') : '无器材'
+  const restrict = store.userProfile?.restrictions?.length ? ` · 避开${store.userProfile.restrictions.join('、')}` : ''
   return `${items.value.length} 段 · ${venue} · ${equip}${restrict}`
 })
 
@@ -159,16 +166,22 @@ const nutritionMeta = computed(() => {
   return `覆盖 ${facts.coverage.length}/8 类 · ${tail}`
 })
 
-const mealStrip = computed(() => nutritionDay.value.slots.map(slot => {
-  const meta = MEAL_SLOTS.find(m => m.id === slot.id)
-  const names = slot.meal?.items.map(item => item.foodName).slice(0, 2).join(' · ') ?? ''
-  return {
-    id: slot.id,
-    label: slot.label,
-    done: !!slot.meal,
-    text: slot.meal ? (names || '已记录') : (meta?.defaultTime ?? '未记录')
-  }
-}))
+const mealStrip = computed(() =>
+  nutritionDay.value.slots.map(slot => {
+    const meta = MEAL_SLOTS.find(m => m.id === slot.id)
+    const names =
+      slot.meal?.items
+        .map(item => item.foodName)
+        .slice(0, 2)
+        .join(' · ') ?? ''
+    return {
+      id: slot.id,
+      label: slot.label,
+      done: !!slot.meal,
+      text: slot.meal ? names || '已记录' : (meta?.defaultTime ?? '未记录')
+    }
+  })
+)
 
 const bridgeSummary = computed(() => {
   const d = dayFacts.value
@@ -178,11 +191,7 @@ const bridgeSummary = computed(() => {
   return `运动 ${d.sessionMinutes} 分钟 · 饮食 ${d.recordedSlots}/3 餐；本周运动 ${w.sessionDays} 天、饮食 ${w.mealDays} 天${tail}`
 })
 
-const {
-  ready: wellnessReady,
-  card: wellnessCard,
-  toggleCard: toggleWellnessCard
-} = useWellnessDock()
+const { ready: wellnessReady, card: wellnessCard, toggleCard: toggleWellnessCard } = useWellnessDock()
 </script>
 
 <style scoped>
@@ -195,21 +204,41 @@ const {
   padding: 14px 6px 18px;
   scrollbar-width: none;
 }
-.m-home::-webkit-scrollbar { display: none; }
+.m-home::-webkit-scrollbar {
+  display: none;
+}
 
-.mh-head { display: flex; align-items: flex-start; gap: 10px; padding: 0 2px 13px; }
-.mh-head-copy { flex: 1; min-width: 0; }
+.mh-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 0 2px 13px;
+}
+.mh-head-copy {
+  flex: 1;
+  min-width: 0;
+}
 .mh-eyebrow {
   display: block;
   font-family: var(--font-num);
   font-size: 9px;
   font-weight: 600;
-  letter-spacing: .16em;
+  letter-spacing: var(--tracking-eyebrow);
   color: var(--color-text-muted);
   text-transform: uppercase;
 }
-.mh-head h1 { margin: 5px 0 0; font-size: 27px; line-height: 1.15; letter-spacing: -.03em; }
-.mh-head p { margin: 6px 0 0; font-size: 11px; line-height: 1.6; color: var(--color-text-muted); }
+.mh-head h1 {
+  margin: 5px 0 0;
+  font-size: 34px;
+  line-height: 1.15;
+  letter-spacing: var(--tracking-display);
+}
+.mh-head p {
+  margin: 6px 0 0;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--color-text-muted);
+}
 .mh-report {
   flex: none;
   display: inline-flex;
@@ -221,12 +250,15 @@ const {
   border: 1px solid var(--hair-strong);
   border-radius: var(--radius-sm);
   color: var(--color-text-secondary);
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
   text-decoration: none;
 }
-.mh-report:hover { color: var(--color-ink); border-color: var(--color-ink); }
+.mh-report:hover {
+  color: var(--color-ink);
+  border-color: var(--color-ink);
+}
 
 .mh-card {
   position: relative;
@@ -235,34 +267,54 @@ const {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-xl);
   background: var(--color-card);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9);
+  box-shadow: var(--inner-light);
 }
 .mh-card::before {
-  content: "";
+  content: '';
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
   height: 3px;
-  background: linear-gradient(90deg, var(--pole-movement), rgba(163, 77, 40, .16));
+  background: linear-gradient(90deg, var(--pole-movement), rgba(163, 77, 40, 0.16));
 }
 .mh-card.nutrition::before {
-  background: linear-gradient(90deg, var(--pole-nutrition), rgba(15, 118, 110, .14));
+  background: linear-gradient(90deg, var(--pole-nutrition), rgba(15, 118, 110, 0.14));
 }
-.mh-card-head { display: flex; align-items: center; gap: 9px; padding: 13px 14px 6px; }
-.mh-mark { flex: none; overflow: visible; }
-.mh-id { flex: 1; min-width: 0; }
+.mh-card-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 13px 14px 6px;
+}
+.mh-mark {
+  flex: none;
+  overflow: visible;
+}
+.mh-id {
+  flex: 1;
+  min-width: 0;
+}
 .mh-micro {
   display: block;
   font-family: var(--font-num);
-  font-size: 8.5px;
+  font-size: 9px;
   font-weight: 600;
-  letter-spacing: .14em;
+  letter-spacing: var(--tracking-eyebrow);
   white-space: nowrap;
 }
-.mh-micro.move { color: var(--pole-movement-strong); }
-.mh-micro.nut { color: var(--pole-nutrition-strong); }
-.mh-id h2 { margin: 2px 0 0; font-size: 18px; line-height: 1.1; letter-spacing: -.01em; }
+.mh-micro.move {
+  color: var(--pole-movement-strong);
+}
+.mh-micro.nut {
+  color: var(--pole-nutrition-strong);
+}
+.mh-id h2 {
+  margin: 2px 0 0;
+  font-size: 18px;
+  line-height: 1.1;
+  letter-spacing: var(--tracking-tight);
+}
 .mh-chip {
   display: inline-flex;
   align-items: center;
@@ -274,37 +326,75 @@ const {
   border-radius: var(--radius-sm);
   background: var(--color-card);
   font-family: var(--font-num);
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 600;
   color: var(--color-text-secondary);
   white-space: nowrap;
 }
-.mh-chip i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; flex: none; }
-.mh-chip.ok { background: var(--pole-movement-soft); border-color: var(--pole-movement-line); color: var(--pole-movement-strong); }
-.mh-chip.part { background: var(--color-caution-soft); border-color: rgba(138, 90, 0, .26); color: var(--color-caution); }
-.mh-chip.nut-ok { background: var(--pole-nutrition-soft); border-color: var(--pole-nutrition-line); color: var(--pole-nutrition-strong); }
+.mh-chip i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+.mh-chip.ok {
+  background: var(--pole-movement-soft);
+  border-color: var(--pole-movement-line);
+  color: var(--pole-movement-strong);
+}
+.mh-chip.part {
+  background: var(--color-caution-soft);
+  border-color: rgba(138, 90, 0, 0.26);
+  color: var(--color-caution);
+}
+.mh-chip.nut-ok {
+  background: var(--pole-nutrition-soft);
+  border-color: var(--pole-nutrition-line);
+  color: var(--pole-nutrition-strong);
+}
 
-.mh-lead { padding: 2px 14px 0; }
-.mh-lead h3 { margin: 0; font-size: 22px; line-height: 1.2; letter-spacing: -.03em; font-weight: 600; }
+.mh-lead {
+  padding: 2px 14px 0;
+}
+.mh-lead h3 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.2;
+  letter-spacing: var(--tracking-display);
+  font-weight: 600;
+}
 .mh-lead h3 em {
   font-style: normal;
   font-family: var(--font-num);
-  font-size: 30px;
+  font-size: 34px;
   font-weight: 600;
-  letter-spacing: -.04em;
+  letter-spacing: var(--tracking-display);
   color: var(--pole-movement);
 }
-.mh-lead h3 em.nut-num { color: var(--pole-nutrition); }
+.mh-lead h3 em.nut-num {
+  color: var(--pole-nutrition);
+}
 .mh-lead h3 span {
   margin-left: 4px;
-  font-family: var(--font);
+  font-family: var(--font-family);
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 0;
   color: var(--color-text-muted);
 }
-.mh-lead p { margin: 5px 0 0; font-size: 10.5px; line-height: 1.6; color: var(--color-text-secondary); }
-.mh-actions { display: flex; align-items: center; gap: 8px; padding: 11px 14px 12px; }
+.mh-lead p {
+  margin: 5px 0 0;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--color-text-secondary);
+}
+.mh-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 14px 12px;
+}
 .mh-btn {
   display: inline-flex;
   align-items: center;
@@ -314,14 +404,24 @@ const {
   padding: 0 12px;
   border: 1px solid transparent;
   border-radius: var(--radius-base);
-  font-family: var(--font);
+  font-family: var(--font-family);
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
 }
-.mh-btn.dark { background: var(--color-ink); color: var(--color-on-accent); }
-.mh-btn.ghost { background: var(--color-card); border-color: var(--hair-strong); color: var(--color-text-secondary); }
-.mh-btn.ghost:hover { color: var(--color-ink); border-color: var(--color-ink); }
+.mh-btn.dark {
+  background: var(--color-ink);
+  color: var(--color-on-accent);
+}
+.mh-btn.ghost {
+  background: var(--color-card);
+  border-color: var(--hair-strong);
+  color: var(--color-text-secondary);
+}
+.mh-btn.ghost:hover {
+  color: var(--color-ink);
+  border-color: var(--color-ink);
+}
 
 .mh-stats {
   display: grid;
@@ -329,25 +429,69 @@ const {
   border-top: 1px solid var(--hair-soft);
   background: var(--surface-field);
 }
-.mh-stats > div { padding: 8px 12px 9px; border-left: 1px solid var(--hair-soft); }
-.mh-stats > div:first-child { border-left: 0; }
+.mh-stats > div {
+  padding: 8px 12px 9px;
+  border-left: 1px solid var(--hair-soft);
+}
+.mh-stats > div:first-child {
+  border-left: 0;
+}
 .mh-stats b {
   display: block;
   font-family: var(--font-num);
-  font-size: 16.5px;
+  font-size: 18px;
   font-weight: 600;
   line-height: 1.15;
-  letter-spacing: -.01em;
+  letter-spacing: var(--tracking-tight);
 }
-.mh-stats span { display: block; margin-top: 2px; font-size: 8.5px; line-height: 1.3; color: var(--color-text-muted); white-space: nowrap; }
+.mh-stats span {
+  display: block;
+  margin-top: 2px;
+  font-size: 9px;
+  line-height: 1.3;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
 
-.mh-meals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 0 14px 12px; }
-.mh-meal { background: var(--surface-field); border: 1px solid var(--hair-soft); border-radius: var(--radius-base); padding: 7px 8px; }
-.mh-meal span { display: flex; align-items: center; gap: 4px; font-size: 8.5px; color: var(--color-text-muted); }
-.mh-meal span i { width: 5px; height: 5px; border-radius: 50%; border: 1px solid var(--hair-strong); }
-.mh-meal.done span i { background: var(--pole-nutrition); border-color: var(--pole-nutrition); }
-.mh-meal b { display: block; margin-top: 3px; font-size: 10px; font-weight: 600; color: var(--color-text-muted); }
-.mh-meal.done b { color: var(--pole-nutrition-strong); }
+.mh-meals {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 0 14px 12px;
+}
+.mh-meal {
+  background: var(--surface-field);
+  border: 1px solid var(--hair-soft);
+  border-radius: var(--radius-base);
+  padding: 7px 8px;
+}
+.mh-meal span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 9px;
+  color: var(--color-text-muted);
+}
+.mh-meal span i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  border: 1px solid var(--hair-strong);
+}
+.mh-meal.done span i {
+  background: var(--pole-nutrition);
+  border-color: var(--pole-nutrition);
+}
+.mh-meal b {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+.mh-meal.done b {
+  color: var(--pole-nutrition-strong);
+}
 
 .mh-bridge {
   position: relative;
@@ -358,25 +502,41 @@ const {
   overflow: hidden;
   border: 0;
   border-radius: var(--radius-lg);
-  background: linear-gradient(160deg, #1a2229 0%, #11161a 62%, #0d1114 100%);
+  background: linear-gradient(160deg, var(--ink-panel-top) 0%, var(--ink-panel) 62%, var(--ink-panel-bottom) 100%);
   color: var(--color-text-inverse);
-  font-family: var(--font);
+  font-family: var(--font-family);
   text-align: left;
   cursor: pointer;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
-.mh-micro.light { color: rgba(255, 255, 255, .45); }
-.mh-dots { position: absolute; right: 14px; top: 12px; display: flex; gap: 5px; }
-.mh-dots i { width: 5px; height: 5px; border-radius: 50%; }
-.mh-dots i:first-child { background: var(--pole-movement); }
-.mh-dots i:last-child { background: var(--brand-pole-b-dark); }
+.mh-micro.light {
+  color: rgba(255, 255, 255, 0.45);
+}
+.mh-dots {
+  position: absolute;
+  right: 14px;
+  top: 12px;
+  display: flex;
+  gap: 5px;
+}
+.mh-dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+}
+.mh-dots i:first-child {
+  background: var(--pole-movement);
+}
+.mh-dots i:last-child {
+  background: var(--brand-pole-b-dark);
+}
 .mh-bridge-copy {
   display: block;
   margin-top: 7px;
   max-width: 292px;
   font-size: 11px;
   line-height: 1.65;
-  color: rgba(238, 242, 244, .78);
+  color: rgba(238, 242, 244, 0.78);
 }
 .mh-link {
   position: absolute;
@@ -386,7 +546,7 @@ const {
   align-items: center;
   gap: 3px;
   font-size: 9px;
-  color: rgba(255, 255, 255, .62);
+  color: rgba(255, 255, 255, 0.62);
 }
 
 .mh-tips {
@@ -411,16 +571,28 @@ const {
   background: var(--color-card);
   color: var(--color-accent-strong);
 }
-.mh-tips-copy { flex: 1; min-width: 0; }
-.mh-tips-copy b { display: block; font-size: 9px; font-weight: 700; letter-spacing: .02em; color: var(--color-accent-strong); }
+.mh-tips-copy {
+  flex: 1;
+  min-width: 0;
+}
+.mh-tips-copy b {
+  display: block;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: var(--tracking-normal);
+  color: var(--color-accent-strong);
+}
 .mh-tips-copy small {
   display: block;
   margin-top: 2px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--color-text-secondary);
 }
-.mh-chev { flex: none; color: var(--color-accent-strong); }
+.mh-chev {
+  flex: none;
+  color: var(--color-accent-strong);
+}
 </style>

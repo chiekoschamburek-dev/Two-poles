@@ -8,7 +8,9 @@
       <span class="field-label">头像（可留空）</span>
       <input ref="fileInput" type="file" accept="image/jpeg,image/png,image/webp" hidden @change="choose" />
       <div class="avatar-actions">
-        <BaseButton type="button" variant="secondary" size="sm" @click="fileInput?.click()">{{ modelValue ? '更换头像' : '选择头像' }}</BaseButton>
+        <BaseButton type="button" variant="secondary" size="sm" @click="fileInput?.click()">{{
+          modelValue ? '更换头像' : '选择头像'
+        }}</BaseButton>
         <BaseButton v-if="modelValue" type="button" variant="ghost" size="sm" @click="remove">移除头像</BaseButton>
       </div>
       <p v-if="busy" class="fine" role="status">正在处理头像…</p>
@@ -27,14 +29,17 @@ import { prepareModelImage } from '@/utils/modelImage'
  * 档案头像选择：压缩、尺寸上限与取消逻辑只在这里维护。
  * 档案页和首次使用引导共用；loading 通过事件交给父级禁用保存按钮。
  */
-const props = withDefaults(defineProps<{
-  modelValue: string
-  nickname?: string
-  hint?: string
-}>(), {
-  nickname: '',
-  hint: '支持 JPG、PNG、WebP。点击「保存档案」后生效。'
-})
+const props = withDefaults(
+  defineProps<{
+    modelValue: string
+    nickname?: string
+    hint?: string
+  }>(),
+  {
+    nickname: '',
+    hint: '支持 JPG、PNG、WebP。点击「保存档案」后生效。'
+  }
+)
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void
@@ -82,12 +87,52 @@ function remove() {
 </script>
 
 <style scoped>
-.avatar-field{display:flex;align-items:center;gap:16px;margin-bottom:20px}
-.avatar-preview{width:68px;height:68px;display:grid;place-items:center;flex:none;overflow:hidden;border-radius:50%;background:var(--color-accent-soft);color:var(--color-accent);font-size:22px;font-weight:700}
-.avatar-preview img{display:block;width:100%;height:100%;object-fit:cover}
-.avatar-controls{min-width:0}
-.field-label{display:block;font-size:12px;color:var(--color-text-muted);margin-bottom:7px}
-.avatar-actions{display:flex;gap:8px;flex-wrap:wrap}
-.fine{font-size:11.5px;color:var(--color-text-muted);line-height:1.6;margin:7px 0 0}
-.fine.err{color:var(--color-danger)}
+.avatar-field {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.avatar-preview {
+  width: 68px;
+  height: 68px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-size: 22px;
+  font-weight: 700;
+}
+.avatar-preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.avatar-controls {
+  min-width: 0;
+}
+.field-label {
+  display: block;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  margin-bottom: 7px;
+}
+.avatar-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.fine {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  line-height: 1.6;
+  margin: 7px 0 0;
+}
+.fine.err {
+  color: var(--color-danger);
+}
 </style>

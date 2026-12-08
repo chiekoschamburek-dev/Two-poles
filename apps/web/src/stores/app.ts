@@ -1,6 +1,26 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import type { AdjustmentResolutionEntry, AdjustmentResolutions, FoodCategory, Meal, MealItem, MealType, MotionAnalysis, Plan, PlanChange, PlanCompletionStyle, UserProfile, Toast, TrainingSession, SessionFeedback, PrivacySettings, SpeechSettings, PlanItem, ThemePreference, ModelEnergyEstimate } from '@/types/domain'
+import type {
+  AdjustmentResolutionEntry,
+  AdjustmentResolutions,
+  FoodCategory,
+  Meal,
+  MealItem,
+  MealType,
+  MotionAnalysis,
+  Plan,
+  PlanChange,
+  PlanCompletionStyle,
+  UserProfile,
+  Toast,
+  TrainingSession,
+  SessionFeedback,
+  PrivacySettings,
+  SpeechSettings,
+  PlanItem,
+  ThemePreference,
+  ModelEnergyEstimate
+} from '@/types/domain'
 import { newId } from '@/utils/id'
 import { analyzeMeal, deriveCompleteness } from '@/services/mealRules'
 import { estimateEnergy, unitKey } from '@/services/foodComposition'
@@ -31,8 +51,24 @@ import type { LlmConfig, LlmDefaultStatus, PlanDraft, PlanDraftState, PlanSource
 import { weekDates, weekStart } from '@/services/weekRules'
 import { WELLNESS_DISMISS_KEY } from '@/services/wellnessCards'
 import { toISODate } from '@/utils/time'
-import { clearStoredState, loadStoredState, normalizeAdjustmentResolutions, saveStoredState, clearSyncMeta } from '@/services/storage'
-import { addConflict, bootstrapSync, canUploadRecord, clearAllConflicts, clearConflict, configureSync, enqueueSync, refreshPending, syncState } from '@/services/sync'
+import {
+  clearStoredState,
+  loadStoredState,
+  normalizeAdjustmentResolutions,
+  saveStoredState,
+  clearSyncMeta
+} from '@/services/storage'
+import {
+  addConflict,
+  bootstrapSync,
+  canUploadRecord,
+  clearAllConflicts,
+  clearConflict,
+  configureSync,
+  enqueueSync,
+  refreshPending,
+  syncState
+} from '@/services/sync'
 import type { RemoteAdjustmentResolution } from '@/services/api/adjustments'
 import { listOutbox, removeOp } from '@/services/outbox'
 import type { UploadBatch } from '@/services/sync'
@@ -102,7 +138,9 @@ export const useAppStore = defineStore('app', () => {
   const userProfile = computed({
     get: () => (allProfile.value && belongsToOtherAccount({ userId: allProfile.value.id }) ? null : allProfile.value),
     // 显式赋值（测试夹具、恢复备份）写回原始档案；日常更新走 updateProfile
-    set: (value: UserProfile | null) => { allProfile.value = value }
+    set: (value: UserProfile | null) => {
+      allProfile.value = value
+    }
   })
   const hasProfile = computed(() => !!userProfile.value)
   /** 未完成首次引导时，AppShell 只渲染引导流，不渲染导航与主界面 */
@@ -144,7 +182,10 @@ export const useAppStore = defineStore('app', () => {
     allAnalyses.value = Array.isArray(data.analyses) ? data.analyses : []
     if (data.privacy) privacy.value = { ...privacy.value, ...data.privacy }
     if (data.speech && typeof data.speech.enabled === 'boolean') {
-      speech.value = { enabled: data.speech.enabled, voiceURI: typeof data.speech.voiceURI === 'string' ? data.speech.voiceURI : '' }
+      speech.value = {
+        enabled: data.speech.enabled,
+        voiceURI: typeof data.speech.voiceURI === 'string' ? data.speech.voiceURI : ''
+      }
     }
     if (Array.isArray(data.collapsed)) collapsedCards.value = data.collapsed
     if (data.theme === 'light' || data.theme === 'dark' || data.theme === 'system') themePref.value = data.theme
@@ -165,12 +206,13 @@ export const useAppStore = defineStore('app', () => {
     // 老版本没有完成标记：已有档案/记录的用户视为已完成，避免升级后被强制走引导；
     // 真正的新用户（本机没有任何数据）从引导流开始。
     const storedOnboarding = data.onboardingCompleted
-    const hasExistingData = !!allProfile.value
-      || allSessions.value.length > 0
-      || allMeals.value.length > 0
-      || allAnalyses.value.length > 0
-      || allPlans.value.length > 0
-      || allPlanHistory.value.length > 0
+    const hasExistingData =
+      !!allProfile.value ||
+      allSessions.value.length > 0 ||
+      allMeals.value.length > 0 ||
+      allAnalyses.value.length > 0 ||
+      allPlans.value.length > 0 ||
+      allPlanHistory.value.length > 0
     onboardingCompleted.value = typeof storedOnboarding === 'boolean' ? storedOnboarding : hasExistingData
     initialized.value = true
     // 迁移结果显式落盘：之后判断只看标记，不再依赖"有没有档案/记录"。
@@ -240,16 +282,20 @@ export const useAppStore = defineStore('app', () => {
   /** 换账号后本机仍留着的另一个账号的记录：不上传，但要让用户看得见、可显式并入 */
   const foreignRecordCount = computed(() => {
     if (!syncState.user || syncState.adoptingLocalData) return 0
-    return allSessions.value.filter(item => belongsToOtherAccount(item)).length
-      + allMeals.value.filter(item => belongsToOtherAccount(item)).length
-      + allAnalyses.value.filter(item => belongsToOtherAccount(item)).length
+    return (
+      allSessions.value.filter(item => belongsToOtherAccount(item)).length +
+      allMeals.value.filter(item => belongsToOtherAccount(item)).length +
+      allAnalyses.value.filter(item => belongsToOtherAccount(item)).length
+    )
   })
 
   /** 另一个账号的周计划：计划按账号隔离，不参与“并入”，只在本机保留 */
   const foreignPlanCount = computed(() => {
     if (!syncState.user || syncState.adoptingLocalData) return 0
-    return allPlans.value.filter(item => belongsToOtherAccount(item)).length
-      + allPlanHistory.value.filter(item => belongsToOtherAccount(item)).length
+    return (
+      allPlans.value.filter(item => belongsToOtherAccount(item)).length +
+      allPlanHistory.value.filter(item => belongsToOtherAccount(item)).length
+    )
   })
 
   let foreignWarned = false
@@ -269,26 +315,34 @@ export const useAppStore = defineStore('app', () => {
     // 用“可见档案”：换账号后上一个账号的档案不参与补传（否则会把 A 的档案写进 B）
     const localProfileAt = userProfile.value?.updatedAt ?? ''
     const localPrivacyAt = privacy.value.updatedAt ?? ''
-    const profileNeedsUpload = !!userProfile.value && (firstSync
-      ? (syncState.lastRemoteProfileAt ? localProfileAt !== syncState.lastRemoteProfileAt : true)
-      : localProfileAt > since)
+    const profileNeedsUpload =
+      !!userProfile.value &&
+      (firstSync
+        ? syncState.lastRemoteProfileAt
+          ? localProfileAt !== syncState.lastRemoteProfileAt
+          : true
+        : localProfileAt > since)
     const privacyNeedsUpload = firstSync
-      ? (syncState.lastRemotePrivacyAt ? localPrivacyAt !== syncState.lastRemotePrivacyAt : true)
+      ? syncState.lastRemotePrivacyAt
+        ? localPrivacyAt !== syncState.lastRemotePrivacyAt
+        : true
       : localPrivacyAt > since
     // 首次登录只补传本机记录；刚从服务端拉下来的记录已标记 synced，不重复上传。
     // 换账号时 canUploadRecord 会挡住未归属记录与上一个账号的记录：共用设备不能把 A 的数据写进 B。
-    const needs = (item: { _sync?: string; userId?: string }) => canUploadRecord(item.userId) &&
-      (item._sync === 'pending' || (firstSync && !item._sync))
+    const needs = (item: { _sync?: string; userId?: string }) =>
+      canUploadRecord(item.userId) && (item._sync === 'pending' || (firstSync && !item._sync))
     return {
       profile: profileNeedsUpload ? { ...userProfile.value! } : null,
       privacy: privacyNeedsUpload ? { ...privacy.value } : null,
-      sessions: allSessions.value.filter(needs).map((item) => ({ ...item })),
-      meals: allMeals.value.filter(needs).map((item) => ({ ...item, items: item.items.map((row) => ({ ...row })) })),
-      plans: [...allPlanHistory.value, ...allPlans.value].filter(needs).map((item) => ({ ...item, items: item.items.map((row) => ({ ...row })) })),
-      analyses: allAnalyses.value.filter(needs).map((item) => ({
+      sessions: allSessions.value.filter(needs).map(item => ({ ...item })),
+      meals: allMeals.value.filter(needs).map(item => ({ ...item, items: item.items.map(row => ({ ...row })) })),
+      plans: [...allPlanHistory.value, ...allPlans.value]
+        .filter(needs)
+        .map(item => ({ ...item, items: item.items.map(row => ({ ...row })) })),
+      analyses: allAnalyses.value.filter(needs).map(item => ({
         ...item,
-        findings: item.findings.map((finding) => ({ ...finding })),
-        metrics: item.metrics.map((metric) => ({ ...metric }))
+        findings: item.findings.map(finding => ({ ...finding })),
+        metrics: item.metrics.map(metric => ({ ...metric }))
       })),
       // 建议处理记录：首次同步全量补传，之后只传本次同步窗口里更新过的。
       // 服务端按 updatedAt 做 LWW，重复上传同一条是幂等的，不会被误判成新改动。
@@ -302,17 +356,23 @@ export const useAppStore = defineStore('app', () => {
   function markProfileSynced(remote: UserProfile, uploadedAt?: string) {
     if (!allProfile.value) return
     const previousId = allProfile.value.id
-    allProfile.value = allProfile.value.updatedAt === uploadedAt ? normalizeProfile(remote) : {
-      ...allProfile.value,
-      id: remote.id,
-      updatedAt: allProfile.value.updatedAt
-    }
+    allProfile.value =
+      allProfile.value.updatedAt === uploadedAt
+        ? normalizeProfile(remote)
+        : {
+            ...allProfile.value,
+            id: remote.id,
+            updatedAt: allProfile.value.updatedAt
+          }
     if (previousId && previousId !== remote.id && syncState.adoptingLocalData) {
       // 只有在「首次登录接管本机数据」时才改写归属；换账号时保持原样，
       // 否则 A 的记录会被贴上 B 的标签一起上传。
-      for (const item of allSessions.value) if (!item.userId || item.userId === 'demo-user' || item.userId === previousId) item.userId = remote.id
-      for (const item of allMeals.value) if (!item.userId || item.userId === 'demo-user' || item.userId === previousId) item.userId = remote.id
-      for (const item of [...allPlans.value, ...allPlanHistory.value]) if (!item.userId || item.userId === 'demo-user' || item.userId === previousId) item.userId = remote.id
+      for (const item of allSessions.value)
+        if (!item.userId || item.userId === 'demo-user' || item.userId === previousId) item.userId = remote.id
+      for (const item of allMeals.value)
+        if (!item.userId || item.userId === 'demo-user' || item.userId === previousId) item.userId = remote.id
+      for (const item of [...allPlans.value, ...allPlanHistory.value])
+        if (!item.userId || item.userId === 'demo-user' || item.userId === previousId) item.userId = remote.id
     }
     persistState()
   }
@@ -323,7 +383,9 @@ export const useAppStore = defineStore('app', () => {
   }
 
   function markSessionSynced(clientId: string, remote: TrainingSession, pending: boolean) {
-    const local = allSessions.value.find((item) => (item.clientId ?? item.id) === clientId || item.id === clientId || item.serverId === remote.id)
+    const local = allSessions.value.find(
+      item => (item.clientId ?? item.id) === clientId || item.id === clientId || item.serverId === remote.id
+    )
     if (!local) return
     local.serverId = remote.serverId ?? remote.id
     if (!pending) local.updatedAt = remote.updatedAt ?? local.updatedAt
@@ -332,7 +394,9 @@ export const useAppStore = defineStore('app', () => {
   }
 
   function markMealSynced(clientId: string, remote: Meal, pending: boolean) {
-    const local = allMeals.value.find((item) => (item.clientId ?? item.id) === clientId || item.id === clientId || item.serverId === remote.id)
+    const local = allMeals.value.find(
+      item => (item.clientId ?? item.id) === clientId || item.id === clientId || item.serverId === remote.id
+    )
     if (!local) return
     local.serverId = remote.serverId ?? remote.id
     if (!pending) local.updatedAt = remote.updatedAt ?? local.updatedAt
@@ -341,8 +405,8 @@ export const useAppStore = defineStore('app', () => {
   }
 
   function markPlanSynced(clientId: string, remote: Plan, pending: boolean) {
-    const local = [...allPlans.value, ...allPlanHistory.value].find((item) =>
-      (item.clientId ?? item.id) === clientId || item.id === clientId || item.serverId === remote.id
+    const local = [...allPlans.value, ...allPlanHistory.value].find(
+      item => (item.clientId ?? item.id) === clientId || item.id === clientId || item.serverId === remote.id
     )
     if (!local) return
     local.serverId = remote.serverId ?? remote.id
@@ -355,8 +419,8 @@ export const useAppStore = defineStore('app', () => {
   }
 
   function markAnalysisSynced(clientId: string, remote: MotionAnalysis, pending: boolean) {
-    const local = allAnalyses.value.find((item) =>
-      (item.clientId ?? item.id) === clientId || item.id === clientId || item.serverId === remote.id
+    const local = allAnalyses.value.find(
+      item => (item.clientId ?? item.id) === clientId || item.id === clientId || item.serverId === remote.id
     )
     if (!local) return
     local.serverId = remote.serverId ?? remote.id
@@ -365,23 +429,29 @@ export const useAppStore = defineStore('app', () => {
     persistState()
   }
 
-  function markConflict(kind: 'session' | 'meal' | 'analysis' | 'plan' | 'adjustment' | 'profile', clientId: string, _message: string) {
+  function markConflict(
+    kind: 'session' | 'meal' | 'analysis' | 'plan' | 'adjustment' | 'profile',
+    clientId: string,
+    _message: string
+  ) {
     if (kind === 'adjustment') {
       // 建议处理记录没有「冲突」可合并：保留本机选择，下次同步会按时间戳重试覆盖
       persistState()
       return
     }
     if (kind === 'session') {
-      const local = allSessions.value.find((item) => (item.clientId ?? item.id) === clientId || item.id === clientId)
+      const local = allSessions.value.find(item => (item.clientId ?? item.id) === clientId || item.id === clientId)
       if (local) local._sync = 'conflict'
     } else if (kind === 'meal') {
-      const local = allMeals.value.find((item) => (item.clientId ?? item.id) === clientId || item.id === clientId)
+      const local = allMeals.value.find(item => (item.clientId ?? item.id) === clientId || item.id === clientId)
       if (local) local._sync = 'conflict'
     } else if (kind === 'analysis') {
-      const local = allAnalyses.value.find((item) => (item.clientId ?? item.id) === clientId || item.id === clientId)
+      const local = allAnalyses.value.find(item => (item.clientId ?? item.id) === clientId || item.id === clientId)
       if (local) local._sync = 'conflict'
     } else if (kind === 'plan') {
-      const local = [...allPlans.value, ...allPlanHistory.value].find((item) => (item.clientId ?? item.id) === clientId || item.id === clientId)
+      const local = [...allPlans.value, ...allPlanHistory.value].find(
+        item => (item.clientId ?? item.id) === clientId || item.id === clientId
+      )
       if (local) local._sync = 'conflict'
     } else if (userProfile.value) {
       userProfile.value.updatedAt = new Date().toISOString()
@@ -399,11 +469,17 @@ export const useAppStore = defineStore('app', () => {
   }
 
   function applyRemoteSnapshot(snapshot: RemoteSyncSnapshot) {
-    const queuedDeletes = listOutbox().filter((op) => op.kind.endsWith('.delete'))
-    const deleting = (kind: string, remote: { id: string; clientId?: string }) => queuedDeletes.some((op) =>
-      op.kind === `${kind}.delete` && (op.clientId === remote.clientId || op.clientId === remote.id))
-    const keepDeleted = (kind: 'session' | 'meal' | 'analysis', item: TrainingSession | Meal | MotionAnalysis, keys: Set<string>) => {
-      if (![item.id, item.serverId ?? '', item.clientId ?? ''].some((key) => keys.has(key))) return true
+    const queuedDeletes = listOutbox().filter(op => op.kind.endsWith('.delete'))
+    const deleting = (kind: string, remote: { id: string; clientId?: string }) =>
+      queuedDeletes.some(
+        op => op.kind === `${kind}.delete` && (op.clientId === remote.clientId || op.clientId === remote.id)
+      )
+    const keepDeleted = (
+      kind: 'session' | 'meal' | 'analysis',
+      item: TrainingSession | Meal | MotionAnalysis,
+      keys: Set<string>
+    ) => {
+      if (![item.id, item.serverId ?? '', item.clientId ?? ''].some(key => keys.has(key))) return true
       if (item._sync !== 'pending' && item._sync !== 'conflict') return false
       const id = item.clientId ?? item.id
       for (const op of listOutbox()) if (op.kind.startsWith(`${kind}.`) && op.clientId === id) removeOp(op.id)
@@ -429,12 +505,15 @@ export const useAppStore = defineStore('app', () => {
 
     const deletedSessions = deletedKeys(snapshot.deleted?.sessions ?? [])
     if (deletedSessions.size) {
-      allSessions.value = allSessions.value.filter((item) => keepDeleted('session', item, deletedSessions))
+      allSessions.value = allSessions.value.filter(item => keepDeleted('session', item, deletedSessions))
     }
     for (const remote of snapshot.sessions ?? []) {
       if (deleting('session', remote)) continue
-      const local = allSessions.value.find((item) =>
-        (item.clientId ?? item.id) === (remote.clientId ?? remote.id) || item.serverId === remote.id || item.id === remote.id
+      const local = allSessions.value.find(
+        item =>
+          (item.clientId ?? item.id) === (remote.clientId ?? remote.id) ||
+          item.serverId === remote.id ||
+          item.id === remote.id
       )
       if (local && (local._sync === 'pending' || local._sync === 'conflict')) {
         local.serverId = remote.serverId ?? remote.id
@@ -454,12 +533,15 @@ export const useAppStore = defineStore('app', () => {
 
     const deletedMeals = deletedKeys(snapshot.deleted?.meals ?? [])
     if (deletedMeals.size) {
-      allMeals.value = allMeals.value.filter((item) => keepDeleted('meal', item, deletedMeals))
+      allMeals.value = allMeals.value.filter(item => keepDeleted('meal', item, deletedMeals))
     }
     for (const remote of snapshot.meals ?? []) {
       if (deleting('meal', remote)) continue
-      const local = allMeals.value.find((item) =>
-        (item.clientId ?? item.id) === (remote.clientId ?? remote.id) || item.serverId === remote.id || item.id === remote.id
+      const local = allMeals.value.find(
+        item =>
+          (item.clientId ?? item.id) === (remote.clientId ?? remote.id) ||
+          item.serverId === remote.id ||
+          item.id === remote.id
       )
       if (local && (local._sync === 'pending' || local._sync === 'conflict')) {
         local.serverId = remote.serverId ?? remote.id
@@ -479,12 +561,15 @@ export const useAppStore = defineStore('app', () => {
 
     const deletedAnalyses = deletedKeys(snapshot.deleted?.analyses ?? [])
     if (deletedAnalyses.size) {
-      allAnalyses.value = allAnalyses.value.filter((item) => keepDeleted('analysis', item, deletedAnalyses))
+      allAnalyses.value = allAnalyses.value.filter(item => keepDeleted('analysis', item, deletedAnalyses))
     }
     for (const remote of snapshot.analyses ?? []) {
       if (deleting('analysis', remote)) continue
-      const local = allAnalyses.value.find((item) =>
-        (item.clientId ?? item.id) === (remote.clientId ?? remote.id) || item.serverId === remote.id || item.id === remote.id
+      const local = allAnalyses.value.find(
+        item =>
+          (item.clientId ?? item.id) === (remote.clientId ?? remote.id) ||
+          item.serverId === remote.id ||
+          item.id === remote.id
       )
       if (local && (local._sync === 'pending' || local._sync === 'conflict')) {
         local.serverId = remote.serverId ?? remote.id
@@ -525,15 +610,19 @@ export const useAppStore = defineStore('app', () => {
       list.push(plan)
       grouped.set(key, list)
     }
-    const latest = [...grouped.values()].map((list) => list.sort((a, b) => a.version - b.version)[list.length - 1]).filter(Boolean)
-    const latestIds = new Set(latest.map((plan) => plan.id))
+    const latest = [...grouped.values()]
+      .map(list => list.sort((a, b) => a.version - b.version)[list.length - 1])
+      .filter(Boolean)
+    const latestIds = new Set(latest.map(plan => plan.id))
     for (const remote of latest) {
       // 只和当前账号的本地计划合并：不能把 B 的远端版本套到同一周 A 的本地计划上
-      const local = allPlans.value.find((item) => !belongsToOtherAccount(item) && (
-        (item.clientId && item.clientId === remote.clientId) ||
-        (item.serverId && item.serverId === remote.serverId) ||
-        item.weekStartDate === remote.weekStartDate
-      ))
+      const local = allPlans.value.find(
+        item =>
+          !belongsToOtherAccount(item) &&
+          ((item.clientId && item.clientId === remote.clientId) ||
+            (item.serverId && item.serverId === remote.serverId) ||
+            item.weekStartDate === remote.weekStartDate)
+      )
       if (local && (local._sync === 'pending' || local._sync === 'conflict')) {
         local.serverId = local.serverId ?? remote.serverId ?? remote.id
         continue
@@ -549,15 +638,17 @@ export const useAppStore = defineStore('app', () => {
         allPlans.value.push({ ...remote, _sync: 'synced' })
       }
     }
-    const knownPlans = new Set([...allPlans.value, ...allPlanHistory.value].flatMap((plan) =>
-      [plan.id, plan.serverId, plan.clientId].filter((value): value is string => !!value)
-    ))
+    const knownPlans = new Set(
+      [...allPlans.value, ...allPlanHistory.value].flatMap(plan =>
+        [plan.id, plan.serverId, plan.clientId].filter((value): value is string => !!value)
+      )
+    )
     for (const remote of remotePlans) {
       if (latestIds.has(remote.id)) continue
       const keys = [remote.id, remote.serverId, remote.clientId].filter((value): value is string => !!value)
-      if (keys.some((key) => knownPlans.has(key))) continue
+      if (keys.some(key => knownPlans.has(key))) continue
       allPlanHistory.value.push({ ...remote, _sync: 'synced' })
-      keys.forEach((key) => knownPlans.add(key))
+      keys.forEach(key => knownPlans.add(key))
     }
     persistState()
     warnForeignRecords()
@@ -579,10 +670,10 @@ export const useAppStore = defineStore('app', () => {
   }
 
   function adoptRemotePlan(clientId: string, remote: Plan) {
-    const index = allPlans.value.findIndex((plan) => (plan.clientId ?? plan.id) === clientId)
+    const index = allPlans.value.findIndex(plan => (plan.clientId ?? plan.id) === clientId)
     if (index < 0) return
     const local = allPlans.value[index]
-    allPlanHistory.value.push({ ...local, items: local.items.map((item) => ({ ...item })), _sync: 'conflict' })
+    allPlanHistory.value.push({ ...local, items: local.items.map(item => ({ ...item })), _sync: 'conflict' })
     allPlans.value[index] = { ...remote, id: local.id, serverId: remote.id, _sync: 'synced' }
     for (const op of listOutbox()) if (op.clientId === clientId && op.kind.startsWith('plan.')) removeOp(op.id)
     persistState()
@@ -698,14 +789,17 @@ export const useAppStore = defineStore('app', () => {
     enqueueSync('session.create', session.clientId, { ...session })
   }
 
-  function queueAnalysisSync(analysis: MotionAnalysis, kind: 'analysis.create' | 'analysis.update' = 'analysis.create') {
+  function queueAnalysisSync(
+    analysis: MotionAnalysis,
+    kind: 'analysis.create' | 'analysis.update' = 'analysis.create'
+  ) {
     analysis.clientId = analysis.clientId ?? analysis.id
     analysis.updatedAt = new Date().toISOString()
     analysis._sync = 'pending'
     enqueueSync(kind, analysis.clientId, {
       ...analysis,
-      findings: analysis.findings.map((finding) => ({ ...finding })),
-      metrics: analysis.metrics.map((metric) => ({ ...metric }))
+      findings: analysis.findings.map(finding => ({ ...finding })),
+      metrics: analysis.metrics.map(metric => ({ ...metric }))
     })
   }
 
@@ -713,14 +807,14 @@ export const useAppStore = defineStore('app', () => {
     meal.clientId = meal.clientId ?? meal.id
     meal.updatedAt = new Date().toISOString()
     meal._sync = 'pending'
-    enqueueSync('meal.update', meal.clientId, { ...meal, items: meal.items.map((item) => ({ ...item })) })
+    enqueueSync('meal.update', meal.clientId, { ...meal, items: meal.items.map(item => ({ ...item })) })
   }
 
   function queueMealCreate(meal: Meal) {
     meal.clientId = meal.clientId ?? meal.id
     meal.updatedAt = new Date().toISOString()
     meal._sync = 'pending'
-    enqueueSync('meal.create', meal.clientId, { ...meal, items: meal.items.map((item) => ({ ...item })) })
+    enqueueSync('meal.create', meal.clientId, { ...meal, items: meal.items.map(item => ({ ...item })) })
   }
 
   function queueMealDelete(meal: Meal) {
@@ -728,7 +822,7 @@ export const useAppStore = defineStore('app', () => {
     if (belongsToOtherAccount(meal)) return true
     return enqueueSync('meal.delete', meal.clientId ?? meal.id, {
       ...meal,
-      items: meal.items.map((item) => ({ ...item }))
+      items: meal.items.map(item => ({ ...item }))
     })
   }
 
@@ -736,7 +830,7 @@ export const useAppStore = defineStore('app', () => {
     plan.clientId = plan.clientId ?? plan.id
     plan.updatedAt = new Date().toISOString()
     plan._sync = 'pending'
-    enqueueSync('plan.create', plan.clientId, { ...plan, items: plan.items.map((item) => ({ ...item })) })
+    enqueueSync('plan.create', plan.clientId, { ...plan, items: plan.items.map(item => ({ ...item })) })
   }
 
   /** 本周（周一为起点）的计划；没有就按档案生成 v1 并落盘。只认当前账号（或未归属）的本地计划 */
@@ -789,7 +883,10 @@ export const useAppStore = defineStore('app', () => {
       conflicts: generated.conflicts,
       auto: generated.auto,
       gateNote: generated.gateNote,
-      stale: !!p && p.source !== 'llm' && p.source !== 'image' &&
+      stale:
+        !!p &&
+        p.source !== 'llm' &&
+        p.source !== 'image' &&
         // 新计划把版本放在 ruleVersion；旧计划只能从 reason 里的代号判断。
         // 服务器不回传 ruleVersion，跨设备同步回来的新计划 reason 已经干净，按「不陈旧」处理，避免误报。
         (p.ruleVersion
@@ -849,9 +946,13 @@ export const useAppStore = defineStore('app', () => {
 
   function refreshLlmStatus() {
     if (!llmStatusRequest) {
-      llmStatusRequest = fetchLlmStatus().then(status => {
-        llmDefault.value = status
-      }).finally(() => { llmStatusRequest = null })
+      llmStatusRequest = fetchLlmStatus()
+        .then(status => {
+          llmDefault.value = status
+        })
+        .finally(() => {
+          llmStatusRequest = null
+        })
     }
     return llmStatusRequest
   }
@@ -885,7 +986,8 @@ export const useAppStore = defineStore('app', () => {
       const restriction = gateReason(profile)
       if (restriction) return restriction
     }
-    if (!planLlmReady.value) return '既没有配置自己的模型，服务端也没有配默认模型。可以到设置页填写，或继续使用内置规则计划。'
+    if (!planLlmReady.value)
+      return '既没有配置自己的模型，服务端也没有配默认模型。可以到设置页填写，或继续使用内置规则计划。'
     return ''
   }
 
@@ -972,8 +1074,8 @@ export const useAppStore = defineStore('app', () => {
       weekDates,
       fromMaterials: !!source
     }
-    const guard = source && !source.text.trim() && !source.imageDataUrl
-      ? '请填写训练安排或添加一张图片。' : planModelError(!source)
+    const guard =
+      source && !source.text.trim() && !source.imageDataUrl ? '请填写训练安排或添加一张图片。' : planModelError(!source)
     if (guard) {
       planDraftState.value = {
         status: 'error',
@@ -1025,8 +1127,10 @@ export const useAppStore = defineStore('app', () => {
     const raw = extractJson(res.text) as { days?: unknown; reason?: unknown } | null
     const check = validatePlanDraft(raw, dates, res.model || config.model)
     if (!check.draft) {
-      const sourceError = source && Array.isArray(raw?.days) && !raw.days.length && typeof raw.reason === 'string'
-        ? raw.reason.trim().slice(0, 200) : ''
+      const sourceError =
+        source && Array.isArray(raw?.days) && !raw.days.length && typeof raw.reason === 'string'
+          ? raw.reason.trim().slice(0, 200)
+          : ''
       planDraftState.value = {
         status: 'error',
         loadingStage: 'plan',
@@ -1041,9 +1145,13 @@ export const useAppStore = defineStore('app', () => {
     const requested = desiredWeeklySessions(context.questions, context.answers)
     if (requested !== null) {
       if (check.draft.days.length < requested) {
-        warnings.push(`你希望每周 ${requested} 次，这份草稿目前只有 ${check.draft.days.length} 个训练日。可以点「修改计划」补足，或重新生成。`)
+        warnings.push(
+          `你希望每周 ${requested} 次，这份草稿目前只有 ${check.draft.days.length} 个训练日。可以点「修改计划」补足，或重新生成。`
+        )
       } else if (check.draft.days.length > requested) {
-        warnings.push(`你希望每周 ${requested} 次，这份草稿安排了 ${check.draft.days.length} 个训练日；可以点「修改计划」删减。`)
+        warnings.push(
+          `你希望每周 ${requested} 次，这份草稿安排了 ${check.draft.days.length} 个训练日；可以点「修改计划」删减。`
+        )
       }
     }
     planDraftState.value = {
@@ -1097,11 +1205,23 @@ export const useAppStore = defineStore('app', () => {
     const { adjustment, status, weekDates } = planDraftState.value
     if (status !== 'ready' || !adjustment?.changes.length || !weekDates?.[0]) return null
     const plan = weekPlan(new Date(`${weekDates[0]}T00:00:00`))
-    const changesById = new Map(adjustment.changes.flatMap(change => change.before ? [[change.before.id, change] as const] : []))
+    const changesById = new Map(
+      adjustment.changes.flatMap(change => (change.before ? [[change.before.id, change] as const] : []))
+    )
     const adjustable = new Set(plan?.items.filter(item => !item.completed).map(item => item.id))
-    if (!plan || plan.id !== adjustment.planId || plan.version !== adjustment.baseVersion
-      || [...changesById.keys()].some(id => !adjustable.has(id))) {
-      planDraftState.value = { ...planDraftState.value, status: 'error', loadingStage: 'feedback', adjustment: undefined, error: staleFeedbackError }
+    if (
+      !plan ||
+      plan.id !== adjustment.planId ||
+      plan.version !== adjustment.baseVersion ||
+      [...changesById.keys()].some(id => !adjustable.has(id))
+    ) {
+      planDraftState.value = {
+        ...planDraftState.value,
+        status: 'error',
+        loadingStage: 'feedback',
+        adjustment: undefined,
+        error: staleFeedbackError
+      }
       return null
     }
     const items = plan.items.flatMap(item => {
@@ -1117,7 +1237,13 @@ export const useAppStore = defineStore('app', () => {
     })
     for (const { before, after } of adjustment.changes) {
       if (!before && after) {
-        items.push({ ...after, id: newId(), planId: plan.id, exerciseId: findExercise(after.exerciseName)?.id, completed: false })
+        items.push({
+          ...after,
+          id: newId(),
+          planId: plan.id,
+          exerciseId: findExercise(after.exerciseName)?.id,
+          completed: false
+        })
       }
     }
     const updated = bumpVersion(plan, items, `根据你的反馈调整：${adjustment.reason}`)
@@ -1295,7 +1421,10 @@ export const useAppStore = defineStore('app', () => {
   }
 
   /** 手工录入：不满足自动推荐条件（如未满 18 岁）时的安排入口 */
-  function addManualItem(planId: string, input: { date: string; exerciseName: string; minutes: number; note?: string }) {
+  function addManualItem(
+    planId: string,
+    input: { date: string; exerciseName: string; minutes: number; note?: string }
+  ) {
     const plan = allPlans.value.find(p => p.id === planId)
     if (!plan) return null
     const item: PlanItem = {
@@ -1432,9 +1561,10 @@ export const useAppStore = defineStore('app', () => {
     showToast({
       type: 'success',
       title: '训练反馈已保存',
-      message: feedback.rpe === null
-        ? 'RPE 记为"未记录"，不参与负荷计算'
-        : `RPE ${feedback.rpe} · 本次负荷约 ${Math.round((session.actualDuration ?? 0) * feedback.rpe)}`,
+      message:
+        feedback.rpe === null
+          ? 'RPE 记为"未记录"，不参与负荷计算'
+          : `RPE ${feedback.rpe} · 本次负荷约 ${Math.round((session.actualDuration ?? 0) * feedback.rpe)}`,
       duration: 3000
     })
   }
@@ -1445,25 +1575,34 @@ export const useAppStore = defineStore('app', () => {
    */
   function buildMealAnalysis(items: MealItem[], date: string, mealId: string, excludeMealId?: string) {
     const completeness = deriveCompleteness(items)
-    const dayCategories = [...new Set(
-      allMeals.value
-        .filter(m => m.date === date && m.id !== excludeMealId)
-        .flatMap(m => m.items.map(i => i.category))
-    )]
+    const dayCategories = [
+      ...new Set(
+        allMeals.value.filter(m => m.date === date && m.id !== excludeMealId).flatMap(m => m.items.map(i => i.category))
+      )
+    ]
     const estimates = privacy.value.showEnergyEstimate
       ? items
-        .map(i => estimateEnergy({ foodName: i.foodName, portionSize: i.portionSize, portionUnit: i.portionUnit, unitGrams: unitGrams.value }))
-        .filter((e): e is EnergyEstimate => e !== null)
+          .map(i =>
+            estimateEnergy({
+              foodName: i.foodName,
+              portionSize: i.portionSize,
+              portionUnit: i.portionUnit,
+              unitGrams: unitGrams.value
+            })
+          )
+          .filter((e): e is EnergyEstimate => e !== null)
       : []
     const base = completeness === 'unknown' ? null : analyzeMeal(items, dayCategories, estimates.length > 0)
-    const analysis = base ? {
-      ...base,
-      hasNutritionEstimate: estimates.length > 0,
-      estimateRefs: estimates.length ? estimates : undefined,
-      id: newId(),
-      mealId,
-      createdAt: new Date().toISOString()
-    } : undefined
+    const analysis = base
+      ? {
+          ...base,
+          hasNutritionEstimate: estimates.length > 0,
+          estimateRefs: estimates.length ? estimates : undefined,
+          id: newId(),
+          mealId,
+          createdAt: new Date().toISOString()
+        }
+      : undefined
     return { completeness, analysis }
   }
 
@@ -1523,12 +1662,16 @@ export const useAppStore = defineStore('app', () => {
     const index = allMeals.value.findIndex(m => m.id === mealId)
     if (index === -1) return null
     const current = allMeals.value[index]
-    const { items, completeness, analysis } = buildMealParts({
-      date: current.date,
-      mealType: current.mealType,
-      time: input.time,
-      items: input.items
-    }, current.id, current.id)
+    const { items, completeness, analysis } = buildMealParts(
+      {
+        date: current.date,
+        mealType: current.mealType,
+        time: input.time,
+        items: input.items
+      },
+      current.id,
+      current.id
+    )
     const updated: Meal = {
       ...current,
       time: input.time,
@@ -1608,7 +1751,10 @@ export const useAppStore = defineStore('app', () => {
       showToast({ type: 'warning', title: '删除未完成', message: syncState.error, duration: 5000 })
       return
     }
-    if (meal?.photoId) void deleteMealPhoto(meal.photoId).catch(() => { /* 清不掉原图不影响删除记录 */ })
+    if (meal?.photoId)
+      void deleteMealPhoto(meal.photoId).catch(() => {
+        /* 清不掉原图不影响删除记录 */
+      })
     allMeals.value = allMeals.value.filter(m => m.id !== mealId)
     persistState()
     showToast({ type: 'info', title: '已删除该餐记录', message: '删除后这一天会重新显示为"未记录"', duration: 2500 })
@@ -1683,8 +1829,12 @@ export const useAppStore = defineStore('app', () => {
     if (target) {
       enqueueSync('analysis.delete', target.clientId ?? target.id, { ...target })
       const refs = target.findings.map(finding => finding.keyframeRef).filter((ref): ref is string => !!ref)
-      void deleteAnalysisKeyframes(refs).catch(() => { /* 清理失败不影响主数据删除 */ })
-      void deleteMotionSeries([target.id]).catch(() => { /* 清理失败不影响主数据删除 */ })
+      void deleteAnalysisKeyframes(refs).catch(() => {
+        /* 清理失败不影响主数据删除 */
+      })
+      void deleteMotionSeries([target.id]).catch(() => {
+        /* 清理失败不影响主数据删除 */
+      })
     }
   }
 
@@ -1708,7 +1858,13 @@ export const useAppStore = defineStore('app', () => {
     allAnalyses.value = []
     allPlans.value = []
     allPlanHistory.value = []
-    privacy.value = { cameraEnabled: true, exportFormat: 'json', showEnergyEstimate: false, saveFoodPhotoLocally: true, saveMotionSeriesLocally: false }
+    privacy.value = {
+      cameraEnabled: true,
+      exportFormat: 'json',
+      showEnergyEstimate: false,
+      saveFoodPhotoLocally: true,
+      saveMotionSeriesLocally: false
+    }
     speech.value = { enabled: false, voiceURI: '' }
     collapsedCards.value = []
     themePref.value = 'system'
@@ -1725,9 +1881,15 @@ export const useAppStore = defineStore('app', () => {
     refreshPending()
     // 每日 Tips 的「今日不再出现」也是本机偏好；清除数据后应回到进站即弹
     if (typeof localStorage !== 'undefined') localStorage.removeItem(WELLNESS_DISMISS_KEY)
-    void clearMealPhotos().catch(() => { /* 照片库清理失败时至少保留了主数据清除结果 */ })
-    void clearAnalysisKeyframes().catch(() => { /* 关键帧库清理失败时至少保留了主数据清除结果 */ })
-    void clearMotionSeries().catch(() => { /* 动作数据库清理失败时至少保留了主数据清除结果 */ })
+    void clearMealPhotos().catch(() => {
+      /* 照片库清理失败时至少保留了主数据清除结果 */
+    })
+    void clearAnalysisKeyframes().catch(() => {
+      /* 关键帧库清理失败时至少保留了主数据清除结果 */
+    })
+    void clearMotionSeries().catch(() => {
+      /* 动作数据库清理失败时至少保留了主数据清除结果 */
+    })
     showToast({
       type: 'success',
       title: '数据已清除',

@@ -3,14 +3,7 @@
 // 约束无解时如实返回冲突原因，不强行安排（文档 §3.4.3(1)、§7）。
 import type { AlternativeExercise, PlanItem, TrainingType, UserProfile } from '@/types/domain'
 import { toISODate } from '@/utils/time'
-import {
-  activeExercises,
-  gateReason,
-  hasEquipment,
-  passesRestrictions,
-  type Exercise,
-  type Venue
-} from './exercises'
+import { activeExercises, gateReason, hasEquipment, passesRestrictions, type Exercise, type Venue } from './exercises'
 import { parseTimeMinutes } from './profileRules'
 
 export const PLAN_VERSION = 4
@@ -52,7 +45,8 @@ function venuesOf(profile: UserProfile | null): Venue[] {
 function blockers(ex: Exercise, profile: UserProfile | null, venues: Venue[]): string[] {
   const out: string[] = []
   if (ex.status === 'retired') out.push(`${ex.name} 已停用，不再用于新推荐`)
-  if (!venues.some(v => ex.venues.includes(v))) out.push(`${ex.name} 需要${ex.venues.join('/')}场地，与档案里的场地不符`)
+  if (!venues.some(v => ex.venues.includes(v)))
+    out.push(`${ex.name} 需要${ex.venues.join('/')}场地，与档案里的场地不符`)
   if (profile && profile.equipment.length && !hasEquipment(ex, profile.equipment)) {
     out.push(`${ex.name} 需要${ex.equipment.join('或')}，档案里没有`)
   }
@@ -71,11 +65,15 @@ function pick(
   let blocked: string[] = []
   for (const e of pool) {
     const b = blockers(e, profile, venues)
-    if (b.length) { blocked = blocked.concat(b); continue }
+    if (b.length) {
+      blocked = blocked.concat(b)
+      continue
+    }
     if (e.minutes > maxMinutes) continue
     return { ex: e, blocked }
   }
-  if (!blocked.length && pool.length) blocked = pool.map(e => `${e.name} 约 ${e.minutes} 分钟，超出本次可用的 ${maxMinutes} 分钟`)
+  if (!blocked.length && pool.length)
+    blocked = pool.map(e => `${e.name} 约 ${e.minutes} 分钟，超出本次可用的 ${maxMinutes} 分钟`)
   return { blocked }
 }
 
@@ -123,14 +121,20 @@ export function buildDayPlan(d: Date, profile: UserProfile | null = null, versio
   const mainTypes: TrainingType[] = ['坐站训练', '站姿弯举', '其他']
 
   const warm = pick('动态热身', profile, venues, used, Math.min(4, budget))
-  if (warm.ex) { items.push(toPlanItem(warm.ex, date, version)); used.add(warm.ex.id); remaining -= warm.ex.minutes }
-  else conflicts.push(...warm.blocked)
+  if (warm.ex) {
+    items.push(toPlanItem(warm.ex, date, version))
+    used.add(warm.ex.id)
+    remaining -= warm.ex.minutes
+  } else conflicts.push(...warm.blocked)
 
   for (const t of mainTypes) {
     if (remaining < 3) break
     const got = pick(t, profile, venues, used, remaining)
-    if (got.ex) { items.push(toPlanItem(got.ex, date, version)); used.add(got.ex.id); remaining -= got.ex.minutes }
-    else if (got.blocked.length) conflicts.push(...got.blocked)
+    if (got.ex) {
+      items.push(toPlanItem(got.ex, date, version))
+      used.add(got.ex.id)
+      remaining -= got.ex.minutes
+    } else if (got.blocked.length) conflicts.push(...got.blocked)
   }
   if (!items.some(i => i.type === '坐站训练' || i.type === '站姿弯举' || i.type === '其他')) {
     conflicts.push('今天没有可安排的力量动作：可能是器材与"需要避开的"把候选都筛掉了')
@@ -138,7 +142,11 @@ export function buildDayPlan(d: Date, profile: UserProfile | null = null, versio
 
   if (remaining >= 2) {
     const cool = pick('舒缓整理', profile, venues, used, remaining)
-    if (cool.ex) { items.push(toPlanItem(cool.ex, date, version)); used.add(cool.ex.id); remaining -= cool.ex.minutes }
+    if (cool.ex) {
+      items.push(toPlanItem(cool.ex, date, version))
+      used.add(cool.ex.id)
+      remaining -= cool.ex.minutes
+    }
   }
 
   // 替换候选：同类型、符合档案条件、时长不超过原项 +2 分钟

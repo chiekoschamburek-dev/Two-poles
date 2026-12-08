@@ -63,9 +63,15 @@ export function useRepCounter(rule: RepRule) {
     while (performance.now() - start < ms) {
       if (seq !== calibrationSeq) return false
       const sample = readSample()
-      if (sample && Number.isFinite(sample.angle) && sample.angle >= 0 && sample.angle <= 180
-        && Number.isFinite(sample.visibility) && sample.visibility >= rule.minVisibility
-        && (sample.timestamp === undefined || sample.timestamp !== previousTimestamp)) {
+      if (
+        sample &&
+        Number.isFinite(sample.angle) &&
+        sample.angle >= 0 &&
+        sample.angle <= 180 &&
+        Number.isFinite(sample.visibility) &&
+        sample.visibility >= rule.minVisibility &&
+        (sample.timestamp === undefined || sample.timestamp !== previousTimestamp)
+      ) {
         collected.push(sample.angle)
         previousTimestamp = sample.timestamp
       }
@@ -78,7 +84,10 @@ export function useRepCounter(rule: RepRule) {
     }
     collected.sort((a, b) => a - b)
     const measured = collected[Math.floor(collected.length / 2)]
-    const guard = Math.max(DEFAULT_CALIBRATION.bottomGuardDeg, rule.hysteresis * DEFAULT_CALIBRATION.hysteresisGuardFactor)
+    const guard = Math.max(
+      DEFAULT_CALIBRATION.bottomGuardDeg,
+      rule.hysteresis * DEFAULT_CALIBRATION.hysteresisGuardFactor
+    )
     if (Math.abs(measured - rule.bottom) < guard) {
       gate.value = '校准姿势接近动作末端，请回到起始姿势后重试'
       return false
@@ -96,5 +105,19 @@ export function useRepCounter(rule: RepRule) {
     return { phase: snapshot.phase, counted: snapshot.counted, gate: snapshot.gate }
   }
 
-  return { count, phase, gate, lastRepMs, lastRep, calibratedNeutral, lowThreshold, highThreshold, thresholds, reset, interrupt, calibrate, feed }
+  return {
+    count,
+    phase,
+    gate,
+    lastRepMs,
+    lastRep,
+    calibratedNeutral,
+    lowThreshold,
+    highThreshold,
+    thresholds,
+    reset,
+    interrupt,
+    calibrate,
+    feed
+  }
 }

@@ -48,7 +48,10 @@ export function useMotionFeedback() {
   }
 
   function offer(finding: MotionAnalysisFinding, nowMs: number, jointVisibility: number, repIndex?: number): boolean {
-    const verdict = evaluateFeedback({ finding, nowMs, jointVisibility, enabled: settings.value.enabled, repIndex }, state)
+    const verdict = evaluateFeedback(
+      { finding, nowMs, jointVisibility, enabled: settings.value.enabled, repIndex },
+      state
+    )
     state = verdict.state
     if (!verdict.allow) {
       lastBlockReason.value = verdict.reason

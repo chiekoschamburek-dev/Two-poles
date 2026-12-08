@@ -18,7 +18,9 @@
       </h3>
       <h3 v-else>今天还没有记录</h3>
       <p v-if="dayFacts.recordedSlots">
-        覆盖 {{ dayFacts.coverage.length }}/8 类<template v-if="dayFacts.missing.length"> · 还缺 {{ dayFacts.missing.length }} 类</template><template v-else> · 八类都出现过</template>
+        覆盖 {{ dayFacts.coverage.length }}/8 类<template v-if="dayFacts.missing.length">
+          · 还缺 {{ dayFacts.missing.length }} 类</template
+        ><template v-else> · 八类都出现过</template>
       </p>
       <p v-else>拍一张或手动补录；只记录结构与类别，不评价吃法。</p>
     </template>
@@ -115,7 +117,8 @@
       <div class="metric-grid">
         <div class="metric">
           <span class="micro">有记录天数</span>
-          <b>{{ weekRecordedDays }}<em>/7</em></b><small>天</small>
+          <b>{{ weekRecordedDays }}<em>/7</em></b
+          ><small>天</small>
         </div>
         <div class="metric">
           <span class="micro">餐次</span>
@@ -158,22 +161,17 @@
         <ul class="cat-rows">
           <li v-for="row in categoryRows" :key="row.name" :class="{ none: !row.count }">
             <span class="cat-name">{{ row.name }}</span>
-            <span class="cat-cells" aria-hidden="true"><i v-for="n in 4" :key="n" :class="{ f: n <= row.level }"></i></span>
+            <span class="cat-cells" aria-hidden="true"
+              ><i v-for="n in 4" :key="n" :class="{ f: n <= row.level }"></i
+            ></span>
             <span class="cat-count">{{ row.count || '—' }}</span>
           </li>
         </ul>
       </BaseCard>
-
     </section>
 
     <!-- ——— 记录 ——— -->
-    <section
-      v-else
-      id="nutrition-panel-log"
-      class="panel"
-      role="tabpanel"
-      aria-labelledby="nutrition-tab-log"
-    >
+    <section v-else id="nutrition-panel-log" class="panel" role="tabpanel" aria-labelledby="nutrition-tab-log">
       <BaseCard variant="flush" class="block">
         <div class="block-head">
           <span class="micro">最近餐食</span>
@@ -230,9 +228,7 @@
         <span class="micro">另一极 · 运动</span>
         <small>{{ movementLine }}</small>
       </div>
-      <button type="button" class="foot-btn" @click="emit('focus-other')">
-        去看看 <ArrowRight :size="13" />
-      </button>
+      <button type="button" class="foot-btn" @click="emit('focus-other')">去看看 <ArrowRight :size="13" /></button>
     </template>
   </PoleShell>
 
@@ -266,13 +262,8 @@ import PoleMark from './PoleMark.vue'
 import PoleShell from './PoleShell.vue'
 import { useAppStore } from '@/stores/app'
 import type { DayFacts } from '@/services/bridgeRules'
-import {
-  FOOD_CATEGORIES,
-  MEAL_SLOTS,
-  mealTypeLabel,
-  summarizeDay
-} from '@/services/mealRules'
- import { buildWeeklyReport, WEEK_LABELS, weekDates, weekStart, allPlannedDates } from '@/services/weekRules'
+import { FOOD_CATEGORIES, MEAL_SLOTS, mealTypeLabel, summarizeDay } from '@/services/mealRules'
+import { buildWeeklyReport, WEEK_LABELS, weekDates, weekStart, allPlannedDates } from '@/services/weekRules'
 import { eyebrowDate, shortDate, toISODate } from '@/utils/time'
 import { hydrateMealThumbs } from '@/services/mealThumbs'
 import type { Meal, MealType } from '@/types/domain'
@@ -293,9 +284,13 @@ const emit = defineEmits<{
 
 const store = useAppStore()
 // 缩略图按需拉取：同步只带文字与条目，图片在展示时补齐并缓存
-watch(() => store.meals, (list) => {
-  void hydrateMealThumbs(list, () => store.persistState())
-}, { immediate: true })
+watch(
+  () => store.meals,
+  list => {
+    void hydrateMealThumbs(list, () => store.persistState())
+  },
+  { immediate: true }
+)
 const now = new Date()
 const today = toISODate(now)
 const tab = ref<View>('today')
@@ -308,19 +303,17 @@ const tabs = [
 
 const summary = computed(() => summarizeDay(store.meals, today))
 const dayFacts = computed(() => ({
-  recordedSlots: new Set(
-    store.meals
-      .filter(m => m.date === today && m.mealType !== 'snack')
-      .map(m => m.mealType)
-  ).size,
+  recordedSlots: new Set(store.meals.filter(m => m.date === today && m.mealType !== 'snack').map(m => m.mealType)).size,
   coverage: summary.value.coverage,
   missing: summary.value.missing,
   snackCount: summary.value.snackCount
 }))
-const records = computed(() => store.meals
-  .filter(m => m.date === today)
-  .slice()
-  .sort((a, b) => a.time.localeCompare(b.time) || a.createdAt.localeCompare(b.createdAt)))
+const records = computed(() =>
+  store.meals
+    .filter(m => m.date === today)
+    .slice()
+    .sort((a, b) => a.time.localeCompare(b.time) || a.createdAt.localeCompare(b.createdAt))
+)
 
 const kicker = computed(() => `${eyebrowDate(now)} · ${store.userProfile?.cyclePhase ? '周期营养' : '饮食结构'}`)
 
@@ -330,43 +323,49 @@ const mealChipTone = computed<'' | 'ok' | 'part'>(() => {
   return dayFacts.value.recordedSlots > 0 ? 'part' : ''
 })
 
-const slotRows = computed(() => summary.value.slots.map(slot => {
-  const meta = MEAL_SLOTS.find(m => m.id === slot.id)
-  const items = slot.meal?.items ?? []
-  const complete = slot.meal?.completeness === 'complete'
-  return {
-    id: slot.id,
-    label: slot.label,
-    meal: slot.meal,
-    time: slot.meal?.time || meta?.defaultTime || '—',
-    state: (!slot.meal ? 'none' : complete ? 'complete' : 'partial') as 'complete' | 'partial' | 'none',
-    stateText: !slot.meal ? '未记录' : complete ? '记录完整' : '部分记录',
-    text: items.length
-      ? items.map(item => item.foodName).join(' · ')
-      : (slot.meal ? '已记录，条目待补' : '未记录')
-  }
-}))
-const coverageRows = computed(() => FOOD_CATEGORIES.slice(0, 8).map(name => ({
-  name,
-  present: summary.value.coverage.includes(name)
-})))
+const slotRows = computed(() =>
+  summary.value.slots.map(slot => {
+    const meta = MEAL_SLOTS.find(m => m.id === slot.id)
+    const items = slot.meal?.items ?? []
+    const complete = slot.meal?.completeness === 'complete'
+    return {
+      id: slot.id,
+      label: slot.label,
+      meal: slot.meal,
+      time: slot.meal?.time || meta?.defaultTime || '—',
+      state: (!slot.meal ? 'none' : complete ? 'complete' : 'partial') as 'complete' | 'partial' | 'none',
+      stateText: !slot.meal ? '未记录' : complete ? '记录完整' : '部分记录',
+      text: items.length ? items.map(item => item.foodName).join(' · ') : slot.meal ? '已记录，条目待补' : '未记录'
+    }
+  })
+)
+const coverageRows = computed(() =>
+  FOOD_CATEGORIES.slice(0, 8).map(name => ({
+    name,
+    present: summary.value.coverage.includes(name)
+  }))
+)
 
-const weekReport = computed(() => buildWeeklyReport(store.sessions, store.meals, now, {
-  plannedDates: allPlannedDates([...store.planHistory, ...store.plans])
-}))
-const weekCells = computed(() => weekDates(weekStart(now)).map(d => {
-  const iso = toISODate(d)
-  const dayMeals = store.meals.filter(m => m.date === iso)
-  return {
-    iso,
-    day: d.getDate(),
-    isToday: iso === today,
-    meals: dayMeals.length
-  }
-}))
+const weekReport = computed(() =>
+  buildWeeklyReport(store.sessions, store.meals, now, {
+    plannedDates: allPlannedDates([...store.planHistory, ...store.plans])
+  })
+)
+const weekCells = computed(() =>
+  weekDates(weekStart(now)).map(d => {
+    const iso = toISODate(d)
+    const dayMeals = store.meals.filter(m => m.date === iso)
+    return {
+      iso,
+      day: d.getDate(),
+      isToday: iso === today,
+      meals: dayMeals.length
+    }
+  })
+)
 const weekRecordedDays = computed(() => weekCells.value.filter(cell => cell.meals > 0).length)
-const weekCoverageCount = computed(() =>
-  FOOD_CATEGORIES.slice(0, 8).filter(category => (weekReport.value.categoryCoverage[category] ?? 0) > 0).length
+const weekCoverageCount = computed(
+  () => FOOD_CATEGORIES.slice(0, 8).filter(category => (weekReport.value.categoryCoverage[category] ?? 0) > 0).length
 )
 const categoryRows = computed(() => {
   const coverage = weekReport.value.categoryCoverage
@@ -384,15 +383,13 @@ const latestText = computed(() => {
   return `${meal.time} · ${mealTypeLabel(meal.mealType)} · ${meal.items.map(i => i.foodName).join('、') || '条目待补'}`
 })
 
-const recentMeals = computed(() => [...store.meals]
-  .sort((a, b) => b.date.localeCompare(a.date) || b.time.localeCompare(a.time))
-  .slice(0, 8))
+const recentMeals = computed(() =>
+  [...store.meals].sort((a, b) => b.date.localeCompare(a.date) || b.time.localeCompare(a.time)).slice(0, 8)
+)
 
 const movementLine = computed(() => {
   const m = props.movement
-  const todayText = m.sessions > 0
-    ? `今天 ${m.sessionMinutes} 分钟`
-    : '今天还没记录'
+  const todayText = m.sessions > 0 ? `今天 ${m.sessionMinutes} 分钟` : '今天还没记录'
   return `${todayText} · 本周 ${props.movementWeekDays} 天有训练记录`
 })
 
@@ -454,7 +451,7 @@ function weekLabel(iso: string) {
 }
 .head-meta {
   font-family: var(--font-num);
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -487,7 +484,7 @@ function weekLabel(iso: string) {
   flex: none;
   width: 34px;
   font-family: var(--font-num);
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -497,14 +494,14 @@ function weekLabel(iso: string) {
 }
 .slot-main strong {
   display: block;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--color-ink);
 }
 .slot-main small {
   display: block;
   margin-top: 1px;
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.5;
   color: var(--color-text-muted);
   overflow: hidden;
@@ -521,7 +518,9 @@ function weekLabel(iso: string) {
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
-  transition: border-color var(--motion-fast), color var(--motion-fast);
+  transition:
+    border-color var(--motion-fast),
+    color var(--motion-fast);
 }
 .slot-act:hover {
   border-color: var(--pole-color);
@@ -551,7 +550,7 @@ function weekLabel(iso: string) {
 .cov-grid li i {
   width: 7px;
   height: 7px;
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   box-shadow: inset 0 0 0 1px var(--hair-strong);
   flex: none;
 }
@@ -564,7 +563,7 @@ function weekLabel(iso: string) {
 }
 .cov-grid li span {
   margin-left: auto;
-  font-size: 9.5px;
+  font-size: 11px;
   color: var(--color-text-muted);
 }
 
@@ -587,11 +586,11 @@ function weekLabel(iso: string) {
   display: block;
   margin-top: 5px;
   font-family: var(--font-num);
-  font-size: 25px;
+  font-size: 26px;
   line-height: 1;
   font-weight: 600;
   color: var(--color-ink);
-  letter-spacing: -0.04em;
+  letter-spacing: var(--tracking-display);
   font-variant-numeric: tabular-nums;
 }
 .metric b em {
@@ -603,9 +602,9 @@ function weekLabel(iso: string) {
   display: block;
   margin-top: 3px;
   font-family: var(--font-num);
-  font-size: 9.5px;
+  font-size: 11px;
   color: var(--color-text-muted);
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tracking-eyebrow);
 }
 
 .latest {
@@ -661,9 +660,9 @@ function weekLabel(iso: string) {
 .wd,
 .day small {
   font-family: var(--font-num);
-  font-size: 9.5px;
+  font-size: 11px;
   color: var(--color-text-muted);
-  letter-spacing: 0.04em;
+  letter-spacing: var(--tracking-normal);
 }
 .day-dots {
   display: flex;
@@ -696,7 +695,7 @@ function weekLabel(iso: string) {
   gap: 9px;
 }
 .cat-name {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--color-text-secondary);
 }
 .cat-cells {
@@ -706,7 +705,7 @@ function weekLabel(iso: string) {
 .cat-cells i {
   width: 9px;
   height: 9px;
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   box-shadow: inset 0 0 0 1px var(--hair-strong);
 }
 .cat-cells i.f {
@@ -715,7 +714,7 @@ function weekLabel(iso: string) {
 }
 .cat-count {
   font-family: var(--font-num);
-  font-size: 10px;
+  font-size: 11px;
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -771,22 +770,22 @@ function weekLabel(iso: string) {
 }
 .meal-time {
   font-family: var(--font-num);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   color: var(--color-ink);
   font-variant-numeric: tabular-nums;
 }
 .meal-type {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   color: var(--pole-strong);
   background: var(--pole-soft);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   padding: 1px 5px;
 }
 .meal-date {
   font-family: var(--font-num);
-  font-size: 9.5px;
+  font-size: 11px;
   color: var(--color-text-muted);
 }
 .meal-main strong {
@@ -802,7 +801,7 @@ function weekLabel(iso: string) {
 .meal-main small {
   display: block;
   margin-top: 1px;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--color-text-muted);
 }
 
@@ -829,7 +828,7 @@ function weekLabel(iso: string) {
 }
 .empty p {
   margin: 4px 0 0;
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.65;
   color: var(--color-text-muted);
 }
@@ -847,7 +846,9 @@ function weekLabel(iso: string) {
   text-decoration: none;
   transition: border-color var(--motion-fast);
 }
-.supplement-shortcut:hover { border-color: var(--pole-nutrition-strong); }
+.supplement-shortcut:hover {
+  border-color: var(--pole-nutrition-strong);
+}
 .ss-ic {
   width: 27px;
   height: 27px;
@@ -859,10 +860,25 @@ function weekLabel(iso: string) {
   background: var(--color-card);
   color: var(--pole-nutrition-strong);
 }
-.ss-copy { flex: 1; min-width: 0; }
-.ss-copy strong { display: block; font-size: 11px; font-weight: 600; }
-.ss-copy small { display: block; margin-top: 1px; font-size: 9.5px; color: var(--color-text-muted); }
-.supplement-shortcut > svg { flex: none; color: var(--pole-nutrition-strong); }
+.ss-copy {
+  flex: 1;
+  min-width: 0;
+}
+.ss-copy strong {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+}
+.ss-copy small {
+  display: block;
+  margin-top: 1px;
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+.supplement-shortcut > svg {
+  flex: none;
+  color: var(--pole-nutrition-strong);
+}
 
 .inline-actions {
   display: flex;
@@ -874,7 +890,7 @@ function weekLabel(iso: string) {
 .fine-line {
   margin: 0;
   padding: 2px 2px 0;
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.6;
   color: var(--color-text-muted);
 }
@@ -884,7 +900,7 @@ function weekLabel(iso: string) {
   gap: 3px;
   min-height: 32px;
   padding: 0 4px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--pole-strong);
   white-space: nowrap;
@@ -926,10 +942,12 @@ function weekLabel(iso: string) {
   border-radius: var(--radius-sm);
   border: 1px solid var(--hair-strong);
   color: var(--color-text-secondary);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
-  transition: border-color var(--motion-fast), color var(--motion-fast);
+  transition:
+    border-color var(--motion-fast),
+    color var(--motion-fast);
 }
 .foot-btn:hover {
   border-color: var(--pole-color);
@@ -937,11 +955,28 @@ function weekLabel(iso: string) {
 }
 
 @media (max-width: 767px) {
-  .metric b { font-size: 22px; }
-  .week-rail { padding: 8px 6px 4px; }
-  .day b { font-size: 12px; }
-  .block-head { padding-left: 11px; padding-right: 11px; }
-  .slots, .cov-grid, .cat-rows, .meal-list { padding-left: 11px; padding-right: 11px; }
-  .cov-grid { gap: 5px 8px; }
+  .metric b {
+    font-size: 22px;
+  }
+  .week-rail {
+    padding: 8px 6px 4px;
+  }
+  .day b {
+    font-size: 12px;
+  }
+  .block-head {
+    padding-left: 11px;
+    padding-right: 11px;
+  }
+  .slots,
+  .cov-grid,
+  .cat-rows,
+  .meal-list {
+    padding-left: 11px;
+    padding-right: 11px;
+  }
+  .cov-grid {
+    gap: 5px 8px;
+  }
 }
 </style>

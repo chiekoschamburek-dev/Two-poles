@@ -2,7 +2,10 @@ import { JOINT_POINTS, pointInFrame, type PoseSide } from '@/composables/poseMat
 import type { MotionFrame, MotionPoint } from '@/services/motionAnalysis'
 import { REP_MEASUREMENT_MIN_VISIBILITY } from '@/services/motionConfig'
 
-export function measurableElbowPoints(frame: MotionFrame, side: PoseSide): readonly [MotionPoint, MotionPoint, MotionPoint] | null {
+export function measurableElbowPoints(
+  frame: MotionFrame,
+  side: PoseSide
+): readonly [MotionPoint, MotionPoint, MotionPoint] | null {
   const [shoulder, elbow, wrist] = JOINT_POINTS.elbow.map(joint => frame.points[joint]?.[side])
   if (!shoulder || !elbow || !wrist) return null
   const points = [shoulder, elbow, wrist] as const
@@ -17,10 +20,15 @@ export function measurableElbowPoints(frame: MotionFrame, side: PoseSide): reado
   const forearmLength = Math.hypot(forearmX, forearmY)
   // 过短的投影和同向重叠的两节手臂都容易被错跟为一次弯举。
   // 这是画面质量条件，和实际肘关节活动范围无关。
-  if (!upperLength || !forearmLength
-    || Math.min(upperLength, forearmLength) < 0.3 * Math.max(upperLength, forearmLength)) return null
-  const overlap = upperX * forearmX + upperY * forearmY > 0
-    && Math.abs(upperX * forearmY - upperY * forearmX) < 0.2 * upperLength * forearmLength
+  if (
+    !upperLength ||
+    !forearmLength ||
+    Math.min(upperLength, forearmLength) < 0.3 * Math.max(upperLength, forearmLength)
+  )
+    return null
+  const overlap =
+    upperX * forearmX + upperY * forearmY > 0 &&
+    Math.abs(upperX * forearmY - upperY * forearmX) < 0.2 * upperLength * forearmLength
   return overlap ? null : points
 }
 

@@ -1,6 +1,11 @@
 <template>
   <header class="topbar">
-    <button class="menu-btn" :aria-label="menuOpen ? '关闭菜单' : '打开菜单'" :aria-expanded="menuOpen" @click="$emit('toggle-menu')">
+    <button
+      class="menu-btn"
+      :aria-label="menuOpen ? '关闭菜单' : '打开菜单'"
+      :aria-expanded="menuOpen"
+      @click="$emit('toggle-menu')"
+    >
       <Menu :size="20" />
     </button>
 
@@ -93,27 +98,47 @@ const cycleWeek = computed(() => {
   border-bottom: 1px solid var(--color-divider);
 }
 
-.lockup { display: flex; align-items: center; gap: 9px; color: inherit; text-decoration: none; }
+.lockup {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: inherit;
+  text-decoration: none;
+}
 /* 导航脊上已经有标志了，桌面端页头不再重复一次；窄屏脊收进抽屉，这里才把标志露出来 */
-.mark { display: none; width: 20px; height: 20px; flex: none; }
-.lockup .micro { color: var(--color-text-muted); }
-.lockup:hover .micro { color: var(--color-text-secondary); }
+.mark {
+  display: none;
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.lockup .micro {
+  color: var(--color-text-muted);
+}
+.lockup:hover .micro {
+  color: var(--color-text-secondary);
+}
 .brand-short {
   display: none;
   font-family: var(--font-num);
-  font-size: 8.5px;
+  font-size: 9px;
   font-weight: 600;
-  letter-spacing: .18em;
+  letter-spacing: var(--tracking-eyebrow);
   color: var(--color-text-muted);
   line-height: 1;
 }
 
-.right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
 
 .date {
   font-family: var(--font-num);
   font-size: 11px;
-  letter-spacing: 0.1em;
+  letter-spacing: var(--tracking-eyebrow);
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -130,8 +155,20 @@ const cycleWeek = computed(() => {
   border: 1px solid var(--color-border);
   background: var(--color-card);
 }
-.cycle-chip .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--color-accent); flex: none; }
-.cycle-chip b { font-family: var(--font-num); font-size: 10.5px; font-weight: 600; color: var(--color-accent); letter-spacing: 0.04em; }
+.cycle-chip .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  flex: none;
+}
+.cycle-chip b {
+  font-family: var(--font-num);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-accent);
+  letter-spacing: var(--tracking-normal);
+}
 
 .avatar {
   width: 30px;
@@ -144,16 +181,28 @@ const cycleWeek = computed(() => {
   color: var(--color-card);
   font-family: var(--font-num);
   font-weight: 600;
-  font-size: 12.5px;
+  font-size: 13px;
   display: grid;
   place-items: center;
   transition: transform var(--motion-fast) var(--easing-spring);
   flex: none;
 }
-.avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.avatar:hover { transform: scale(1.06); }
+.avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.avatar:hover {
+  transform: scale(1.06);
+}
 
-.menu-btn { display: none; color: var(--color-ink); min-width: var(--target-size); min-height: var(--target-size); }
+.menu-btn {
+  display: none;
+  color: var(--color-ink);
+  min-width: var(--target-size);
+  min-height: var(--target-size);
+}
 
 .gear-btn {
   display: none;
@@ -167,9 +216,15 @@ const cycleWeek = computed(() => {
   background: var(--color-card);
   color: var(--color-text-secondary);
   flex: none;
-  transition: color var(--motion-fast), border-color var(--motion-fast), background var(--motion-fast);
+  transition:
+    color var(--motion-fast),
+    border-color var(--motion-fast),
+    background var(--motion-fast);
 }
-.gear-btn:hover { color: var(--color-ink); border-color: var(--color-ink); }
+.gear-btn:hover {
+  color: var(--color-ink);
+  border-color: var(--color-ink);
+}
 .gear-btn.on {
   color: var(--color-accent-strong);
   background: var(--color-accent-soft);
@@ -177,20 +232,49 @@ const cycleWeek = computed(() => {
 }
 
 @media (max-width: 1099px) {
-  .topbar { margin-left: 0; padding: 0 var(--space-6); }
+  .topbar {
+    margin-left: 0;
+    padding: 0 var(--space-6);
+  }
   /* 抽屉在 1099px 就出现了，汉堡按钮必须同一档出现，否则 768–1099 之间没有任何导航入口 */
-  .menu-btn { display: grid; place-items: center; width: 32px; height: 32px; margin-left: -8px; }
-  .mark { display: block; }
+  .menu-btn {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    margin-left: -8px;
+  }
+  .mark {
+    display: block;
+  }
 }
 @media (max-width: 767px) {
-  .topbar { padding: 0 var(--space-4); gap: 10px; }
+  .topbar {
+    padding: 0 var(--space-4);
+    gap: 10px;
+  }
   /* 手机只剩合并底栏，不再有抽屉入口 */
-  .menu-btn { display: none; }
-  .mark { width: 18px; height: 18px; }
-  .lockup .micro { display: none; }
-  .brand-short { display: inline; }
-  .date { display: none; }
-  .avatar { display: none; }
-  .gear-btn { display: grid; }
+  .menu-btn {
+    display: none;
+  }
+  .mark {
+    width: 18px;
+    height: 18px;
+  }
+  .lockup .micro {
+    display: none;
+  }
+  .brand-short {
+    display: inline;
+  }
+  .date {
+    display: none;
+  }
+  .avatar {
+    display: none;
+  }
+  .gear-btn {
+    display: grid;
+  }
 }
 </style>

@@ -8,7 +8,9 @@
       class="animate-slide-in-up"
     >
       <template #actions>
-        <StatusBadge :variant="store.hasProfile ? 'success' : 'neutral'">{{ store.hasProfile ? '已建档' : '未建档' }}</StatusBadge>
+        <StatusBadge :variant="store.hasProfile ? 'success' : 'neutral'">{{
+          store.hasProfile ? '已建档' : '未建档'
+        }}</StatusBadge>
       </template>
     </PageHeader>
 
@@ -19,7 +21,9 @@
           <small>{{ profileLine }}</small>
           <em v-if="goalLine" class="goal-line">{{ goalLine }}</em>
         </div>
-        <RouterLink class="link" to="/onboarding">{{ store.hasProfile ? '修改档案' : '去建档' }} <ArrowRight :size="14" /></RouterLink>
+        <RouterLink class="link" to="/onboarding"
+          >{{ store.hasProfile ? '修改档案' : '去建档' }} <ArrowRight :size="14"
+        /></RouterLink>
       </div>
       <p class="fine">训练与饮食安排按档案生成；专项、周期与比赛目标等信息选填，填写后会纳入计划与负荷展示。</p>
     </BaseCard>
@@ -37,16 +41,17 @@
       </div>
 
       <template v-if="!syncState.apiEnabled">
-        <p class="fine">
-          当前为纯本机模式。账号与同步尚未启用，记录会保存在这台设备的浏览器中。
-        </p>
+        <p class="fine">当前为纯本机模式。账号与同步尚未启用，记录会保存在这台设备的浏览器中。</p>
       </template>
 
       <template v-else-if="!syncState.user">
         <SegmentedControl
           v-model="authMode"
           label="登录或注册"
-          :options="[{ value: 'login', label: '登录' }, { value: 'register', label: '注册' }]"
+          :options="[
+            { value: 'login', label: '登录' },
+            { value: 'register', label: '注册' }
+          ]"
         />
         <div class="fields">
           <label class="field">
@@ -55,7 +60,13 @@
           </label>
           <label class="field">
             <span class="field-label">密码（至少 8 位）</span>
-            <input v-model="authPassword" type="password" autocomplete="current-password" placeholder="至少 8 位" @keydown.enter.prevent="submitAuth" />
+            <input
+              v-model="authPassword"
+              type="password"
+              autocomplete="current-password"
+              placeholder="至少 8 位"
+              @keydown.enter.prevent="submitAuth"
+            />
           </label>
         </div>
         <p v-if="localRecordCount" class="fine">
@@ -65,7 +76,9 @@
           <BaseButton size="sm" :disabled="authBusy" @click="submitAuth">
             {{ authBusy ? '正在连接…' : authMode === 'login' ? '登录并同步' : '注册并同步' }}
           </BaseButton>
-          <BaseButton size="sm" variant="secondary" :disabled="authBusy" @click="startDeviceAccount">先用设备账号</BaseButton>
+          <BaseButton size="sm" variant="secondary" :disabled="authBusy" @click="startDeviceAccount"
+            >先用设备账号</BaseButton
+          >
         </div>
         <p v-if="authError" class="error" role="alert">{{ authError }}</p>
         <p class="fine">设备账号不需要邮箱密码，数据只归属这台设备；以后可以再注册正式账号。</p>
@@ -73,19 +86,34 @@
 
       <template v-else>
         <div class="sync-account">
-          <div><span>当前账号</span><strong>{{ syncState.user.type === 'anonymous' ? '设备账号' : '正式账号' }}</strong></div>
-          <div><span>用户 ID</span><code>{{ syncState.user.id.slice(0, 8) }}…</code></div>
-          <div><span>待上传</span><strong>{{ syncState.pending }} 条</strong></div>
-          <div><span>上次同步</span><strong>{{ syncState.lastSyncAt ? new Date(syncState.lastSyncAt).toLocaleString('zh-CN') : '尚未同步' }}</strong></div>
+          <div>
+            <span>当前账号</span><strong>{{ syncState.user.type === 'anonymous' ? '设备账号' : '正式账号' }}</strong>
+          </div>
+          <div>
+            <span>用户 ID</span><code>{{ syncState.user.id.slice(0, 8) }}…</code>
+          </div>
+          <div>
+            <span>待上传</span><strong>{{ syncState.pending }} 条</strong>
+          </div>
+          <div>
+            <span>上次同步</span
+            ><strong>{{
+              syncState.lastSyncAt ? new Date(syncState.lastSyncAt).toLocaleString('zh-CN') : '尚未同步'
+            }}</strong>
+          </div>
         </div>
         <div class="actions">
-          <BaseButton size="sm" :disabled="syncing" @click="syncNowUI">{{ syncing ? '同步中…' : '立即同步' }}</BaseButton>
+          <BaseButton size="sm" :disabled="syncing" @click="syncNowUI">{{
+            syncing ? '同步中…' : '立即同步'
+          }}</BaseButton>
           <BaseButton size="sm" variant="secondary" :disabled="syncing" @click="logoutAccount">退出登录</BaseButton>
         </div>
         <p v-if="syncState.error" class="error" role="alert">{{ syncState.error }}</p>
         <div v-if="syncState.user.type === 'anonymous'" class="bind-account">
           <strong>绑定正式账号</strong>
-          <p class="fine">绑定后设备账号会升级为正式账号，服务端已有记录随账号保留，不会复制或丢弃；绑定后也可以用这组邮箱/手机号和密码在其他设备登录。</p>
+          <p class="fine">
+            绑定后设备账号会升级为正式账号，服务端已有记录随账号保留，不会复制或丢弃；绑定后也可以用这组邮箱/手机号和密码在其他设备登录。
+          </p>
           <div class="fields">
             <label class="field">
               <span class="field-label">邮箱或手机号</span>
@@ -97,7 +125,9 @@
             </label>
           </div>
           <div class="actions">
-            <BaseButton size="sm" :disabled="bindBusy" @click="bindAccountUI">{{ bindBusy ? '绑定中…' : '绑定并保留现有数据' }}</BaseButton>
+            <BaseButton size="sm" :disabled="bindBusy" @click="bindAccountUI">{{
+              bindBusy ? '绑定中…' : '绑定并保留现有数据'
+            }}</BaseButton>
           </div>
           <p v-if="bindError" class="error" role="alert">{{ bindError }}</p>
         </div>
@@ -112,10 +142,21 @@
                     <summary>比较本机与服务端 v{{ item.latestPlan.version }}</summary>
                     <p>本机版本保留在当前计划中，采用服务端版本后仍可在历史中核对。</p>
                     <table class="conflict-table">
-                      <thead><tr><th>版本</th><th>安排</th></tr></thead>
+                      <thead>
+                        <tr>
+                          <th>版本</th>
+                          <th>安排</th>
+                        </tr>
+                      </thead>
                       <tbody>
-                        <tr><td>本机</td><td>{{ localConflictPlan(item) }}</td></tr>
-                        <tr><td>服务端 v{{ item.latestPlan.version }}</td><td>{{ describePlan(item.latestPlan) }}</td></tr>
+                        <tr>
+                          <td>本机</td>
+                          <td>{{ localConflictPlan(item) }}</td>
+                        </tr>
+                        <tr>
+                          <td>服务端 v{{ item.latestPlan.version }}</td>
+                          <td>{{ describePlan(item.latestPlan) }}</td>
+                        </tr>
                       </tbody>
                     </table>
                   </details>
@@ -128,7 +169,9 @@
               </div>
               <div v-if="!item.latestPlan" class="conflict-actions">
                 <button type="button" class="text-btn" @click="retryConflict(item)">重试</button>
-                <button v-if="item.kind !== 'profile'" type="button" class="text-btn" @click="resaveConflict(item)">另存为新记录</button>
+                <button v-if="item.kind !== 'profile'" type="button" class="text-btn" @click="resaveConflict(item)">
+                  另存为新记录
+                </button>
               </div>
             </li>
           </ul>
@@ -155,7 +198,9 @@
       <div class="llm-head">
         <div>
           <h2>模型接入</h2>
-          <p class="sub">留空就用服务端的内置模型；填了自己的接口就用你自己的。计划生成与照片食物识别共用这份配置，识别照片时模型必须支持图片输入。</p>
+          <p class="sub">
+            留空就用服务端的内置模型；填了自己的接口就用你自己的。计划生成与照片食物识别共用这份配置，识别照片时模型必须支持图片输入。
+          </p>
         </div>
         <StatusBadge :variant="llmReady ? 'success' : 'neutral'">{{ llmBadge }}</StatusBadge>
       </div>
@@ -164,13 +209,11 @@
         <template v-if="store.llmDefault.available">
           服务端默认模型：<b>{{ store.llmDefault.model }}</b>
         </template>
-        <template v-else>
-          服务端没有配置默认模型{{ hasCustom ? '' : '，需要自己填一个才能生成计划' }}。
-        </template>
+        <template v-else> 服务端没有配置默认模型{{ hasCustom ? '' : '，需要自己填一个才能生成计划' }}。 </template>
       </p>
       <p v-if="store.llmDefault.route === 'spa-fallback'" class="llm-default route-warn" role="alert">
-        /api/llm/status 返回了 HTML：线上函数入口没有接管 /api/*。
-        请确认 esa.jsonc 的 entry 指向 apps/api/llm.js，并在 ESA 重新发布函数；本地请用 npm run dev 或 npm run preview。
+        /api/llm/status 返回了 HTML：线上函数入口没有接管 /api/*。 请确认 esa.jsonc 的 entry 指向 apps/api/llm.js，并在
+        ESA 重新发布函数；本地请用 npm run dev 或 npm run preview。
       </p>
 
       <!-- 用哪个模型是偏好，不是清空：切到内置后，下面填的配置原样保留 -->
@@ -182,7 +225,7 @@
             { value: 'custom', label: '使用我填的接口' },
             { value: 'default', label: '使用内置模型', disabled: !store.llmDefault.available }
           ]"
-          @update:model-value="(value) => setPreference(value as 'custom' | 'default')"
+          @update:model-value="value => setPreference(value as 'custom' | 'default')"
         />
         <span v-if="usingBuiltin" class="pick-note">已切到内置；下面填的配置都还在，随时切回来</span>
         <span v-else-if="!hasCustom" class="pick-note warn">还没填接口，会先回退到内置模型</span>
@@ -212,7 +255,8 @@
       </div>
 
       <p class="fine">
-        浏览器直连第三方接口会被 CORS 拦掉，所以请求经同源 <code>/api/llm/chat</code> 转发：本地由 Vite 中间件，线上由阿里云 ESA 函数入口（<code>apps/api/llm.js</code>）。
+        浏览器直连第三方接口会被 CORS 拦掉，所以请求经同源 <code>/api/llm/chat</code> 转发：本地由 Vite
+        中间件，线上由阿里云 ESA 函数入口（<code>apps/api/llm.js</code>）。
         你自己的密钥只存在这台设备上，只在这次请求里经过同源代理，不写日志、不入库；
         服务端默认模型的密钥只存在于边缘函数环境变量里，不会下发到浏览器。两者都没有时，应用仍然按内置规则生成计划。
       </p>
@@ -224,35 +268,80 @@
 
     <BaseCard class="section animate-slide-in-up">
       <h2>隐私</h2>
-      <p class="sub">当前实现里，摄像头画面只在本机做姿态推理，不上传、也不落盘。下面的开关记录的是你的偏好。开启「保存动作数据」后，动作分析产生的关节角度、角速度、角加速度、归一化线速度与关键点坐标等派生数据会保存在本机 IndexedDB，用于回看角度与运动学曲线；画面与视频本身始终不保存。</p>
+      <p class="sub">
+        当前实现里，摄像头画面只在本机做姿态推理，不上传、也不落盘。下面的开关记录的是你的偏好。开启「保存动作数据」后，动作分析产生的关节角度、角速度、角加速度、归一化线速度与关键点坐标等派生数据会保存在本机
+        IndexedDB，用于回看角度与运动学曲线；画面与视频本身始终不保存。
+      </p>
 
       <label class="toggle">
-        <input type="checkbox" role="switch" :checked="store.privacy.cameraEnabled" @change="setPrivacy('cameraEnabled', ($event.target as HTMLInputElement).checked)" />
+        <input
+          type="checkbox"
+          role="switch"
+          :checked="store.privacy.cameraEnabled"
+          @change="setPrivacy('cameraEnabled', ($event.target as HTMLInputElement).checked)"
+        />
         <span class="tg"><i></i></span>
-        <span class="tlabel"><strong>允许使用摄像头跟练</strong><small>关闭后，跟练页只保留"演示回放"来源。</small></span>
+        <span class="tlabel"
+          ><strong>允许使用摄像头跟练</strong><small>关闭后，跟练页只保留"演示回放"来源。</small></span
+        >
       </label>
 
       <label class="toggle">
-        <input type="checkbox" role="switch" :checked="store.privacy.showEnergyEstimate" @change="setPrivacy('showEnergyEstimate', ($event.target as HTMLInputElement).checked)" />
+        <input
+          type="checkbox"
+          role="switch"
+          :checked="store.privacy.showEnergyEstimate"
+          @change="setPrivacy('showEnergyEstimate', ($event.target as HTMLInputElement).checked)"
+        />
         <span class="tg"><i></i></span>
-        <span class="tlabel"><strong>显示热量粗估</strong><small>默认关闭。开启后按"区间 + 来源"显示，依赖你填的份量与内置参考值（未与权威成分表核对），不作为营养建议。</small></span>
+        <span class="tlabel"
+          ><strong>显示热量粗估</strong
+          ><small
+            >默认关闭。开启后按"区间 +
+            来源"显示，依赖你填的份量与内置参考值（未与权威成分表核对），不作为营养建议。</small
+          ></span
+        >
       </label>
 
       <label class="toggle">
-        <input type="checkbox" role="switch" :checked="store.privacy.saveFoodPhotoLocally" @change="setPrivacy('saveFoodPhotoLocally', ($event.target as HTMLInputElement).checked)" />
+        <input
+          type="checkbox"
+          role="switch"
+          :checked="store.privacy.saveFoodPhotoLocally"
+          @change="setPrivacy('saveFoodPhotoLocally', ($event.target as HTMLInputElement).checked)"
+        />
         <span class="tg"><i></i></span>
-        <span class="tlabel"><strong>保存饮食照片（仅本机）</strong><small>开启后，拍照记录会保存 256px 缩略图，并把原图存到本机 IndexedDB，点缩略图即可查看原图；两者都不会进入 JSON/CSV 导出，但会占用本地磁盘。关闭后新记录只保留识别结果，已有照片不会自动删除。</small></span>
+        <span class="tlabel"
+          ><strong>保存饮食照片（仅本机）</strong
+          ><small
+            >开启后，拍照记录会保存 256px 缩略图，并把原图存到本机 IndexedDB，点缩略图即可查看原图；两者都不会进入
+            JSON/CSV 导出，但会占用本地磁盘。关闭后新记录只保留识别结果，已有照片不会自动删除。</small
+          ></span
+        >
       </label>
 
       <label class="toggle">
-        <input type="checkbox" role="switch" :checked="store.privacy.saveMotionSeriesLocally" @change="setPrivacy('saveMotionSeriesLocally', ($event.target as HTMLInputElement).checked)" />
+        <input
+          type="checkbox"
+          role="switch"
+          :checked="store.privacy.saveMotionSeriesLocally"
+          @change="setPrivacy('saveMotionSeriesLocally', ($event.target as HTMLInputElement).checked)"
+        />
         <span class="tg"><i></i></span>
-        <span class="tlabel"><strong>保存动作数据（仅本机）</strong><small>默认关闭。开启后保存关节角度、角速度、角加速度、归一化线速度与关键点坐标，用于回看角度/运动学曲线与长期对比；只存本机 IndexedDB，不同步、不进导出，删除分析记录时一起删除，最多保留 30 条或 90 天。画面与视频始终不保存。关闭后曲线只在当次会话内存中可用。</small></span>
+        <span class="tlabel"
+          ><strong>保存动作数据（仅本机）</strong
+          ><small
+            >默认关闭。开启后保存关节角度、角速度、角加速度、归一化线速度与关键点坐标，用于回看角度/运动学曲线与长期对比；只存本机
+            IndexedDB，不同步、不进导出，删除分析记录时一起删除，最多保留 30 条或 90
+            天。画面与视频始终不保存。关闭后曲线只在当次会话内存中可用。</small
+          ></span
+        >
       </label>
 
       <p class="fine">
         饮食拍照识别：使用上面「模型接入」里的配置（或服务端默认模型）时，拍照前会明确说明这张照片会发送到该服务并征得你的同意；
-        没有配置模型时使用本机模型，照片不上传。识别结果和可选的本机照片只在这台设备：开启时缩略图随记录保存，原图存 IndexedDB；关闭时只保留识别结果。
+        没有配置模型时使用本机模型，照片不上传。识别结果和可选的本机照片只在这台设备：开启时缩略图随记录保存，原图存
+        IndexedDB；关闭时只保留识别结果。
       </p>
 
       <div class="fields">
@@ -266,7 +355,9 @@
               :class="{ active: store.privacy.exportFormat === f.id }"
               :aria-pressed="store.privacy.exportFormat === f.id"
               @click="setPrivacy('exportFormat', f.id)"
-            >{{ f.label }}</button>
+            >
+              {{ f.label }}
+            </button>
           </div>
         </div>
       </div>
@@ -275,12 +366,27 @@
     <!-- 饮食反馈：规则检测保底，配置了模型才润色；默认开，时间可改 -->
     <BaseCard class="section animate-slide-in-up">
       <h2>饮食建议</h2>
-      <p class="sub">按当天已记条目的类别结构给提示（如主食占比偏高、蛋白质类缺失）。规则文案保底；配置了「模型接入」时会把建议润色得更口语。只做结构参考，不做营养诊断。</p>
+      <p class="sub">
+        按当天已记条目的类别结构给提示（如主食占比偏高、蛋白质类缺失）。规则文案保底；配置了「模型接入」时会把建议润色得更口语。只做结构参考，不做营养诊断。
+      </p>
 
       <label class="toggle">
-        <input type="checkbox" role="switch" :checked="dietSettings.enabled" @change="setDietFeedback('enabled', ($event.target as HTMLInputElement).checked)" />
+        <input
+          type="checkbox"
+          role="switch"
+          :checked="dietSettings.enabled"
+          @change="setDietFeedback('enabled', ($event.target as HTMLInputElement).checked)"
+        />
         <span class="tg"><i></i></span>
-        <span class="tlabel"><strong>开启饮食建议</strong><small>记录或修改餐食后即时提示，每条建议每天最多弹一次；{{ dietSettings.summaryTime }} 汇总一次全天。卡片上的「今日不再提醒」只关当天的弹出，卡片本身仍可查看。</small></span>
+        <span class="tlabel"
+          ><strong>开启饮食建议</strong
+          ><small
+            >记录或修改餐食后即时提示，每条建议每天最多弹一次；{{
+              dietSettings.summaryTime
+            }}
+            汇总一次全天。卡片上的「今日不再提醒」只关当天的弹出，卡片本身仍可查看。</small
+          ></span
+        >
       </label>
 
       <div class="fields">
@@ -295,18 +401,33 @@
           />
         </div>
       </div>
-      <p class="fine">当天正餐记不满 {{ DIET_THRESHOLDS.summaryMinMeals }} 餐时不生成全天结论；规则与阈值见饮食记录页卡片的版本标注。设置只写在本机。</p>
+      <p class="fine">
+        当天正餐记不满
+        {{ DIET_THRESHOLDS.summaryMinMeals }} 餐时不生成全天结论；规则与阈值见饮食记录页卡片的版本标注。设置只写在本机。
+      </p>
     </BaseCard>
 
     <!-- 语音播报（F19）：本机 speechSynthesis，零上传；默认关闭避免与读屏双声道 -->
     <BaseCard class="section animate-slide-in-up">
       <h2>语音播报</h2>
-      <p class="sub">用设备自带的中文音色播报组数、次数与休息计时，声音只在本机合成，不上传任何内容。默认关闭：开启后可能与读屏软件的提示同时发声，读屏用户建议保持关闭，页面文字提示始终可用。</p>
+      <p class="sub">
+        用设备自带的中文音色播报组数、次数与休息计时，声音只在本机合成，不上传任何内容。默认关闭：开启后可能与读屏软件的提示同时发声，读屏用户建议保持关闭，页面文字提示始终可用。
+      </p>
 
       <label class="toggle">
-        <input type="checkbox" role="switch" :checked="store.speech.enabled" @change="setSpeechEnabled(($event.target as HTMLInputElement).checked)" />
+        <input
+          type="checkbox"
+          role="switch"
+          :checked="store.speech.enabled"
+          @change="setSpeechEnabled(($event.target as HTMLInputElement).checked)"
+        />
         <span class="tg"><i></i></span>
-        <span class="tlabel"><strong>开启语音节奏播报</strong><small>只播"第 2 组开始""组间剩 5 秒""本组完成"这类节奏与计时，不做动作纠错，也不输出姿势安全结论。</small></span>
+        <span class="tlabel"
+          ><strong>开启语音节奏播报</strong
+          ><small
+            >只播"第 2 组开始""组间剩 5 秒""本组完成"这类节奏与计时，不做动作纠错，也不输出姿势安全结论。</small
+          ></span
+        >
       </label>
 
       <div class="fields speech-fields">
@@ -319,17 +440,27 @@
             @change="onVoiceChange"
           >
             <option v-if="!chineseVoices.length" value="">暂无可用中文音色</option>
-            <option v-for="v in chineseVoices" :key="v.voiceURI" :value="v.voiceURI">{{ v.name }}（{{ v.lang }}）</option>
+            <option v-for="v in chineseVoices" :key="v.voiceURI" :value="v.voiceURI">
+              {{ v.name }}（{{ v.lang }}）
+            </option>
           </select>
         </div>
         <div class="field">
           <span class="field-label">试听</span>
-          <BaseButton size="sm" variant="secondary" :disabled="!store.speech.enabled || !chineseVoices.length" @click="previewVoice">播一句试试</BaseButton>
+          <BaseButton
+            size="sm"
+            variant="secondary"
+            :disabled="!store.speech.enabled || !chineseVoices.length"
+            @click="previewVoice"
+            >播一句试试</BaseButton
+          >
         </div>
       </div>
 
       <p v-if="speechDegrade" class="fine">{{ speechDegrade }}</p>
-      <p v-else class="fine">没有枚举到音色、设备静音或浏览器不支持时，播报会静默跳过，不报错也不显示"已播报"；开关与音色选择保存在本机。</p>
+      <p v-else class="fine">
+        没有枚举到音色、设备静音或浏览器不支持时，播报会静默跳过，不报错也不显示"已播报"；开关与音色选择保存在本机。
+      </p>
     </BaseCard>
 
     <BaseCard class="section animate-slide-in-up">
@@ -343,14 +474,20 @@
           :class="{ active: store.themePref === t.id }"
           :aria-pressed="store.themePref === t.id"
           @click="store.setTheme(t.id)"
-        >{{ t.label }}</button>
+        >
+          {{ t.label }}
+        </button>
       </div>
-      <p v-if="store.themePref === 'system'" class="fine">系统当前是{{ systemDark ? '深色' : '浅色' }}，页面已跟着切换。</p>
+      <p v-if="store.themePref === 'system'" class="fine">
+        系统当前是{{ systemDark ? '深色' : '浅色' }}，页面已跟着切换。
+      </p>
     </BaseCard>
 
     <BaseCard class="section animate-slide-in-up">
       <h2>计划页完成样式</h2>
-      <p class="sub">在计划页点「标记完成」后，整行动作可以持续高亮，或加一条删除线。偏好只存在本机，不改写计划数据。</p>
+      <p class="sub">
+        在计划页点「标记完成」后，整行动作可以持续高亮，或加一条删除线。偏好只存在本机，不改写计划数据。
+      </p>
       <div class="chips" role="group" aria-label="计划页完成样式">
         <button
           v-for="s in completionStyles"
@@ -359,14 +496,19 @@
           :class="{ active: store.planCompletionStyle === s.id }"
           :aria-pressed="store.planCompletionStyle === s.id"
           @click="store.setPlanCompletionStyle(s.id)"
-        >{{ s.label }}</button>
+        >
+          {{ s.label }}
+        </button>
       </div>
     </BaseCard>
 
     <!-- 帮助：引导流只在首次进入时自动出现，这里给一个随时可用的重看入口 -->
     <BaseCard class="section animate-slide-in-up">
       <h2>帮助</h2>
-      <p class="sub">新手指引（四步，约 2 分钟）只在第一次进入时自动出现。想重看可以随时从这里重新进入；档案与完成标记都不会被清掉，进错了也能点「返回应用」直接退出。</p>
+      <p class="sub">
+        新手指引（四步，约 2
+        分钟）只在第一次进入时自动出现。想重看可以随时从这里重新进入；档案与完成标记都不会被清掉，进错了也能点「返回应用」直接退出。
+      </p>
       <div class="actions">
         <BaseButton variant="secondary" :icon="Compass" @click="replayOnboarding">重新查看新手指引</BaseButton>
       </div>
@@ -376,25 +518,45 @@
     <!-- 安装 App：把本站装到手机；安卓下载 APK 直链，iOS 走添加到主屏幕 -->
     <BaseCard class="section animate-slide-in-up">
       <h2>安装 App</h2>
-      <p class="sub">把两仪装到手机，后台提醒与摄像头跟练更稳。安卓下载安装包，iPhone / iPad 用 Safari 添加到主屏幕；网页与 App 数据可在登录同一账号后同步。</p>
+      <p class="sub">
+        把两仪装到手机，后台提醒与摄像头跟练更稳。安卓下载安装包，iPhone / iPad 用 Safari 添加到主屏幕；网页与 App
+        数据可在登录同一账号后同步。
+      </p>
       <div class="actions">
         <BaseButton :icon="Smartphone" @click="installOpen = true">安装到手机</BaseButton>
       </div>
-      <p class="fine">点开后是本站的弹窗，里面说明各平台怎么装；真正的文件下载或系统安装确认由浏览器 / 手机系统完成。</p>
+      <p class="fine">
+        点开后是本站的弹窗，里面说明各平台怎么装；真正的文件下载或系统安装确认由浏览器 / 手机系统完成。
+      </p>
     </BaseCard>
 
     <BaseCard class="section animate-slide-in-up">
       <h2>我的数据</h2>
       <div class="stats">
-        <div class="stat"><span>训练记录</span><b>{{ store.sessions.length }}</b></div>
-        <div class="stat"><span>餐食记录</span><b>{{ store.meals.length }}</b></div>
-        <div class="stat"><span>缺 RPE 的训练</span><b>{{ rpeMissing }}</b></div>
-        <div class="stat"><span>localStorage 占用</span><b>{{ sizeKb }} KB</b></div>
+        <div class="stat">
+          <span>训练记录</span><b>{{ store.sessions.length }}</b>
+        </div>
+        <div class="stat">
+          <span>餐食记录</span><b>{{ store.meals.length }}</b>
+        </div>
+        <div class="stat">
+          <span>缺 RPE 的训练</span><b>{{ rpeMissing }}</b>
+        </div>
+        <div class="stat">
+          <span>localStorage 占用</span><b>{{ sizeKb }} KB</b>
+        </div>
       </div>
-      <p class="sub">导出会把档案、训练与餐食按下面的格式写到本机下载目录，不经过任何服务器。JSON 会包含已保存的照片缩略图，但不包含 IndexedDB 里的原图；CSV 不包含图片。登录后也可以让服务端生成导出作业，文件同样可被表格软件打开。</p>
+      <p class="sub">
+        导出会把档案、训练与餐食按下面的格式写到本机下载目录，不经过任何服务器。JSON 会包含已保存的照片缩略图，但不包含
+        IndexedDB 里的原图；CSV 不包含图片。登录后也可以让服务端生成导出作业，文件同样可被表格软件打开。
+      </p>
       <div class="actions">
-        <BaseButton :icon="Download" @click="exportData(store.privacy.exportFormat)">导出 {{ store.privacy.exportFormat === 'json' ? 'JSON' : 'CSV' }}</BaseButton>
-        <BaseButton v-if="syncState.user" variant="secondary" :disabled="remoteExporting" @click="exportRemoteData">{{ remoteExporting ? '服务端生成中…' : '服务端导出 CSV' }}</BaseButton>
+        <BaseButton :icon="Download" @click="exportData(store.privacy.exportFormat)"
+          >导出 {{ store.privacy.exportFormat === 'json' ? 'JSON' : 'CSV' }}</BaseButton
+        >
+        <BaseButton v-if="syncState.user" variant="secondary" :disabled="remoteExporting" @click="exportRemoteData">{{
+          remoteExporting ? '服务端生成中…' : '服务端导出 CSV'
+        }}</BaseButton>
       </div>
       <p v-if="exportError" class="error" role="alert">{{ exportError }}</p>
       <p v-if="remoteError" class="error" role="alert">{{ remoteError }}</p>
@@ -402,13 +564,20 @@
 
     <BaseCard class="section danger animate-slide-in-up">
       <h2>清除全部数据</h2>
-      <p class="sub">删除档案、全部训练与餐食记录，并清空本机存储。此操作不可撤销。登录状态下会先清除服务端数据，再清本机；两步都成功才提示完成。</p>
+      <p class="sub">
+        删除档案、全部训练与餐食记录，并清空本机存储。此操作不可撤销。登录状态下会先清除服务端数据，再清本机；两步都成功才提示完成。
+      </p>
       <template v-if="!confirming">
-        <BaseButton variant="danger" :icon="Trash2" :disabled="!hasData && !syncState.user" @click="confirming = true">清除全部数据</BaseButton>
+        <BaseButton variant="danger" :icon="Trash2" :disabled="!hasData && !syncState.user" @click="confirming = true"
+          >清除全部数据</BaseButton
+        >
         <p v-if="!hasData && !syncState.user" class="fine">现在没有任何可清除的记录。</p>
       </template>
       <div v-else class="confirm">
-        <p><strong>确认删除 {{ store.sessions.length }} 条训练与 {{ store.meals.length }} 条餐食记录？</strong>{{ syncState.user ? '服务端账号里的同一份数据也会被删除。' : '导出后再清会更稳妥。' }}</p>
+        <p>
+          <strong>确认删除 {{ store.sessions.length }} 条训练与 {{ store.meals.length }} 条餐食记录？</strong
+          >{{ syncState.user ? '服务端账号里的同一份数据也会被删除。' : '导出后再清会更稳妥。' }}
+        </p>
         <div class="actions">
           <BaseButton variant="ghost" @click="confirming = false">取消</BaseButton>
           <BaseButton variant="danger" :icon="Trash2" @click="wipe">确认清除</BaseButton>
@@ -426,7 +595,9 @@
           <p><strong>确认永久删除这个账号？</strong>服务端数据与本机数据都会删除，不能撤销。</p>
           <div class="actions">
             <BaseButton variant="ghost" @click="deleteConfirming = false">取消</BaseButton>
-            <BaseButton variant="danger" :icon="Trash2" :disabled="deletingAccount" @click="deleteAccount">{{ deletingAccount ? '删除中…' : '确认删除账号' }}</BaseButton>
+            <BaseButton variant="danger" :icon="Trash2" :disabled="deletingAccount" @click="deleteAccount">{{
+              deletingAccount ? '删除中…' : '确认删除账号'
+            }}</BaseButton>
           </div>
         </div>
         <p v-if="accountError" class="error" role="alert">{{ accountError }}</p>
@@ -515,10 +686,15 @@ const syncBadge = computed(() => {
 })
 
 function describePlan(plan: Plan): string {
-  return plan.items.map((item) => `${item.date} ${item.exerciseName} ${item.plannedSets ?? '—'}组 × ${item.plannedReps ?? '—'}次 / ${item.plannedDuration ?? '—'}分钟`).join('；')
+  return plan.items
+    .map(
+      item =>
+        `${item.date} ${item.exerciseName} ${item.plannedSets ?? '—'}组 × ${item.plannedReps ?? '—'}次 / ${item.plannedDuration ?? '—'}分钟`
+    )
+    .join('；')
 }
 function localConflictPlan(conflict: SyncConflict): string {
-  const local = store.plans.find((plan) => (plan.clientId ?? plan.id) === conflict.clientId)
+  const local = store.plans.find(plan => (plan.clientId ?? plan.id) === conflict.clientId)
   return local ? `v${local.version}：${describePlan(local)}` : '见计划历史'
 }
 function adoptPlan(conflict: SyncConflict) {
@@ -576,7 +752,13 @@ const hasCustom = computed(() => isLlmReady(llmForm.value))
 const llmReady = computed(() => canUseLlm(llmForm.value, store.llmDefault))
 const usingBuiltin = computed(() => usingDefault(llmForm.value))
 const llmBadge = computed(() =>
-  usingBuiltin.value ? (store.llmDefault.available ? '内置模型' : '未配置') : hasCustom.value ? '自己的接口' : '接口未填'
+  usingBuiltin.value
+    ? store.llmDefault.available
+      ? '内置模型'
+      : '未配置'
+    : hasCustom.value
+      ? '自己的接口'
+      : '接口未填'
 )
 const testingLlm = ref(false)
 const llmMsg = ref('')
@@ -602,9 +784,7 @@ function setPreference(preference: 'custom' | 'default') {
   store.setLlmPreference(preference)
   llmForm.value = { ...store.llmConfig }
   llmMsgBad.value = false
-  llmMsg.value = preference === 'default'
-    ? '已切到内置模型；你填的配置仍然保留'
-    : '已切回你自己的接口'
+  llmMsg.value = preference === 'default' ? '已切到内置模型；你填的配置仍然保留' : '已切回你自己的接口'
 }
 
 async function runTest() {
@@ -624,7 +804,8 @@ async function runTest() {
 
 const systemDark = ref(typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)').matches : false)
 
-const profileLine = computed(() => {  const p = store.userProfile
+const profileLine = computed(() => {
+  const p = store.userProfile
   if (!p) return '还没有档案，可以先建档再看推荐说明。'
   const bits = [displayName(p.nickname), p.goal, p.experience].filter(Boolean)
   // 身体数据只并列展示，不做任何评价
@@ -711,27 +892,94 @@ function csvCell(value: unknown): string {
 }
 
 function toCsv(): string {
-  const head = ['类别', '日期', '时间', '名称', '类型或类别', '时长分钟', '距离米', '次数', '组数', '单位', 'RPE', '负荷', '不适', '状态', '备注']
+  const head = [
+    '类别',
+    '日期',
+    '时间',
+    '名称',
+    '类型或类别',
+    '时长分钟',
+    '距离米',
+    '次数',
+    '组数',
+    '单位',
+    'RPE',
+    '负荷',
+    '不适',
+    '状态',
+    '备注'
+  ]
   const rows = [
     ...store.sessions.map(s => [
-      '训练', s.date, s.createdAt.slice(11, 16), s.exerciseName, s.type,
-      s.actualDuration ?? '', s.actualDistance ?? '', s.actualReps ?? '', s.actualSets ?? '', '',
-      s.rpe ?? '未记录', s.rpe === null || !s.actualDuration ? '未计入' : Math.round(s.actualDuration * s.rpe),
-      s.discomfort ? '是' : '否', s.completionStatus, s.notes ?? ''
+      '训练',
+      s.date,
+      s.createdAt.slice(11, 16),
+      s.exerciseName,
+      s.type,
+      s.actualDuration ?? '',
+      s.actualDistance ?? '',
+      s.actualReps ?? '',
+      s.actualSets ?? '',
+      '',
+      s.rpe ?? '未记录',
+      s.rpe === null || !s.actualDuration ? '未计入' : Math.round(s.actualDuration * s.rpe),
+      s.discomfort ? '是' : '否',
+      s.completionStatus,
+      s.notes ?? ''
     ]),
-    ...store.meals.flatMap(m => m.items.map(i => [
-      // 餐食的量写在"次数/数量"列、单位写在"单位"列，其余数值列留空
-      '餐食', m.date, m.time, i.foodName, i.category,
-      '', '', i.portionSize ?? '', '', i.portionUnit ?? '', '', '', '', m.completeness, i.source === 'photo' ? '照片识别候选，已由用户确认' : ''
-    ])),
-    ...store.plans.flatMap(p => p.items.map(i => [
-      '计划', i.date, '', i.exerciseName, i.type,
-      i.plannedDuration ?? '', i.plannedDistance ?? '', i.plannedReps ?? '', i.plannedSets ?? '', '',
-      '', '', '', i.completed ? '已完成' : '待完成', p.reason
-    ])),
+    ...store.meals.flatMap(m =>
+      m.items.map(i => [
+        // 餐食的量写在"次数/数量"列、单位写在"单位"列，其余数值列留空
+        '餐食',
+        m.date,
+        m.time,
+        i.foodName,
+        i.category,
+        '',
+        '',
+        i.portionSize ?? '',
+        '',
+        i.portionUnit ?? '',
+        '',
+        '',
+        '',
+        m.completeness,
+        i.source === 'photo' ? '照片识别候选，已由用户确认' : ''
+      ])
+    ),
+    ...store.plans.flatMap(p =>
+      p.items.map(i => [
+        '计划',
+        i.date,
+        '',
+        i.exerciseName,
+        i.type,
+        i.plannedDuration ?? '',
+        i.plannedDistance ?? '',
+        i.plannedReps ?? '',
+        i.plannedSets ?? '',
+        '',
+        '',
+        '',
+        '',
+        i.completed ? '已完成' : '待完成',
+        p.reason
+      ])
+    ),
     ...store.analyses.map(a => [
-      '分析', a.date, '', a.exerciseName, a.action,
-      '', '', '', '', '', '', '', '',
+      '分析',
+      a.date,
+      '',
+      a.exerciseName,
+      a.action,
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
       a.status === 'low-confidence' ? '低置信度' : '完成',
       `视角 ${a.view === 'side' ? '侧面' : a.view === 'oblique' ? '斜侧' : '正面'}｜${a.findings.length} 项关注`
     ])
@@ -789,7 +1037,12 @@ async function startDeviceAccount() {
   authBusy.value = true
   try {
     await deviceLogin()
-    store.showToast({ type: 'success', title: '设备账号已启用', message: '数据会归属这台设备，并可同步到服务端', duration: 3000 })
+    store.showToast({
+      type: 'success',
+      title: '设备账号已启用',
+      message: '数据会归属这台设备，并可同步到服务端',
+      duration: 3000
+    })
   } catch (error) {
     authError.value = errorMessage(error)
   } finally {
@@ -803,7 +1056,12 @@ async function syncNowUI() {
   if (syncState.error) {
     store.showToast({ type: 'warning', title: '同步未完成', message: syncState.error, duration: 4000 })
   } else {
-    store.showToast({ type: 'success', title: '已同步', message: syncState.pending ? `仍有 ${syncState.pending} 条待补传` : '本机与服务端已对齐', duration: 2500 })
+    store.showToast({
+      type: 'success',
+      title: '已同步',
+      message: syncState.pending ? `仍有 ${syncState.pending} 条待补传` : '本机与服务端已对齐',
+      duration: 2500
+    })
   }
 }
 
@@ -847,7 +1105,12 @@ async function bindAccountUI() {
   try {
     await bindAccount(authIdentifier.value, authPassword.value)
     authPassword.value = ''
-    store.showToast({ type: 'success', title: '已绑定正式账号', message: '设备账号与现有记录已升级，不会搬家', duration: 3000 })
+    store.showToast({
+      type: 'success',
+      title: '已绑定正式账号',
+      message: '设备账号与现有记录已升级，不会搬家',
+      duration: 3000
+    })
   } catch (error) {
     bindError.value = errorMessage(error)
   } finally {
@@ -876,7 +1139,12 @@ async function exportRemoteData() {
   try {
     const { blob, filename } = await exportRemote('csv')
     downloadBlob(filename, blob)
-    store.showToast({ type: 'success', title: '服务端导出已下载', message: '文件由服务端作业生成，表格软件可直接打开', duration: 2500 })
+    store.showToast({
+      type: 'success',
+      title: '服务端导出已下载',
+      message: '文件由服务端作业生成，表格软件可直接打开',
+      duration: 2500
+    })
   } catch (error) {
     remoteError.value = `服务端导出失败：${errorMessage(error)}`
   } finally {
@@ -937,81 +1205,445 @@ async function wipe() {
 </script>
 
 <style scoped>
-.page-wrap{max-width:var(--page-max-width);margin:auto}
+.page-wrap {
+  max-width: var(--page-max-width);
+  margin: auto;
+}
 /* 单栏设置页：卡片直接铺满统一容器，不再在容器里再收一层，避免右侧留一条空白 */
-.section{padding:22px;margin-bottom:14px}
-.section h2{font-size:17px;margin-bottom:6px}
-.sub{max-width:780px;font-size:12px;color:var(--color-text-muted);line-height:1.7;margin:0 0 14px}
-.row-line{display:flex;align-items:center;justify-content:space-between;gap:14px;padding-top:14px;border-top:1px solid var(--color-divider)}
+.section {
+  padding: 22px;
+  margin-bottom: 14px;
+}
+.section h2 {
+  font-size: 18px;
+  margin-bottom: 6px;
+}
+.sub {
+  max-width: 780px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  line-height: 1.7;
+  margin: 0 0 14px;
+}
+.row-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-divider);
+}
 /* 档案只做一张紧凑的单行卡：标题 + 摘要 + 修改入口，不再套一层同名标题 */
-.profile-row{padding-top:0;border-top:0}
-.profile-card .fine{margin-top:10px}
-.row-line strong{display:block;font-size:13px;color:var(--color-ink)}
-.row-line small{display:block;font-size:12px;color:var(--color-text-secondary);margin-top:3px}
-.link{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:600;color:var(--color-accent);white-space:nowrap}
-.toggle{display:flex;align-items:flex-start;gap:12px;padding:12px 0;border-bottom:1px solid var(--color-divider);cursor:pointer}
-.toggle input{position:absolute;opacity:0;width:1px;height:1px}
-.tg{width:42px;height:24px;border-radius:999px;background:var(--color-border);flex:none;padding:3px;transition:background var(--motion-base) var(--easing-ease-out)}
-.tg i{display:block;width:18px;height:18px;border-radius:50%;background:var(--surface-field);box-shadow:var(--shadow-sm);transition:transform var(--motion-base) var(--easing-spring)}
-.toggle input:checked+.tg{background:var(--color-accent)}
-.toggle input:checked+.tg i{transform:translateX(18px)}
-.toggle input:focus-visible+.tg{outline:2px solid var(--color-accent);outline-offset:2px}
-.tlabel strong{display:block;font-size:13px;color:var(--color-ink)}
-.tlabel small{display:block;font-size:12px;color:var(--color-text-muted);margin-top:3px;line-height:1.6}
-.fields{display:grid;grid-template-columns:1fr 1.3fr;gap:16px;margin-top:16px}
-.field{display:block}
-.field-label{display:block;font-size:12px;color:var(--color-text-muted);margin-bottom:7px}
-.field input{width:100%;padding:11px 13px;border:1px solid var(--color-border);border-radius:12px;font-size:14px;font-family:inherit;color:var(--color-ink);background:var(--surface-field)}
-.field select{width:100%;padding:11px 13px;border:1px solid var(--color-border);border-radius:12px;font-size:14px;font-family:inherit;color:var(--color-ink);background:var(--surface-field)}
-.field select:disabled{opacity:.5;cursor:not-allowed}
-.speech-fields{align-items:end}
-.chips{display:flex;flex-wrap:wrap;gap:8px}
-.chip{padding:9px 14px;border-radius:999px;font-size:12px;font-weight:600;color:var(--color-text-secondary);background:var(--color-neutral-soft);transition:all var(--motion-fast)}
-.chip:hover{transform:translateY(-1px);box-shadow:var(--shadow-sm)}
-.chip.active{background:var(--color-accent);color:var(--color-on-accent)}
-.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
-.stat{padding:14px;border-radius:14px;background:var(--color-neutral-soft)}
-.stat span{display:block;font-size:11px;color:var(--color-text-muted)}
-.stat b{display:block;font-size:20px;color:var(--color-ink);margin-top:4px}
-.actions{display:flex;gap:10px;flex-wrap:wrap}
-.actions :deep(button){width:auto;padding:0 20px}
-.error{font-size:13px;color:var(--color-danger);background:var(--color-danger-soft);border-radius:11px;padding:10px 13px;margin:12px 0 0}
-.fine{max-width:820px;font-size:11px;color:var(--color-text-muted);margin:8px 0 0;line-height:1.6}
-.confirm{padding:16px;border-radius:14px;background:var(--color-danger-soft);border:1px solid var(--color-danger)}
-.confirm p{font-size:13px;color:var(--color-danger);margin:0 0 12px;line-height:1.7}
-.section.danger h2{color:var(--color-danger)}
-.foot{font-size:11px;color:var(--color-text-muted);text-align:center;margin:16px 0 0}
-.site-beian{font-size:11px;color:var(--color-text-muted);text-align:center;margin:6px 0 2px;letter-spacing:.02em}
-.site-beian a{color:inherit;text-decoration:none;border-bottom:1px solid transparent;transition:color var(--motion-fast) var(--easing-ease-out),border-color var(--motion-fast) var(--easing-ease-out)}
-.site-beian a:hover,.site-beian a:focus-visible{color:var(--color-accent);border-bottom-color:var(--color-accent-line);outline:none}
-@media(max-width:767px){.fields,.stats{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}.actions :deep(button){width:100%}}
-.llm-pick{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 14px}
-.pick-note{font-size:11.5px;color:var(--color-text-muted)}
-.pick-note.warn{color:var(--color-caution)}
-.llm-default{font-size:12px;color:var(--color-text-secondary);margin:-4px 0 14px;line-height:1.6}
-.llm-default b{font-family:var(--font-num);color:var(--color-accent)}
-.llm-default.dim{color:var(--color-text-muted)}
-.llm-default.route-warn{color:var(--color-caution);background:var(--color-caution-soft);padding:9px 11px;border-radius:var(--radius-sm);margin-top:-6px}
-.llm-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:14px}
-.llm-head h2{margin:0}
-.llm-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px}
-.llm-msg{font-size:12px;color:var(--color-text-muted);line-height:1.6}
-.llm-msg.bad{color:var(--color-danger)}
-.fine code{font-family:var(--font-mono);font-size:11.5px;background:var(--color-neutral-soft);padding:1px 5px;border-radius:4px}
-.sync-account{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}
-.sync-account>div{padding:10px 12px;border-radius:var(--radius-sm);background:var(--color-neutral-soft);display:grid;gap:3px}
-.sync-account span{font-size:10.5px;color:var(--color-text-muted)}
-.sync-account strong,.sync-account code{font-size:12.5px;color:var(--color-ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sync-conflicts{margin-top:14px;padding:11px 13px;border-radius:var(--radius-sm);background:var(--color-caution-soft);border:1px solid var(--color-caution)}
-.sync-conflicts>strong{display:block;font-size:12.5px;color:var(--color-caution);margin-bottom:6px}
-.sync-conflicts ul{margin:0;padding:0;list-style:none;display:grid;gap:6px}
-.sync-conflicts li{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;color:var(--color-text-secondary);line-height:1.5}
-.sync-conflicts li>div{min-width:0;overflow-wrap:anywhere}
-.conflict-actions{display:flex;flex-direction:column;gap:2px;align-items:flex-end}
-.foreign-data{margin-top:12px;padding:10px 12px;border-radius:var(--radius-sm);background:var(--color-neutral-soft);color:var(--color-text-secondary);font-size:12.5px;line-height:1.6}
-.conflict-table{width:100%;border-collapse:collapse;margin:8px 0}
-.conflict-table th,.conflict-table td{padding:6px;text-align:left;vertical-align:top;border:1px solid var(--color-border);overflow-wrap:anywhere}
-.account-danger{margin-top:18px;padding-top:16px;border-top:1px solid var(--color-border)}
-.account-danger h3{font-size:14px;color:var(--color-danger);margin:0 0 6px}
-@media(max-width:767px){.sync-account{grid-template-columns:1fr 1fr}}
+.profile-row {
+  padding-top: 0;
+  border-top: 0;
+}
+.profile-card .fine {
+  margin-top: 10px;
+}
+.row-line strong {
+  display: block;
+  font-size: 13px;
+  color: var(--color-ink);
+}
+.row-line small {
+  display: block;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  margin-top: 3px;
+}
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-accent);
+  white-space: nowrap;
+}
+.toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--color-divider);
+  cursor: pointer;
+}
+.toggle input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.tg {
+  width: 42px;
+  height: 24px;
+  border-radius: var(--radius-pill);
+  background: var(--color-border);
+  flex: none;
+  padding: 3px;
+  transition: background var(--motion-base) var(--easing-ease-out);
+}
+.tg i {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--surface-field);
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--motion-base) var(--easing-spring);
+}
+.toggle input:checked + .tg {
+  background: var(--color-accent);
+}
+.toggle input:checked + .tg i {
+  transform: translateX(18px);
+}
+.toggle input:focus-visible + .tg {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.tlabel strong {
+  display: block;
+  font-size: 13px;
+  color: var(--color-ink);
+}
+.tlabel small {
+  display: block;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  margin-top: 3px;
+  line-height: 1.6;
+}
+.fields {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr;
+  gap: 16px;
+  margin-top: 16px;
+}
+.field {
+  display: block;
+}
+.field-label {
+  display: block;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  margin-bottom: 7px;
+}
+.field input {
+  width: 100%;
+  padding: 11px 13px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  font-size: 14px;
+  font-family: inherit;
+  color: var(--color-ink);
+  background: var(--surface-field);
+}
+.field select {
+  width: 100%;
+  padding: 11px 13px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  font-size: 14px;
+  font-family: inherit;
+  color: var(--color-ink);
+  background: var(--surface-field);
+}
+.field select:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.speech-fields {
+  align-items: end;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chip {
+  padding: 9px 14px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  background: var(--color-neutral-soft);
+  transition: all var(--motion-fast);
+}
+.chip:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-sm);
+}
+.chip.active {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.stat {
+  padding: 14px;
+  border-radius: var(--radius-xl);
+  background: var(--color-neutral-soft);
+}
+.stat span {
+  display: block;
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+.stat b {
+  display: block;
+  font-size: 22px;
+  color: var(--color-ink);
+  margin-top: 4px;
+}
+.actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.actions :deep(button) {
+  width: auto;
+  padding: 0 20px;
+}
+.error {
+  font-size: 13px;
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
+  border-radius: var(--radius-md);
+  padding: 10px 13px;
+  margin: 12px 0 0;
+}
+.fine {
+  max-width: 820px;
+  font-size: 11px;
+  color: var(--color-text-muted);
+  margin: 8px 0 0;
+  line-height: 1.6;
+}
+.confirm {
+  padding: 16px;
+  border-radius: var(--radius-xl);
+  background: var(--color-danger-soft);
+  border: 1px solid var(--color-danger);
+}
+.confirm p {
+  font-size: 13px;
+  color: var(--color-danger);
+  margin: 0 0 12px;
+  line-height: 1.7;
+}
+.section.danger h2 {
+  color: var(--color-danger);
+}
+.foot {
+  font-size: 11px;
+  color: var(--color-text-muted);
+  text-align: center;
+  margin: 16px 0 0;
+}
+.site-beian {
+  font-size: 11px;
+  color: var(--color-text-muted);
+  text-align: center;
+  margin: 6px 0 2px;
+  letter-spacing: var(--tracking-normal);
+}
+.site-beian a {
+  color: inherit;
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition:
+    color var(--motion-fast) var(--easing-ease-out),
+    border-color var(--motion-fast) var(--easing-ease-out);
+}
+.site-beian a:hover,
+.site-beian a:focus-visible {
+  color: var(--color-accent);
+  border-bottom-color: var(--color-accent-line);
+  outline: none;
+}
+@media (max-width: 767px) {
+  .fields,
+  .stats {
+    grid-template-columns: 1fr;
+  }
+  .stats {
+    grid-template-columns: 1fr 1fr;
+  }
+  .actions :deep(button) {
+    width: 100%;
+  }
+}
+.llm-pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 0 0 14px;
+}
+.pick-note {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+.pick-note.warn {
+  color: var(--color-caution);
+}
+.llm-default {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  margin: -4px 0 14px;
+  line-height: 1.6;
+}
+.llm-default b {
+  font-family: var(--font-num);
+  color: var(--color-accent);
+}
+.llm-default.dim {
+  color: var(--color-text-muted);
+}
+.llm-default.route-warn {
+  color: var(--color-caution);
+  background: var(--color-caution-soft);
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  margin-top: -6px;
+}
+.llm-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+.llm-head h2 {
+  margin: 0;
+}
+.llm-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+.llm-msg {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  line-height: 1.6;
+}
+.llm-msg.bad {
+  color: var(--color-danger);
+}
+.fine code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  background: var(--color-neutral-soft);
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+}
+.sync-account {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+.sync-account > div {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--color-neutral-soft);
+  display: grid;
+  gap: 3px;
+}
+.sync-account span {
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+.sync-account strong,
+.sync-account code {
+  font-size: 13px;
+  color: var(--color-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sync-conflicts {
+  margin-top: 14px;
+  padding: 11px 13px;
+  border-radius: var(--radius-sm);
+  background: var(--color-caution-soft);
+  border: 1px solid var(--color-caution);
+}
+.sync-conflicts > strong {
+  display: block;
+  font-size: 13px;
+  color: var(--color-caution);
+  margin-bottom: 6px;
+}
+.sync-conflicts ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+.sync-conflicts li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  line-height: 1.5;
+}
+.sync-conflicts li > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.conflict-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-end;
+}
+.foreign-data {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--color-neutral-soft);
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.conflict-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8px 0;
+}
+.conflict-table th,
+.conflict-table td {
+  padding: 6px;
+  text-align: left;
+  vertical-align: top;
+  border: 1px solid var(--color-border);
+  overflow-wrap: anywhere;
+}
+.account-danger {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-border);
+}
+.account-danger h3 {
+  font-size: 14px;
+  color: var(--color-danger);
+  margin: 0 0 6px;
+}
+@media (max-width: 767px) {
+  .sync-account {
+    grid-template-columns: 1fr 1fr;
+  }
+}
 </style>

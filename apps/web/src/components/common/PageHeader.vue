@@ -38,30 +38,31 @@ import PoleMark from '@/components/poles/PoleMark.vue'
  * pole="neutral" 时退成站内原有的小方块 + 英文栏目名（如 SETTINGS），不新造「中性」字样。
  * flush：页面容器自带 gap 时不要再叠页头下边距。
  */
-const props = withDefaults(defineProps<{
-  title: string
-  subtitle?: string
-  pole?: 'movement' | 'nutrition' | 'neutral'
-  /** 覆盖顶部小标签；中性页建议传归属名，如 SETTINGS / PROFILE / REPORT / LIBRARY */
-  label?: string
-  /** 标题与主副标之间的一行大写小标（如 ANALYSIS · 训练后复盘） */
-  kicker?: string
-  flush?: boolean
-}>(), {
-  subtitle: '',
-  pole: 'neutral',
-  label: '',
-  kicker: '',
-  flush: false
-})
+const props = withDefaults(
+  defineProps<{
+    title: string
+    subtitle?: string
+    pole?: 'movement' | 'nutrition' | 'neutral'
+    /** 覆盖顶部小标签；中性页建议传归属名，如 SETTINGS / PROFILE / REPORT / LIBRARY */
+    label?: string
+    /** 标题与主副标之间的一行大写小标（如 ANALYSIS · 训练后复盘） */
+    kicker?: string
+    flush?: boolean
+  }>(),
+  {
+    subtitle: '',
+    pole: 'neutral',
+    label: '',
+    kicker: '',
+    flush: false
+  }
+)
 
-const labelText = computed(() => props.label || (
-  props.pole === 'movement'
-    ? '左极 · MOVEMENT'
-    : props.pole === 'nutrition'
-      ? '右极 · NUTRITION'
-      : ''
-))
+const labelText = computed(
+  () =>
+    props.label ||
+    (props.pole === 'movement' ? '左极 · MOVEMENT' : props.pole === 'nutrition' ? '右极 · NUTRITION' : '')
+)
 </script>
 
 <style scoped>
@@ -73,9 +74,15 @@ const labelText = computed(() => props.label || (
   padding: 2px 2px 10px;
   margin: 0 0 12px;
 }
-.ph.ph-flush { margin-bottom: 0; }
-.ph.pole-movement { --ph-accent: var(--pole-movement); }
-.ph.pole-nutrition { --ph-accent: var(--pole-nutrition); }
+.ph.ph-flush {
+  margin-bottom: 0;
+}
+.ph.pole-movement {
+  --ph-accent: var(--pole-movement);
+}
+.ph.pole-nutrition {
+  --ph-accent: var(--pole-nutrition);
+}
 
 .ph-id {
   grid-column: 1;
@@ -85,28 +92,41 @@ const labelText = computed(() => props.label || (
   gap: 9px;
   min-width: 0;
 }
-.ph-mark { width: 30px; height: 30px; flex: none; }
-.ph-copy { min-width: 0; }
+.ph-mark {
+  width: 30px;
+  height: 30px;
+  flex: none;
+}
+.ph-copy {
+  min-width: 0;
+}
 
 /* 运动/饮食页：极色身份标签；中性页沿用站内「旋转小方块 + 英文栏目名」 */
 .ph-label {
   display: inline-flex;
   align-items: center;
   font-family: var(--font-num);
-  font-size: 8.5px;
+  font-size: 9px;
   font-weight: 600;
-  letter-spacing: 0.14em;
+  letter-spacing: var(--tracking-eyebrow);
   color: var(--color-text-muted);
   white-space: nowrap;
 }
-.pole-movement .ph-label { color: var(--pole-movement-strong); }
-.pole-nutrition .ph-label { color: var(--pole-nutrition-strong); }
-.pole-neutral .ph-label { color: var(--color-accent); letter-spacing: 0.12em; }
+.pole-movement .ph-label {
+  color: var(--pole-movement-strong);
+}
+.pole-nutrition .ph-label {
+  color: var(--pole-nutrition-strong);
+}
+.pole-neutral .ph-label {
+  color: var(--color-accent);
+  letter-spacing: var(--tracking-eyebrow);
+}
 .pole-neutral .ph-label::before {
   content: '';
   width: 6px;
   height: 6px;
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   background: var(--color-accent);
   transform: rotate(45deg);
   margin-right: 8px;
@@ -117,7 +137,7 @@ const labelText = computed(() => props.label || (
   margin: 2px 0 0;
   font-size: 26px;
   line-height: 1.1;
-  letter-spacing: -0.03em;
+  letter-spacing: var(--tracking-display);
   color: var(--color-ink);
 }
 
@@ -138,9 +158,9 @@ const labelText = computed(() => props.label || (
   grid-column: 1 / -1;
   margin: 12px 0 0;
   font-family: var(--font-num);
-  font-size: 8.5px;
+  font-size: 9px;
   font-weight: 600;
-  letter-spacing: 0.16em;
+  letter-spacing: var(--tracking-eyebrow);
   color: var(--color-text-muted);
 }
 /* 主副标：与标题同号，靠极色与字重分层；尾巴那截小一号、降成说明色 */
@@ -149,17 +169,17 @@ const labelText = computed(() => props.label || (
   margin: 5px 0 0;
   font-size: 26px;
   line-height: 1.16;
-  letter-spacing: -0.035em;
+  letter-spacing: var(--tracking-display);
   font-weight: 600;
   color: var(--color-ink);
 }
 .ph-lead :deep(em) {
   font-style: normal;
   color: var(--ph-accent);
-  letter-spacing: -0.04em;
+  letter-spacing: var(--tracking-display);
 }
 .ph-lead :deep(span) {
-  font-family: var(--font);
+  font-family: var(--font-family);
   font-size: 13px;
   font-weight: 500;
   letter-spacing: 0;
@@ -174,7 +194,9 @@ const labelText = computed(() => props.label || (
   color: var(--color-text-secondary);
 }
 /* 有主副标的页面，说明文字压小一号，避免和主标抢注意力 */
-.ph-lead + .ph-sub { font-size: 11px; }
+.ph-lead + .ph-sub {
+  font-size: 11px;
+}
 .ph-below {
   grid-column: 1 / -1;
   margin-top: 9px;
@@ -186,7 +208,9 @@ const labelText = computed(() => props.label || (
     padding-bottom: 8px;
     margin-bottom: 10px;
   }
-  .ph-title { font-size: 22px; }
+  .ph-title {
+    font-size: 22px;
+  }
   /* 手机上让操作排在说明之后，读起来是「这是什么 → 能干什么」 */
   .ph-actions {
     grid-column: 1;
@@ -196,10 +220,21 @@ const labelText = computed(() => props.label || (
     justify-content: flex-start;
     margin-top: 10px;
   }
-  .ph-kicker { margin-top: 10px; }
-  .ph-lead { font-size: 20px; }
-  .ph-lead :deep(span) { font-size: 12px; }
-  .ph-sub { font-size: 11.5px; max-width: none; }
-  .ph-lead + .ph-sub { font-size: 11px; }
+  .ph-kicker {
+    margin-top: 10px;
+  }
+  .ph-lead {
+    font-size: 22px;
+  }
+  .ph-lead :deep(span) {
+    font-size: 12px;
+  }
+  .ph-sub {
+    font-size: 12px;
+    max-width: none;
+  }
+  .ph-lead + .ph-sub {
+    font-size: 11px;
+  }
 }
 </style>

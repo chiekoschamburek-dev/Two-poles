@@ -10,18 +10,23 @@
       :aria-pressed="option.value === modelValue"
       :disabled="option.disabled"
       @click="select(option)"
-    >{{ option.label }}</button>
+    >
+      {{ option.label }}
+    </button>
   </div>
 </template>
 
 <script setup lang="ts">
-const props = withDefaults(defineProps<{
-  modelValue: string
-  options: { value: string; label: string; disabled?: boolean }[]
-  label?: string
-}>(), {
-  label: ''
-})
+const props = withDefaults(
+  defineProps<{
+    modelValue: string
+    options: { value: string; label: string; disabled?: boolean }[]
+    label?: string
+  }>(),
+  {
+    label: ''
+  }
+)
 const emit = defineEmits<{ (e: 'update:modelValue', value: string): void }>()
 
 function select(option: { value: string; disabled?: boolean }) {
@@ -42,28 +47,44 @@ function select(option: { value: string; disabled?: boolean }) {
   overflow-x: auto;
   scrollbar-width: none;
 }
-.seg::-webkit-scrollbar { display: none; }
+.seg::-webkit-scrollbar {
+  display: none;
+}
 .seg-btn {
   min-height: 36px;
   padding: 0 14px;
-  border-radius: 7px;
+  border-radius: var(--radius-base);
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 1.2;
   color: var(--color-text-secondary);
   background: transparent;
   white-space: nowrap;
-  transition: background var(--motion-fast), color var(--motion-fast), box-shadow var(--motion-fast);
+  transition:
+    background var(--motion-fast),
+    color var(--motion-fast),
+    box-shadow var(--motion-fast);
 }
-.seg-btn:hover:enabled { color: var(--color-ink); }
+.seg-btn:hover:enabled {
+  color: var(--color-ink);
+}
 .seg-btn.on {
   color: var(--color-ink);
   background: var(--color-card);
-  box-shadow: 0 1px 4px rgba(21, 24, 27, 0.12), inset 0 0 0 1px var(--color-border);
+  /* 选中态靠 1px 内描边分层；外投影在深色下由 --shadow-sm 归零，
+     之前的 rgba(21,24,27,.12) 字面量在 #1c2126 的卡上本来就看不见 */
+  box-shadow:
+    var(--shadow-sm),
+    inset 0 0 0 1px var(--color-border);
 }
-.seg-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.seg-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 @media (pointer: coarse) {
-  .seg-btn { min-height: var(--target-size); }
+  .seg-btn {
+    min-height: var(--target-size);
+  }
 }
 </style>
