@@ -1475,7 +1475,9 @@ onUnmounted(() => {
 }
 .video-picker {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  /* 空态预览框按卡片宽度取 30%，上限 420（4:3 即约 315 高）、下限 240：
+     以前 1.2fr 会随窗口一直放大，宽屏上变成一块近千像素的空粉板 */
+  grid-template-columns: clamp(240px, 30%, 420px) minmax(0, 1fr);
   gap: 18px;
   align-items: center;
 }
