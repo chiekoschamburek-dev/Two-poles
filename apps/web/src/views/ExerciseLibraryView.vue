@@ -2,7 +2,7 @@
   <div class="page-wrap">
     <PageHeader
       pole="neutral"
-      label="LIBRARY"
+      seal="藏"
       title="动作库"
       :subtitle="
         coverage.covered === coverage.total
@@ -48,49 +48,55 @@
 
     <div v-if="rows.length" class="list">
       <BaseCard v-for="row in rows" :key="row.exercise.id" class="row">
-        <div class="row-head">
-          <h2>{{ row.exercise.name }}</h2>
-          <span class="tag">{{ row.exercise.type }}</span>
-          <span class="tag soft">{{ row.exercise.intensity }}强度</span>
+        <div class="row-visual">
+          <ExerciseGlyph :name="row.exercise.name" :type="row.exercise.type" />
+          <span class="glyph-type">{{ row.exercise.type }}</span>
         </div>
-        <p class="meta">
-          {{ doseOf(row.exercise)
-          }}<template v-if="row.exercise.equipment.length"> · {{ row.exercise.equipment.join(' / ') }}</template>
-          <template v-else> · 不需要器材</template>
-        </p>
-        <p class="howto">{{ row.exercise.howto }}</p>
+        <div class="row-content">
+          <div class="row-head">
+            <h2>{{ row.exercise.name }}</h2>
+            <span class="tag">{{ row.exercise.type }}</span>
+            <span class="tag soft">{{ row.exercise.intensity }}强度</span>
+          </div>
+          <p class="meta">
+            {{ doseOf(row.exercise)
+            }}<template v-if="row.exercise.equipment.length"> · {{ row.exercise.equipment.join(' / ') }}</template>
+            <template v-else> · 不需要器材</template>
+          </p>
+          <p class="howto">{{ row.exercise.howto }}</p>
 
-        <div v-if="row.videos.length" class="videos">
-          <a
-            v-for="video in row.videos"
-            :key="video.videoId"
-            class="video-link"
-            :href="videoUrl(video)"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Play :size="14" aria-hidden="true" />
-            <span class="video-title">{{ video.title }}</span>
-            <span class="video-meta">
-              {{ providerLabel(video) }}<template v-if="video.variant"> · {{ video.variant }}</template
-              ><template v-if="video.durationMin"> · 约 {{ video.durationMin }} 分钟</template
-              ><template v-if="!video.reviewedAt"> · 未核对</template>
-            </span>
-            <span v-if="video.note" class="video-note">{{ video.note }}</span>
-          </a>
-        </div>
-        <div v-else class="videos empty-videos">
-          <p>
-            还没有挑好的教学视频 ·
+          <div v-if="row.videos.length" class="videos">
             <a
-              :href="providerSearchUrl(row.exercise.name)"
+              v-for="video in row.videos"
+              :key="video.videoId"
+              class="video-link"
+              :href="videoUrl(video)"
               target="_blank"
               rel="noopener noreferrer"
-              class="video-search"
-              >去 B 站搜「{{ row.exercise.name }}」</a
             >
-            <span class="tiny">（未筛选）</span>
-          </p>
+              <Play :size="14" aria-hidden="true" />
+              <span class="video-title">{{ video.title }}</span>
+              <span class="video-meta">
+                {{ providerLabel(video) }}<template v-if="video.variant"> · {{ video.variant }}</template
+                ><template v-if="video.durationMin"> · 约 {{ video.durationMin }} 分钟</template
+                ><template v-if="!video.reviewedAt"> · 未核对</template>
+              </span>
+              <span v-if="video.note" class="video-note">{{ video.note }}</span>
+            </a>
+          </div>
+          <div v-else class="videos empty-videos">
+            <p>
+              还没有挑好的教学视频 ·
+              <a
+                :href="providerSearchUrl(row.exercise.name)"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="video-search"
+                >去 B 站搜「{{ row.exercise.name }}」</a
+              >
+              <span class="tiny">（未筛选）</span>
+            </p>
+          </div>
         </div>
       </BaseCard>
     </div>
@@ -117,6 +123,7 @@ import { computed, ref } from 'vue'
 import { Play, Search, ChevronLeft } from 'lucide-vue-next'
 import BaseCard from '@/components/common/BaseCard.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
+import ExerciseGlyph from '@/components/library/ExerciseGlyph.vue'
 import { useAppBack } from '@/composables/useAppBack'
 import { exercises, type Exercise } from '@/services/exercises'
 import { providerLabel, providerSearchUrl, videoCoverage, videoUrl, videosForExercise } from '@/services/exerciseVideos'
@@ -193,9 +200,19 @@ function doseOf(item: Exercise): string {
 
 /* 搜索与筛选 */
 .toolbar {
+  position: sticky;
+  top: calc(var(--topbar-height) + var(--safe-top) + 8px);
+  z-index: var(--z-sticky);
   display: grid;
   gap: 10px;
   margin-bottom: 14px;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background: var(--surface-glass-strong);
+  backdrop-filter: blur(14px) saturate(1.15);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
+  box-shadow: var(--shadow-soft);
 }
 .search {
   display: flex;
@@ -272,12 +289,44 @@ function doseOf(item: Exercise): string {
 /* 动作条目 */
 .list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
   gap: 12px;
   align-items: start;
 }
 .row {
-  --card-pad: 16px 17px;
+  --card-pad: 13px 15px 14px 13px;
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+.row-visual {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  height: 112px;
+  padding: 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(120% 120% at 20% 0%, var(--color-wash-movement), transparent 68%), var(--color-card-raised);
+  overflow: hidden;
+}
+.row-visual :deep(.glyph) {
+  width: 72px;
+  height: 72px;
+}
+.glyph-type {
+  font-family: var(--font-family);
+  font-size: 11px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.row-content {
+  min-width: 0;
 }
 .row-head {
   display: flex;
@@ -286,20 +335,25 @@ function doseOf(item: Exercise): string {
   flex-wrap: wrap;
 }
 .row-head h2 {
-  font-size: 16px;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
   margin: 0;
   color: var(--color-ink);
+  letter-spacing: var(--tracking-tight);
 }
 .tag {
   font-size: 11px;
   font-weight: 600;
-  padding: 3px 7px;
-  border-radius: var(--radius-sm);
-  background: var(--color-accent-soft);
-  color: var(--color-accent);
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--pole-movement-soft);
+  border: 1px solid var(--pole-movement-line);
+  color: var(--pole-movement-strong);
 }
 .tag.soft {
   background: var(--color-neutral-soft);
+  border-color: var(--color-border);
   color: var(--color-text-muted);
 }
 .meta {
@@ -328,10 +382,13 @@ function doseOf(item: Exercise): string {
   gap: 2px 8px;
   align-items: start;
   padding: 9px 10px;
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-  background: var(--color-neutral-soft);
+  background: var(--color-card-raised);
   text-decoration: none;
-  transition: background var(--motion-fast);
+  transition:
+    background var(--motion-fast),
+    border-color var(--motion-fast);
 }
 .video-link:hover {
   background: var(--color-accent-soft);
@@ -407,6 +464,23 @@ function doseOf(item: Exercise): string {
   }
   .list {
     grid-template-columns: 1fr;
+  }
+  .row {
+    grid-template-columns: 74px minmax(0, 1fr);
+    gap: 10px;
+    --card-pad: 11px 12px 12px 11px;
+  }
+  .row-visual {
+    height: 96px;
+    padding: 6px;
+  }
+  .row-visual :deep(.glyph) {
+    width: 60px;
+    height: 60px;
+  }
+  .toolbar {
+    top: calc(var(--topbar-height) + var(--safe-top) + 4px);
+    padding: 10px;
   }
 }
 </style>

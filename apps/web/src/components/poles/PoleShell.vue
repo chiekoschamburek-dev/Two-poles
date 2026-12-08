@@ -77,15 +77,13 @@ const emit = defineEmits<{
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  /* 栏底色只给 4% 极色，内容卡仍是白纸：靠间隙与栏顶线区分两极，不把整页刷成两色 */
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--pole-color) 4%, var(--color-card)) 0%,
-    var(--color-card) 260px
-  );
+  /* 栏底色只给极色渐晕，内容卡仍是暖纸：靠间隙与栏顶线区分两极 */
+  background:
+    radial-gradient(110% 55% at 0% 0%, color-mix(in srgb, var(--pole-color) 11%, transparent), transparent 62%),
+    var(--color-card);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-xl);
-  box-shadow: var(--inner-light);
+  border-radius: var(--radius-2xl);
+  box-shadow: var(--shadow-soft);
 }
 .pole-nutrition {
   --pole-color: var(--pole-nutrition);
@@ -94,25 +92,21 @@ const emit = defineEmits<{
   --pole-strong: var(--pole-nutrition-strong);
 }
 
-/* 栏顶 4px 身份线：不靠满屏着色区分两极 */
+/* 栏顶 3px 身份线：不靠满屏着色区分两极 */
 .pole::before {
   content: '';
   position: absolute;
   inset: 0 0 auto;
-  height: 4px;
-  background: linear-gradient(90deg, var(--pole-color), color-mix(in srgb, var(--pole-color) 22%, transparent));
+  height: 3px;
+  background: linear-gradient(90deg, var(--pole-color), color-mix(in srgb, var(--pole-color) 18%, transparent));
   z-index: var(--z-local-base);
 }
 
 .pole-head {
   flex: none;
-  padding: 17px 18px 12px;
+  padding: 18px 18px 12px;
   border-bottom: 1px solid var(--color-divider);
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--pole-color) 8%, var(--color-card)),
-    var(--color-card) 180px
-  );
+  background: linear-gradient(180deg, color-mix(in srgb, var(--pole-color) 6%, transparent), transparent 72%);
 }
 
 .identity {
@@ -129,9 +123,11 @@ const emit = defineEmits<{
 }
 .names h2 {
   margin: 2px 0 0;
-  font-size: 22px;
-  line-height: 1.15;
-  letter-spacing: var(--tracking-tight);
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: var(--tracking-display);
 }
 .names .micro {
   color: var(--pole-strong);
@@ -142,10 +138,10 @@ const emit = defineEmits<{
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 24px;
-  padding: 0 9px;
+  height: 26px;
+  padding: 0 10px;
   margin-left: auto;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
   border: 1px solid var(--color-border);
   background: var(--color-card);
   font-family: var(--font-num);
@@ -154,6 +150,7 @@ const emit = defineEmits<{
   color: var(--color-text-secondary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  box-shadow: var(--inner-light);
 }
 .chip .dot {
   width: 5px;
@@ -170,8 +167,8 @@ const emit = defineEmits<{
   background: var(--pole-color);
 }
 .chip.part {
-  color: var(--color-caution);
-  border-color: rgba(138, 90, 0, 0.26);
+  color: var(--color-caution-strong);
+  border-color: var(--color-solar-line);
   background: var(--color-caution-soft);
 }
 .chip.part .dot {
@@ -182,9 +179,9 @@ const emit = defineEmits<{
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 26px;
-  padding: 0 8px;
-  border-radius: var(--radius-sm);
+  height: 28px;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
   border: 1px solid transparent;
   color: var(--color-text-muted);
   font-size: 11px;
@@ -223,9 +220,11 @@ const emit = defineEmits<{
 
 /* 标题区内容由各极提供，这里只统一排版 */
 .lead-copy :deep(h3) {
-  margin: 5px 0 0;
-  font-size: 26px;
-  line-height: 1.16;
+  margin: 6px 0 0;
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.08;
   letter-spacing: var(--tracking-tight);
   color: var(--color-ink);
 }
@@ -249,8 +248,7 @@ const emit = defineEmits<{
   font-family: var(--font-num);
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: var(--tracking-micro);
-  text-transform: uppercase;
+  letter-spacing: var(--tracking-normal);
   color: var(--color-text-muted);
 }
 .lead-copy :deep(p) {
@@ -266,7 +264,7 @@ const emit = defineEmits<{
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 12px 14px 16px;
+  padding: 14px 16px 18px;
   scrollbar-gutter: stable;
 }
 
@@ -275,21 +273,24 @@ const emit = defineEmits<{
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 58px;
-  padding: 9px 16px;
+  min-height: 60px;
+  padding: 10px 16px;
   border-top: 1px solid var(--color-divider);
-  background: var(--color-card);
+  background: color-mix(in srgb, var(--pole-color) 4%, var(--color-card));
 }
 
 @media (max-width: 1279px) {
   .pole-head {
-    padding: 15px 15px 11px;
+    padding: 16px 15px 11px;
+  }
+  .names h2 {
+    font-size: 26px;
   }
   .pole-body {
-    padding: 10px 12px 14px;
+    padding: 12px 12px 16px;
   }
   .lead-copy :deep(h3) {
-    font-size: 22px;
+    font-size: 26px;
   }
 }
 @media (max-width: 767px) {
@@ -297,7 +298,7 @@ const emit = defineEmits<{
     padding: 14px 14px 10px;
   }
   .names h2 {
-    font-size: 18px;
+    font-size: 22px;
   }
   .lead {
     flex-direction: column;

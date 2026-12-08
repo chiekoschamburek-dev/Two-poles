@@ -2,8 +2,9 @@
   <div class="sup-page">
     <PageHeader
       pole="nutrition"
+      seal="补"
       title="补剂提醒"
-      kicker="SUPPLEMENTS · 按时提醒"
+      kicker="补剂 · 按时提醒"
       subtitle="添加补剂和每日提醒时间；提醒只保存在本机。"
       flush
     >
@@ -13,163 +14,170 @@
       <template #lead>鱼油、肌酸，<em>到点提醒</em></template>
     </PageHeader>
 
-    <section class="sup-card">
-      <div class="sup-card-head">
-        <h2>系统通知</h2>
-        <span>{{ permissionLabel }}</span>
-      </div>
-      <p v-if="isNativeSupplements" class="sup-copy">
-        后台提醒由手机系统发送。开启横幅通知后，使用其他 App 时也能看到提醒。
-      </p>
-      <p v-else class="sup-copy">浏览器页面停止运行后，提醒可能无法送达。安卓 App 支持系统后台提醒。</p>
-      <p
-        v-if="isNativeSupplements && (scheduleStatus.error || permission === 'granted')"
-        class="sup-hint"
-        role="status"
-      >
-        <template v-if="scheduleStatus.error">系统提醒预约失败：{{ scheduleStatus.error }}</template>
-        <template v-else-if="scheduleStatus.count"
-          >已预约 {{ scheduleStatus.count }} 条每日提醒<span v-if="nextFireLabel">，下次 {{ nextFireLabel }}</span
-          ><span v-if="scheduleStatus.exact === false">，系统可能延后送达</span>。</template
-        >
-        <template v-else>暂无已预约的每日提醒。</template>
-      </p>
-      <p
-        v-if="
-          scheduleStatus.channelImportance !== null &&
-          scheduleStatus.channelImportance > 0 &&
-          scheduleStatus.channelImportance < ANDROID_HIGH_IMPORTANCE
-        "
-        class="sup-hint warn"
-      >
-        「补剂提醒」当前只会显示在通知栏。请在通知设置中开启横幅或悬浮通知。
-      </p>
-      <ul v-if="checks.length" class="sup-checks">
-        <li v-for="check in checks" :key="check.key" :class="{ bad: !check.ok }">
-          <i aria-hidden="true"></i>
-          <strong>{{ check.label }}</strong>
-          <em>{{ check.detail }}</em>
-        </li>
-      </ul>
-      <p v-if="testCountdown !== null" class="sup-hint" role="status">
-        <template v-if="testCountdown > 0"
-          >测试提醒将在 {{ testCountdown }} 秒后送达，请现在按 Home 键回到桌面。<template
-            v-if="scheduleStatus.exact === false"
-            >（未开启准时提醒，系统可能延后送达）</template
-          ></template
-        >
-        <template v-else>已到测试时间，请查看顶部横幅或通知栏。</template>
-      </p>
-      <p v-if="testOutcome !== 'idle'" class="sup-hint" :class="{ warn: testOutcome === 'queued' }" role="status">
-        <template v-if="testOutcome === 'fired'"
-          >这条测试通知已交给系统。如果只出现在通知栏，请检查「补剂提醒」类别的横幅通知设置。</template
-        >
-        <template v-else>约定时间已过，这条测试提醒仍在等待交付。</template>
-      </p>
-      <p v-if="isNativeSupplements" class="sup-hint">最近一次交给系统的通知：{{ lastTriggerLabel }}</p>
-      <div class="sup-actions">
-        <button
-          v-if="permission !== 'granted' && permission !== 'unsupported'"
-          type="button"
-          class="sup-btn dark"
-          @click="enableNotifications"
-        >
-          {{ isNativeSupplements ? '开启系统通知' : '开启浏览器通知' }}
-        </button>
-        <button type="button" class="sup-btn ghost" @click="testNotification">
-          {{ isNativeSupplements ? '测试后台提醒' : '发送测试提醒' }}
-        </button>
-        <button
-          v-if="isAndroidSupplements && scheduleStatus.exact === false"
-          type="button"
-          class="sup-btn ghost"
-          @click="enableExactAlarms"
-        >
-          开启准时提醒
-        </button>
-        <button v-if="isAndroidSupplements" type="button" class="sup-btn ghost" @click="openNotificationSettings">
-          通知设置
-        </button>
-        <button
-          v-if="isAndroidSupplements && diagnostics && !diagnostics.batteryUnrestricted"
-          type="button"
-          class="sup-btn ghost"
-          @click="allowBattery"
-        >
-          允许后台运行
-        </button>
-        <button
-          v-if="isNativeSupplements && permission === 'granted'"
-          type="button"
-          class="sup-btn ghost"
-          @click="syncNativeSchedule(true)"
-        >
-          重建系统提醒
-        </button>
-      </div>
-      <p v-if="permission === 'denied'" class="sup-hint warn">{{ permissionSettingsHint }}</p>
-      <p v-else-if="permission === 'unsupported'" class="sup-hint">当前浏览器不支持系统通知，仍会使用页面内提示。</p>
-    </section>
-
-    <section class="sup-card">
-      <div class="sup-card-head">
-        <h2>我的补剂</h2>
-        <div class="sup-head-right">
-          <span class="sup-count">{{ reminders.length }} 项</span>
-          <button type="button" class="sup-btn dark small" @click="openAdd"><Plus :size="13" />添加提醒</button>
+    <div class="sup-grid">
+      <section class="sup-card system-card">
+        <div class="sup-card-head">
+          <h2>系统通知</h2>
+          <span>{{ permissionLabel }}</span>
         </div>
-      </div>
-
-      <div v-if="reminders.length" class="sup-list">
-        <article
-          v-for="reminder in reminders"
-          :key="reminder.id"
-          class="sup-item"
-          :class="{ off: !reminder.enabled, focus: focusedId === reminder.id }"
-          :data-reminder-id="reminder.id"
+        <p v-if="isNativeSupplements" class="sup-copy">
+          后台提醒由手机系统发送。开启横幅通知后，使用其他 App 时也能看到提醒。
+        </p>
+        <p v-else class="sup-copy">浏览器页面停止运行后，提醒可能无法送达。安卓 App 支持系统后台提醒。</p>
+        <p
+          v-if="isNativeSupplements && (scheduleStatus.error || permission === 'granted')"
+          class="sup-hint"
+          role="status"
         >
-          <div class="sup-item-top">
-            <span class="sup-item-ic"><Pill :size="15" /></span>
-            <div class="sup-item-id">
-              <h3>{{ reminder.name }}</h3>
-              <p>{{ reminder.dosage || '每日' }}</p>
+          <template v-if="scheduleStatus.error">系统提醒预约失败：{{ scheduleStatus.error }}</template>
+          <template v-else-if="scheduleStatus.count"
+            >已预约 {{ scheduleStatus.count }} 条每日提醒<span v-if="nextFireLabel">，下次 {{ nextFireLabel }}</span
+            ><span v-if="scheduleStatus.exact === false">，系统可能延后送达</span>。</template
+          >
+          <template v-else>暂无已预约的每日提醒。</template>
+        </p>
+        <p
+          v-if="
+            scheduleStatus.channelImportance !== null &&
+            scheduleStatus.channelImportance > 0 &&
+            scheduleStatus.channelImportance < ANDROID_HIGH_IMPORTANCE
+          "
+          class="sup-hint warn"
+        >
+          「补剂提醒」当前只会显示在通知栏。请在通知设置中开启横幅或悬浮通知。
+        </p>
+        <ul v-if="checks.length" class="sup-checks">
+          <li v-for="check in checks" :key="check.key" :class="{ bad: !check.ok }">
+            <i aria-hidden="true"></i>
+            <strong>{{ check.label }}</strong>
+            <em>{{ check.detail }}</em>
+          </li>
+        </ul>
+        <p v-if="testCountdown !== null" class="sup-hint" role="status">
+          <template v-if="testCountdown > 0"
+            >测试提醒将在 {{ testCountdown }} 秒后送达，请现在按 Home 键回到桌面。<template
+              v-if="scheduleStatus.exact === false"
+              >（未开启准时提醒，系统可能延后送达）</template
+            ></template
+          >
+          <template v-else>已到测试时间，请查看顶部横幅或通知栏。</template>
+        </p>
+        <p v-if="testOutcome !== 'idle'" class="sup-hint" :class="{ warn: testOutcome === 'queued' }" role="status">
+          <template v-if="testOutcome === 'fired'"
+            >这条测试通知已交给系统。如果只出现在通知栏，请检查「补剂提醒」类别的横幅通知设置。</template
+          >
+          <template v-else>约定时间已过，这条测试提醒仍在等待交付。</template>
+        </p>
+        <p v-if="isNativeSupplements" class="sup-hint">最近一次交给系统的通知：{{ lastTriggerLabel }}</p>
+        <div class="sup-actions">
+          <button
+            v-if="permission !== 'granted' && permission !== 'unsupported'"
+            type="button"
+            class="sup-btn dark"
+            @click="enableNotifications"
+          >
+            {{ isNativeSupplements ? '开启系统通知' : '开启浏览器通知' }}
+          </button>
+          <button type="button" class="sup-btn ghost" @click="testNotification">
+            {{ isNativeSupplements ? '测试后台提醒' : '发送测试提醒' }}
+          </button>
+          <button
+            v-if="isAndroidSupplements && scheduleStatus.exact === false"
+            type="button"
+            class="sup-btn ghost"
+            @click="enableExactAlarms"
+          >
+            开启准时提醒
+          </button>
+          <button v-if="isAndroidSupplements" type="button" class="sup-btn ghost" @click="openNotificationSettings">
+            通知设置
+          </button>
+          <button
+            v-if="isAndroidSupplements && diagnostics && !diagnostics.batteryUnrestricted"
+            type="button"
+            class="sup-btn ghost"
+            @click="allowBattery"
+          >
+            允许后台运行
+          </button>
+          <button
+            v-if="isNativeSupplements && permission === 'granted'"
+            type="button"
+            class="sup-btn ghost"
+            @click="syncNativeSchedule(true)"
+          >
+            重建系统提醒
+          </button>
+        </div>
+        <p v-if="permission === 'denied'" class="sup-hint warn">{{ permissionSettingsHint }}</p>
+        <p v-else-if="permission === 'unsupported'" class="sup-hint">当前浏览器不支持系统通知，仍会使用页面内提示。</p>
+      </section>
+
+      <section class="sup-card">
+        <div class="sup-card-head">
+          <h2>我的补剂</h2>
+          <div class="sup-head-right">
+            <span class="sup-count">{{ reminders.length }} 项</span>
+            <button type="button" class="sup-btn dark small" @click="openAdd"><Plus :size="13" />添加提醒</button>
+          </div>
+        </div>
+
+        <div v-if="reminders.length" class="sup-list">
+          <article
+            v-for="reminder in reminders"
+            :key="reminder.id"
+            class="sup-item"
+            :class="{ off: !reminder.enabled, focus: focusedId === reminder.id }"
+            :data-reminder-id="reminder.id"
+          >
+            <div class="sup-item-top">
+              <span class="sup-item-ic"><Pill :size="15" /></span>
+              <div class="sup-item-id">
+                <h3>{{ reminder.name }}</h3>
+                <p>{{ reminder.dosage || '每日' }}</p>
+              </div>
+              <button
+                type="button"
+                class="sup-switch"
+                role="switch"
+                :aria-checked="reminder.enabled"
+                :aria-label="`${reminder.name}提醒${reminder.enabled ? '已开启' : '已暂停'}`"
+                @click="toggleReminder(reminder.id)"
+              >
+                <i></i>
+              </button>
             </div>
-            <button
-              type="button"
-              class="sup-switch"
-              role="switch"
-              :aria-checked="reminder.enabled"
-              :aria-label="`${reminder.name}提醒${reminder.enabled ? '已开启' : '已暂停'}`"
-              @click="toggleReminder(reminder.id)"
-            >
-              <i></i>
-            </button>
-          </div>
-          <div class="sup-item-times">
-            <span v-for="time in reminder.times" :key="time">{{ time }}</span>
-          </div>
-          <div class="sup-item-foot">
-            <span class="sup-next">{{ nextReminderLabel(reminder, new Date(nowTick)) }}</span>
-            <div class="sup-item-actions">
-              <button type="button" class="sup-text" @click="startEdit(reminder)">编辑</button>
-              <template v-if="pendingDelete === reminder.id">
-                <button type="button" class="sup-text danger" @click="confirmDelete(reminder.id)">确认删除</button>
-                <button type="button" class="sup-text" @click="pendingDelete = null">取消</button>
-              </template>
-              <button v-else type="button" class="sup-text danger" @click="pendingDelete = reminder.id">删除</button>
+            <div class="sup-item-times">
+              <span v-for="time in reminder.times" :key="time">{{ time }}</span>
             </div>
-          </div>
-        </article>
-      </div>
-      <p v-else class="sup-empty">还没有补剂提醒。点右上角「添加提醒」开始。</p>
-    </section>
+            <div class="sup-item-foot">
+              <span class="sup-next">{{ nextReminderLabel(reminder, new Date(nowTick)) }}</span>
+              <div class="sup-item-actions">
+                <button type="button" class="sup-text" @click="startEdit(reminder)">编辑</button>
+                <template v-if="pendingDelete === reminder.id">
+                  <button type="button" class="sup-text danger" @click="confirmDelete(reminder.id)">确认删除</button>
+                  <button type="button" class="sup-text" @click="pendingDelete = null">取消</button>
+                </template>
+                <button v-else type="button" class="sup-text danger" @click="pendingDelete = reminder.id">删除</button>
+              </div>
+            </div>
+          </article>
+        </div>
+        <div v-else class="sup-empty">
+          <span class="sup-empty-ic"><Pill :size="24" /></span>
+          <strong>还没有补剂提醒</strong>
+          <p>把鱼油、肌酸或维生素放在这里，到点会用系统通知提醒你。</p>
+          <button type="button" class="sup-btn dark small" @click="openAdd"><Plus :size="13" />添加第一条提醒</button>
+        </div>
+      </section>
+    </div>
 
     <Teleport to="body">
       <div v-if="formOpen" class="sup-scrim" @click.self="closeForm">
         <div class="sup-dlg" role="dialog" aria-modal="true" aria-labelledby="sup-form-title">
           <header class="sup-dlg-head">
             <div>
-              <span class="micro nut">SUPPLEMENTS · 每日</span>
+              <span class="micro nut">补剂 · 每日</span>
               <h2 id="sup-form-title">{{ editingId ? '编辑补剂提醒' : '添加补剂提醒' }}</h2>
             </div>
             <button class="sup-dlg-x" type="button" aria-label="关闭" @click="closeForm">✕</button>
@@ -736,7 +744,13 @@ async function testNotification() {
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
+}
+.sup-grid {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  gap: 14px;
+  align-items: start;
 }
 
 /* 页头由 PageHeader 统一负责；这里只留本页的权限小标 */
@@ -744,14 +758,14 @@ async function testNotification() {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 23px;
-  padding: 0 8px;
+  height: 28px;
+  padding: 0 10px;
   flex: none;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
   background: var(--color-card);
-  font-family: var(--font-num);
-  font-size: 9px;
+  font-family: var(--font-family);
+  font-size: 11px;
   font-weight: 600;
   color: var(--color-text-secondary);
   white-space: nowrap;
@@ -769,16 +783,16 @@ async function testNotification() {
 }
 .sup-chip.warn {
   background: var(--color-caution-soft);
-  border-color: rgba(138, 90, 0, 0.26);
-  color: var(--color-caution);
+  border-color: var(--color-solar-line);
+  color: var(--color-caution-strong);
 }
 /* 卡片内的小标（页头那层已交给 PageHeader） */
 .micro {
   display: block;
-  font-family: var(--font-num);
-  font-size: 9px;
+  font-family: var(--font-family);
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: var(--tracking-eyebrow);
+  letter-spacing: var(--tracking-normal);
   color: var(--color-text-muted);
 }
 .micro.nut {
@@ -786,25 +800,31 @@ async function testNotification() {
 }
 
 .sup-card {
-  padding: 13px 14px 14px;
+  padding: 20px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-xl);
   background: var(--color-card);
-  box-shadow: var(--inner-light);
+  box-shadow: var(--shadow-soft);
+}
+.system-card {
+  box-shadow:
+    inset 0 2px 0 var(--color-solar),
+    var(--shadow-soft);
 }
 .sup-card-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding-bottom: 8px;
+  padding-bottom: 12px;
   border-bottom: 1px solid var(--color-divider);
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 .sup-card-head h2 {
   margin: 0;
-  font-size: 14px;
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
   letter-spacing: var(--tracking-tight);
 }
 .sup-card-head > span {
@@ -1228,9 +1248,34 @@ async function testNotification() {
   color: var(--color-danger);
 }
 .sup-empty {
-  margin: 2px 0 0;
-  font-size: 11px;
-  line-height: 1.6;
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 18px;
+  border: 1px dashed var(--pole-nutrition-line);
+  border-radius: var(--radius-lg);
+  background: radial-gradient(110% 110% at 0% 0%, var(--color-wash-nutrition), transparent 66%), var(--color-card);
+}
+.sup-empty-ic {
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--pole-nutrition-soft);
+  color: var(--pole-nutrition-strong);
+}
+.sup-empty strong {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--color-ink);
+}
+.sup-empty p {
+  max-width: 34ch;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.7;
   color: var(--color-text-muted);
 }
 .sup-note {
@@ -1240,12 +1285,17 @@ async function testNotification() {
   color: var(--color-text-muted);
 }
 
+@media (max-width: 1099px) {
+  .sup-grid {
+    grid-template-columns: 1fr;
+  }
+}
 @media (max-width: 767px) {
   .sup-page {
     gap: 10px;
   }
   .sup-card {
-    padding: 12px 13px 13px;
+    padding: 16px 14px;
   }
   .sup-time-add {
     flex-wrap: wrap;

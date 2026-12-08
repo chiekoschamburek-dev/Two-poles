@@ -2,7 +2,7 @@
   <PoleShell
     pole="nutrition"
     title="饮食"
-    eyebrow="右极 · NUTRITION"
+    eyebrow="右极 · 饮食"
     :chip="mealChip"
     :chip-tone="mealChipTone"
     :tabs="tabs"
@@ -263,7 +263,7 @@ import { useAppStore } from '@/stores/app'
 import type { DayFacts } from '@/services/bridgeRules'
 import { FOOD_CATEGORIES, MEAL_SLOTS, mealTypeLabel, summarizeDay } from '@/services/mealRules'
 import { buildWeeklyReport, WEEK_LABELS, weekDates, weekStart, allPlannedDates } from '@/services/weekRules'
-import { eyebrowDate, shortDate, toISODate } from '@/utils/time'
+import { shortDate, toISODate } from '@/utils/time'
 import { hydrateMealThumbs } from '@/services/mealThumbs'
 import type { Meal, MealType } from '@/types/domain'
 
@@ -314,7 +314,7 @@ const records = computed(() =>
     .sort((a, b) => a.time.localeCompare(b.time) || a.createdAt.localeCompare(b.createdAt))
 )
 
-const kicker = computed(() => `${eyebrowDate(now)} · ${store.userProfile?.cyclePhase ? '周期营养' : '饮食结构'}`)
+const kicker = computed(() => `${shortDate(now)} · ${store.userProfile?.cyclePhase ? '周期营养' : '饮食结构'}`)
 
 const mealChip = computed(() => `${dayFacts.value.recordedSlots} / 3 餐`)
 const mealChipTone = computed<'' | 'ok' | 'part'>(() => {
@@ -569,41 +569,54 @@ function weekLabel(iso: string) {
 .metric-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--ink-panel-line);
   border-radius: var(--radius-lg);
-  background: var(--color-card);
+  background:
+    linear-gradient(var(--ink-panel-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--ink-panel-line) 1px, transparent 1px), var(--gradient-ink-panel);
+  background-size:
+    32px 32px,
+    32px 32px,
+    auto;
+  box-shadow: var(--shadow-card-lg);
   overflow: hidden;
 }
 .metric {
-  padding: 10px 12px 11px;
+  padding: 11px 13px 12px;
   min-width: 0;
 }
 .metric + .metric {
-  border-left: 1px solid var(--hair-soft);
+  border-left: 1px solid var(--ink-panel-line);
+}
+.metric .micro {
+  color: var(--ink-panel-muted);
 }
 .metric b {
   display: block;
-  margin-top: 5px;
+  margin-top: 6px;
   font-family: var(--font-num);
-  font-size: 26px;
-  line-height: 1;
+  font-size: 34px;
+  line-height: 0.95;
   font-weight: 600;
-  color: var(--color-ink);
+  color: var(--ink-panel-fg);
   letter-spacing: var(--tracking-display);
   font-variant-numeric: tabular-nums;
+}
+.metric:nth-child(2) b {
+  color: var(--brand-pole-b-dark);
 }
 .metric b em {
   font-style: normal;
   font-size: 13px;
-  color: var(--color-text-muted);
+  color: var(--ink-panel-muted);
 }
 .metric small {
   display: block;
-  margin-top: 3px;
-  font-family: var(--font-num);
+  margin-top: 4px;
+  font-family: var(--font-family);
   font-size: 11px;
-  color: var(--color-text-muted);
-  letter-spacing: var(--tracking-eyebrow);
+  color: var(--ink-panel-muted);
+  letter-spacing: var(--tracking-normal);
 }
 
 .latest {

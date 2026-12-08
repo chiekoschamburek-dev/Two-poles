@@ -2,7 +2,8 @@
   <div class="page-wrap">
     <PageHeader
       pole="neutral"
-      label="PROFILE"
+      seal="案"
+      label="档案"
       title="个人档案"
       subtitle="填写真实的个人信息和训练偏好。年龄必填，其他资料可按需填写。"
       class="profile-head"
@@ -524,8 +525,11 @@ function saveProfile() {
   padding: 26px;
 }
 .q {
-  font-size: 18px;
-  margin-bottom: 16px;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: var(--tracking-tight);
+  margin-bottom: 18px;
 }
 .grid2 {
   display: grid;

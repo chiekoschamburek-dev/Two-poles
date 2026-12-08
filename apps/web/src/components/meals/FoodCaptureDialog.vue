@@ -13,6 +13,16 @@
         <div class="dlg-body">
           <!-- 拍照 / 选图 -->
           <template v-if="view === 'capture'">
+            <div v-if="!cameraActive" class="capture-stage" aria-hidden="true">
+              <span class="stage-corner tl"></span>
+              <span class="stage-corner br"></span>
+              <span class="stage-aperture"><Camera :size="30" /></span>
+              <span class="stage-copy">
+                <b>一拍即记</b>
+                <small>本机压缩 · 识别结果可逐项确认</small>
+              </span>
+            </div>
+
             <div v-if="mode && !statusLoading" class="privacy" :class="{ upload: mode === 'cloud' }">
               <ShieldCheck :size="18" />
               <div>
@@ -67,7 +77,9 @@
               </div>
 
               <div v-else-if="mode" class="capture-actions">
-                <BaseButton size="lg" :icon="Camera" :disabled="blocked" @click="startCamera">拍照</BaseButton>
+                <BaseButton size="lg" :icon="Camera" tone="nutrition" :disabled="blocked" @click="startCamera"
+                  >拍照</BaseButton
+                >
                 <BaseButton variant="secondary" size="lg" :icon="Image" :disabled="blocked" @click="pickFile"
                   >选择图片</BaseButton
                 >
@@ -460,9 +472,9 @@ const heading = computed(() => {
   return '确认这一餐'
 })
 const eyebrow = computed(() => {
-  if (view.value === 'manual') return 'MANUAL LOG'
-  if (view.value === 'error') return 'RECOGNITION FAILED'
-  return 'PHOTO LOG'
+  if (view.value === 'manual') return '手动记录'
+  if (view.value === 'error') return '识别失败'
+  return '拍照记录'
 })
 
 const filledItems = computed(() => items.value.filter(i => i.foodName.trim()))
@@ -1022,12 +1034,12 @@ async function save() {
   padding: 24px;
 }
 .dlg {
-  width: min(740px, 100%);
+  width: min(760px, 100%);
   max-height: min(88vh, 940px);
   display: flex;
   flex-direction: column;
   background: var(--color-card);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-2xl);
   border: 1px solid var(--color-border);
   box-shadow: var(--shadow-modal);
   overflow: hidden;
@@ -1038,13 +1050,16 @@ async function save() {
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  padding: 20px 22px 14px;
+  padding: 22px 24px 14px;
   border-bottom: 1px solid var(--color-divider);
 }
 .dlg-head h2 {
-  font-size: 22px;
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.05;
   margin: 6px 0 0;
-  letter-spacing: var(--tracking-tight);
+  letter-spacing: var(--tracking-display);
 }
 .x {
   width: 32px;
@@ -1060,13 +1075,74 @@ async function save() {
 }
 .dlg-body {
   overflow-y: auto;
-  padding: 18px 22px;
+  padding: 18px 24px 22px;
   flex: 1;
   min-height: 0;
   display: grid;
   gap: 14px;
   align-content: start;
 }
+
+/* 取景器提示条：让“拍照记录”在打开相机前就已经有相机感 */
+.capture-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 112px;
+  padding: 18px;
+  border: 1px solid var(--ink-panel-line);
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(100% 120% at 0% 0%, color-mix(in srgb, var(--pole-movement) 20%, transparent), transparent 62%),
+    var(--gradient-ink-panel);
+  color: var(--ink-panel-fg);
+  overflow: hidden;
+}
+.stage-corner {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border-color: var(--brand-pole-b-dark);
+  border-style: solid;
+  opacity: 0.7;
+}
+.stage-corner.tl {
+  top: 10px;
+  left: 10px;
+  border-width: 1px 0 0 1px;
+}
+.stage-corner.br {
+  right: 10px;
+  bottom: 10px;
+  border-width: 0 1px 1px 0;
+}
+.stage-aperture {
+  width: 54px;
+  height: 54px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--ink-panel-line);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--brand-pole-b-dark);
+}
+.stage-copy {
+  display: grid;
+  gap: 4px;
+}
+.stage-copy b {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: var(--tracking-tight);
+}
+.stage-copy small {
+  font-size: 11px;
+  color: var(--ink-panel-muted);
+}
+
 .privacy {
   display: flex;
   gap: 11px;
@@ -1079,7 +1155,7 @@ async function save() {
 }
 .privacy.upload {
   background: var(--color-caution-soft);
-  box-shadow: inset 0 0 0 1px rgba(138, 90, 0, 0.25);
+  box-shadow: inset 0 0 0 1px var(--color-solar-line);
   color: var(--color-ink);
 }
 .privacy > svg {
@@ -1103,14 +1179,14 @@ async function save() {
 .mode-tabs {
   display: inline-flex;
   align-self: start;
-  padding: 3px;
-  border-radius: var(--radius-md);
+  padding: 4px;
+  border-radius: var(--radius-lg);
   background: var(--color-neutral-soft);
   box-shadow: inset 0 0 0 1px var(--color-border);
 }
 .mode-tabs button {
-  padding: 7px 13px;
-  border-radius: var(--radius-base);
+  padding: 8px 14px;
+  border-radius: var(--radius-md);
   font-size: 12px;
   font-weight: 600;
   color: var(--color-text-secondary);
@@ -1123,7 +1199,7 @@ async function save() {
   background: var(--color-card);
   color: var(--color-ink);
   box-shadow:
-    0 1px 4px rgba(21, 24, 27, 0.12),
+    var(--shadow-soft),
     inset 0 0 0 1px var(--color-border);
 }
 .consent {

@@ -225,7 +225,12 @@ import {
   buildFeedbackIntents,
   buildTimeConflictSuggestion
 } from '@/services/adjustmentRules'
-import { buildLongTermTrend, buildMonthlyReport, buildRollingFourWeeksReport } from '@/services/reportRules'
+import {
+  buildDailyActivity,
+  buildLongTermTrend,
+  buildMonthlyReport,
+  buildRollingFourWeeksReport
+} from '@/services/reportRules'
 import { clearOutbox, enqueue, listOutbox } from '@/services/outbox'
 import {
   clearStoredState,
@@ -443,6 +448,31 @@ ok(
 )
 const hurt = buildWeeklyReport([s('2026-10-12', 20, 5, { discomfort: true })], [], iso(0), {})
 ok('报了不适则阻止自动加量', hurt.blockedByDiscomfort === true)
+
+const daily = buildDailyActivity(
+  [s('2026-10-12', 20, 5), s('2026-10-14', 30, null), s('2026-10-16', 10, 4)],
+  [],
+  '2026-10-12',
+  '2026-10-18',
+  ['2026-10-12', '2026-10-16']
+)
+ok('逐日：有 RPE 的一天出数', daily.find(day => day.date === '2026-10-12')?.load === 100, JSON.stringify(daily[0]))
+ok(
+  '逐日：缺 RPE 的一天为 null 且标不完整',
+  daily.find(day => day.date === '2026-10-14')?.load === null &&
+    daily.find(day => day.date === '2026-10-14')?.loadCompleteness === 'incomplete'
+)
+ok(
+  '逐日：没有训练的一天不补成 0',
+  daily.find(day => day.date === '2026-10-13')?.load === null &&
+    daily.find(day => day.date === '2026-10-13')?.loadCompleteness === 'none'
+)
+ok(
+  '逐日：计划日标记来自计划条目',
+  daily.find(day => day.date === '2026-10-12')?.planned === true &&
+    daily.find(day => day.date === '2026-10-13')?.planned === false
+)
+ok('逐日：窗口天数与区间一致', daily.length === 7, String(daily.length))
 
 console.log('\n4. 饮食口径（类别推断 / 混合菜 / 免责清单）')
 ok('苹果推断为水果类', suggestCategory('苹果') === '水果类')

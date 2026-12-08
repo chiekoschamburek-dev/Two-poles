@@ -207,7 +207,7 @@ onBeforeUnmount(() => {
   min-height: calc(100vh - var(--topbar-height) - var(--safe-top));
   min-height: calc(100dvh - var(--topbar-height) - var(--safe-top));
   margin-left: var(--sidebar-width);
-  padding: var(--space-2) var(--gutter) var(--space-6) var(--space-7);
+  padding: 12px var(--gutter) var(--space-6) var(--space-7);
 }
 /* 工作台：主区固定为视口高度减去页头，内部两栏各自滚动 */
 .main-content.main-workspace {
@@ -215,7 +215,7 @@ onBeforeUnmount(() => {
   min-height: 0;
   display: flex;
   overflow: hidden;
-  padding: 10px var(--gutter) 12px var(--space-7);
+  padding: 8px var(--gutter) 10px var(--space-7);
 }
 .main-content.main-workspace > * {
   flex: 1;
@@ -258,13 +258,10 @@ onBeforeUnmount(() => {
     right: var(--space-5);
   }
 }
-/* 程序化聚焦（路由切换）不该画出一圈焦点环，只有键盘 Tab 过来时才显示 */
-.main-content:focus {
-  outline: none;
-}
+/* main 是路由切换后的程序化落点，不是可交互控件：不画焦点环，也不干扰视觉 */
+.main-content:focus,
 .main-content:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: -2px;
+  outline: none;
 }
 .scrim {
   position: fixed;

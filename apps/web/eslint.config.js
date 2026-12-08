@@ -22,6 +22,8 @@ export default defineConfigWithVueTs(
       // esbuild 打包产物（由 selfcheck / eval 脚本生成，体积大且非源码）
       '.selfcheck.mjs',
       '.eval-*.mjs',
+      '.eval-ui-chrome/**',
+      '.eval-chrome/**',
       '.sync-test.mjs',
       'eval/**',
       'scripts/motion-eval/fixtures/**',

@@ -1,45 +1,77 @@
-/* ===== Design Tokens — UI 3.0 「编辑式仪表盘」 =====
- * 只改"质地"与"层级"，不改调研结论：
- *   冷/中性纸面 + 单一强调色 + 形状编码 + 双主题。
- * 与 2.x 的差别只有三件事：
- *   1) 纸面从冷灰 #f6f7f8 换成中性纸 #f2f1ec —— 一眼就能和"任何 SaaS 模板"区分开；
- *   2) 圆角收小（24 → 12），层级从"每块都浮起来"改成"发丝线 + 纸面"；
- *   3) 数字单独一套字体（Bahnschrift），让"量"先于"名"被读到。
- * 所有旧的变量名都保留，其余页面不改一行也能跟着换气质。
+/* ===== 两仪 · 双相训练年鉴 =====
+ * 一套令牌，两种材质：
+ *   白天 = 暖纸 + 墨字 + 余烬/青玉/太阳金；
+ *   夜晚 = 深松仪表 + 微光极色。
+ * 旧变量名全部保留，组件只感知令牌，不感知主题。
+ * 英文只用于品牌名与技术单位；界面微标签一律中文，不做大写转换。
  */
 
 :root {
-  /* === 强调色：交互、进度、"已达成"共用一种颜色 === */
-  --color-accent: #0f766e;
-  --color-accent-strong: #0b5b56; /* hover/active 走更深而非更亮，白字对比度随之上升 */
-  --color-accent-soft: #e4ede9; /* 选中态浅底（纸面上略偏绿，不刺眼） */
-  --color-accent-line: #c8d9d3;
-  --color-on-accent: #ffffff;
-  --color-on-caution: #ffffff;
-  --color-on-danger: #ffffff;
+  /* === 品牌三色 === */
+  --pole-movement: #c8471b;
+  --pole-movement-strong: #8a2d0c;
+  --pole-movement-soft: #f8dfd3;
+  --pole-movement-line: #e8b7a2;
 
-  /* === 墨色与纸面 === */
-  --color-ink: #11161a;
-  --color-bg: #f2f1ec; /* 中性纸面 */
-  --color-bg-gradient: linear-gradient(180deg, #f5f4ef 0%, #efeee8 100%);
-  --color-card: #ffffff;
-  --color-border: rgba(17, 22, 26, 0.1);
-  --color-divider: rgba(17, 22, 26, 0.06);
+  --pole-nutrition: #0a7665;
+  --pole-nutrition-strong: #064f43;
+  --pole-nutrition-soft: #d8efe8;
+  --pole-nutrition-line: #b4dcd2;
 
-  /* 发丝线三档：卡片边、行分隔、强调分隔 */
-  --hair: rgba(17, 22, 26, 0.1);
-  --hair-soft: rgba(17, 22, 26, 0.06);
-  --hair-strong: rgba(17, 22, 26, 0.18);
+  --color-solar: #a66a0a;
+  --color-solar-strong: #7a4c05;
+  --color-solar-soft: #f6e6c2;
+  --color-solar-line: #e3cb96;
 
-  /* 仪表面板：全站唯一允许的深色块，只出现在"数据仪表"上 */
-  --ink-panel: #11161a;
-  --ink-panel-top: #1a2229;
-  --ink-panel-bottom: #0d1114; /* 面板渐变的收尾色，之前在 BaseCard/TwoPoleDial 里各写了一份字面量 */
-  --ink-panel-line: rgba(255, 255, 255, 0.09);
+  /* 深底专用提亮值 */
+  --brand-pole-a: var(--pole-movement);
+  --brand-pole-b: var(--pole-nutrition);
+  --brand-pole-ring: #c9bfaf;
+  --brand-pole-a-dark: #f0a080;
+  --brand-pole-b-dark: #52dcc2;
 
-  /* 媒体舞台：摄像头/演示视频/照片查看器的深色衬底。
-     这几处刻意不跟随主题——画面本身是亮的，浅色衬底会让白边显脏。
-     三个组件原本各写一份字面量（#0d1114 / #0d1418 / #161616），这里统一。 */
+  /* === 交互强调色：默认青玉；极色页面各自覆盖 === */
+  --color-accent: #0a6b5b;
+  --color-accent-strong: #064c41;
+  --color-accent-soft: #d8ede5;
+  --color-accent-line: #b5d8ce;
+  --color-on-accent: #fffdf6;
+  --color-on-caution: #fffdf6;
+  --color-on-danger: #fffdf6;
+
+  /* === 墨与纸 === */
+  --color-ink: #16110b;
+  --color-bg: #f1e9db;
+  --color-bg-deep: #e7dcc9;
+  --color-bg-gradient:
+    radial-gradient(58% 46% at 7% -6%, rgba(200, 71, 27, 0.16), transparent 62%),
+    radial-gradient(52% 42% at 102% -4%, rgba(10, 118, 101, 0.14), transparent 64%),
+    radial-gradient(48% 40% at 52% 106%, rgba(166, 106, 10, 0.08), transparent 70%),
+    linear-gradient(180deg, #f5eddf 0%, #eee3d0 100%);
+  --color-card: #fbf6ec;
+  --color-card-raised: #fffdf6;
+  --color-card-sunken: #f3ebde;
+  --color-border: rgba(22, 17, 11, 0.12);
+  --color-border-strong: rgba(22, 17, 11, 0.22);
+  --color-divider: rgba(22, 17, 11, 0.075);
+  --color-wash-movement: rgba(200, 71, 27, 0.08);
+  --color-wash-nutrition: rgba(10, 118, 101, 0.075);
+  --color-wash-solar: rgba(166, 106, 10, 0.075);
+
+  /* 发丝线三档 */
+  --hair: rgba(22, 17, 11, 0.12);
+  --hair-soft: rgba(22, 17, 11, 0.07);
+  --hair-strong: rgba(22, 17, 11, 0.22);
+
+  /* 仪表面：全站唯一的深色数据材质 */
+  --ink-panel: #101512;
+  --ink-panel-top: #1a211c;
+  --ink-panel-bottom: #070b09;
+  --ink-panel-line: rgba(244, 239, 230, 0.1);
+  --ink-panel-fg: #f4efe6;
+  --ink-panel-muted: rgba(244, 239, 230, 0.62);
+
+  /* 媒体舞台：不跟随主题 */
   --stage-bg: #0d1114;
   --stage-bg-raised: #161616;
   --stage-bg-cool: #0d1418;
@@ -50,62 +82,75 @@
   --stage-line: rgba(255, 255, 255, 0.16);
   --stage-scrim: rgba(9, 17, 20, 0.78);
 
-  /* 颗粒层：只用来消除大面积平涂的塑料感，压到几乎看不见 */
-  --texture-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.055'/%3E%3C/svg%3E");
-  --texture-grain-opacity: 1;
-
   /* === 文本 === */
-  --color-text-primary: #11161a;
-  --color-text-secondary: #3d464d;
-  --color-text-muted: #636c73; /* 4.73 on 纸面 / 5.35 on 白卡 / 4.56 on neutral-soft，全部 ≥ AA 4.5 */
-  --color-text-inverse: #d5dde2;
+  --color-text-primary: #16110b;
+  --color-text-secondary: #4e463c;
+  --color-text-muted: #6a5f4f;
+  --color-text-inverse: #f4efe6;
 
-  /* === 语义色：只表达状态，且永远与文字/形状同时出现 === */
+  /* === 语义色 === */
   --color-success: var(--color-accent);
   --color-success-soft: var(--color-accent-soft);
-  --color-caution: #8a5a00;
-  --color-caution-strong: #6e4700; /* 深底（媒体舞台）上的警告文字；浅底仍用 --color-caution */
-  --color-caution-soft: #f6ecd8;
-  --color-danger: #a5261a;
-  --color-danger-strong: #8a1d13;
-  --color-danger-soft: #fbe9e6;
-  --color-neutral: #636c73; /* 与 text-muted 同值：StatusBadge neutral 变体 4.56 on neutral-soft */
-  --color-neutral-soft: #eeede7;
+  --color-caution: var(--color-solar);
+  --color-caution-strong: var(--color-solar-strong);
+  --color-caution-soft: var(--color-solar-soft);
+  --color-danger: #a72b1d;
+  --color-danger-strong: #7f1d12;
+  --color-danger-soft: #f8e1dc;
+  --color-neutral: #6a5f4f;
+  --color-neutral-soft: #eee6d9;
 
-  /* === 品牌位 === */
-  /* 两仪的两极：左极=运动（陶土），右极=饮食（松石）。
-     交互强调色仍是 --color-accent（松石）；运动侧是唯一的暖色身份。
-     浅底用 --brand-pole-a/b；深底（仪表面板、媒体舞台）用 --brand-pole-*-dark 提亮一档。 */
-  --brand-pole-a: #a34d28;
-  --brand-pole-b: #0f766e;
-  --brand-pole-ring: #c9c6bb;
-
-  /* 双极工作台专用：左栏运动（陶土），右栏饮食（松石）。
-     大色块只出现在栏顶线与数据条；文字一律优先用 *-strong，保证 A4 级对比度。 */
-  --pole-movement: #a34d28;
-  --pole-movement-strong: #843416;
-  --pole-movement-soft: #f7e9e3;
-  --pole-movement-line: #e8c9bc;
-  --pole-nutrition: #0f766e;
-  --pole-nutrition-strong: #0b5b56;
-  --pole-nutrition-soft: #e4ede9;
-  --pole-nutrition-line: #c8d9d3;
-  /* 深底专用：两极提亮一档，否则在 #11161a 上读不出形状 */
-  --brand-pole-a-dark: #e6a17f;
-  --brand-pole-b-dark: #3ec9b6;
+  /* === 图表：极色 + 太阳金 + 钢蓝 === */
+  --color-chart-1: var(--pole-movement);
+  --color-chart-2: var(--pole-nutrition);
+  --color-chart-3: var(--color-solar);
+  --color-chart-4: #526b7a;
+  --color-chart-grid: rgba(22, 17, 11, 0.09);
+  --color-chart-axis: rgba(22, 17, 11, 0.42);
+  --color-chart-ghost: rgba(22, 17, 11, 0.16);
 
   /* === 表面与效果 === */
-  --surface-glass: rgba(247, 246, 241, 0.86);
-  --surface-glass-strong: rgba(247, 246, 241, 0.94);
-  --surface-field: #ffffff;
-  --overlay: rgba(17, 22, 26, 0.42);
-  --scroll-thumb: rgba(17, 22, 26, 0.18);
-  --scroll-thumb-hover: rgba(15, 118, 110, 0.5);
-  --scrollbar-color: rgba(17, 22, 26, 0.18);
+  --surface-glass: rgba(247, 241, 231, 0.82);
+  --surface-glass-strong: rgba(247, 241, 231, 0.94);
+  --surface-field: #fffdf6;
+  --overlay: rgba(16, 12, 8, 0.48);
+  --scroll-thumb: rgba(22, 17, 11, 0.2);
+  --scroll-thumb-hover: rgba(10, 107, 91, 0.5);
+  --scrollbar-color: rgba(22, 17, 11, 0.2);
   color-scheme: light;
 
-  /* === Spacing === */
-  /* 8px 基准，实际只用到 2–8；1/10/12/16 已无人引用。 */
+  /* 纸纹与地形：只消塑料感，不做主视觉 */
+  --texture-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.05'/%3E%3C/svg%3E");
+  --texture-grain-opacity: 1;
+  --texture-topo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='760' height='520' viewBox='0 0 760 520'%3E%3Cg fill='none' stroke='%2316110b' stroke-opacity='0.09' stroke-width='1'%3E%3Cpath d='M-40 132C90 62 200 72 292 126s190 108 310 62 162-44 238-10'/%3E%3Cpath d='M-60 180C82 108 202 118 300 170s192 100 312 58 158-38 232-2'/%3E%3Cpath d='M-80 230C72 158 208 166 308 216s196 92 316 52 154-32 226 4'/%3E%3Cpath d='M-90 286C70 214 214 220 318 268s198 86 316 46 152-26 224 10'/%3E%3Cpath d='M-90 344C70 272 220 276 326 322s198 80 314 42 150-20 220 16'/%3E%3Cpath d='M-80 404C78 332 228 334 334 378s196 72 310 36 148-14 216 22'/%3E%3Cpath d='M-60 464C94 392 236 392 342 434s194 64 306 30 146-8 212 28'/%3E%3C/g%3E%3C/svg%3E");
+  --texture-topo-light: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='760' height='520' viewBox='0 0 760 520'%3E%3Cg fill='none' stroke='%23f4efe6' stroke-opacity='0.08' stroke-width='1'%3E%3Cpath d='M-40 132C90 62 200 72 292 126s190 108 310 62 162-44 238-10'/%3E%3Cpath d='M-60 180C82 108 202 118 300 170s192 100 312 58 158-38 232-2'/%3E%3Cpath d='M-80 230C72 158 208 166 308 216s196 92 316 52 154-32 226 4'/%3E%3Cpath d='M-90 286C70 214 214 220 318 268s198 86 316 46 152-26 224 10'/%3E%3Cpath d='M-90 344C70 272 220 276 326 322s198 80 314 42 150-20 220 16'/%3E%3Cpath d='M-80 404C78 332 228 334 334 378s196 72 310 36 148-14 216 22'/%3E%3Cpath d='M-60 464C94 392 236 392 342 434s194 64 306 30 146-8 212 28'/%3E%3C/g%3E%3C/svg%3E");
+
+  /* === 渐变 === */
+  --gradient-ember: linear-gradient(135deg, #d95627 0%, #a8320d 100%);
+  --gradient-jade: linear-gradient(135deg, #0e8b77 0%, #064f43 100%);
+  --gradient-solar: linear-gradient(135deg, #c58a2a 0%, #8a5606 100%);
+  --gradient-ink-panel: linear-gradient(
+    160deg,
+    var(--ink-panel-top) 0%,
+    var(--ink-panel) 38%,
+    var(--ink-panel-bottom) 100%
+  );
+  --gradient-dual-rule: linear-gradient(
+    90deg,
+    var(--pole-movement) 0%,
+    var(--color-solar) 50%,
+    var(--pole-nutrition) 100%
+  );
+  --gradient-dual-hair: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--pole-movement) 12%,
+    var(--color-solar) 50%,
+    var(--pole-nutrition) 88%,
+    transparent 100%
+  );
+
+  /* === 间距（8px 基准） === */
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
@@ -114,70 +159,63 @@
   --space-7: 28px;
   --space-8: 32px;
 
-  /* === Typography === */
+  /* === 字体 === */
   --font-family:
-    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI',
-    'Microsoft YaHei', sans-serif;
-  /* 数字与拉丁小标签：Bahnschrift 是 Windows 自带的 DIN 骨架，等比数字 + 窄字腔，天生"仪表感"。
-     它没有中文，中文自动落到后面的字族，所以可以安全地混排。 */
-  --font-num: 'Bahnschrift', 'DIN Alternate', 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
-  --font-display:
-    'Bahnschrift', 'Segoe UI Variable Display', 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
-  --font-mono: 'Cascadia Mono', 'Consolas', ui-monospace, monospace;
+    'Noto Sans SC', 'Noto Sans CJK SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
+  --font-display: 'Noto Serif SC', 'Source Han Serif SC', 'Noto Serif CJK SC', 'Songti SC', 'STSong', 'SimSun', serif;
+  --font-num:
+    'Bahnschrift', 'DIN Alternate', 'Roboto Condensed', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei UI', sans-serif;
+  --font-mono: 'Cascadia Mono', 'SFMono-Regular', 'Roboto Mono', 'Consolas', ui-monospace, monospace;
 
-  /* 字距收敛为 5 档。负值给大字号收紧，正值给拉丁大写小标签拉开。
-     中文标签不要用正值字距：方块字加字距会散开，读起来断成单字（见 .micro 拆分）。 */
-  --tracking-display: -0.03em; /* ≥26px 的标题与数字 */
-  --tracking-tight: -0.015em; /* 18–22px 的次级标题 */
-  --tracking-normal: 0; /* 正文与中文标签 */
-  --tracking-eyebrow: 0.16em; /* 拉丁大写栏目名（配 --font-num） */
-  --tracking-micro: 0.17em; /* 数字徽标与图表轴标签 */
+  /* 中文标签不用字距；tracking 只给拉丁/数字 */
+  --tracking-display: -0.035em;
+  --tracking-tight: -0.015em;
+  --tracking-normal: 0;
+  --tracking-eyebrow: 0.14em;
+  --tracking-micro: 0.12em;
 
-  /* 字号阶梯只被 globals.css 的 h1–h4 消费（h5/h6 全站没有使用）。
-     组件级一律写 px（由 stylelint 白名单把关），不引用这些变量。 */
   --font-size-base: 16px;
   --font-size-lg: 18px;
   --font-size-xl: 20px;
-  --font-size-2xl: 24px;
-  --font-size-3xl: 28px;
-  --font-size-4xl: 32px;
-  --font-size-5xl: 36px;
+  --font-size-2xl: 22px;
+  --font-size-3xl: 26px;
+  --font-size-4xl: 34px;
+  --font-size-5xl: 44px;
 
   --font-weight-semibold: 600;
+  --font-weight-bold: 700;
 
-  --line-height-tight: 1.25;
-  --line-height-normal: 1.5;
+  --line-height-tight: 1.16;
+  --line-height-normal: 1.6;
 
-  /* === Border Radius：整体收小，形状更"硬"，不再像一团圆角气球 === */
-  --radius-sm: 6px;
-  --radius-base: 8px;
-  --radius-md: 10px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
+  /* === 圆角 === */
+  --radius-sm: 8px;
+  --radius-base: 10px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-2xl: 28px;
   --radius-pill: 999px;
 
-  /* === Shadows：投影只留给"真的浮起来"的东西（弹层、Toast） === */
-  --shadow-sm: 0 1px 2px rgba(17, 22, 26, 0.05);
-  --shadow-lg: 0 18px 40px -20px rgba(17, 22, 26, 0.3), 0 2px 6px rgba(17, 22, 26, 0.06);
-  --shadow-card: 0 1px 2px rgba(17, 22, 26, 0.04);
-  --shadow-card-lg: 0 18px 40px -24px rgba(17, 22, 26, 0.34);
-  /* 常驻浮层：手机底栏与底部 peek 卡。它们整屏都在，投影方向不能通用——
-     底栏往下投（盖住下方内容），peek 往上投（盖住上方滚过来的内容）。
-     深色主题下这两个显式为 none：深底不靠投影做层级，靠 1px 边框 + 更深的底。
-     之前这两处是 rgba(17,22,26,…) 字面量，在 #1c2126 的卡上本来就看不见。 */
-  --shadow-float: 0 12px 30px -20px rgba(17, 22, 26, 0.5);
-  --shadow-float-up: 0 -14px 30px -28px rgba(17, 22, 26, 0.55);
-  /* 弹层：此前 6 个对话框各写一份完全相同的字面量 */
-  --shadow-modal: 0 30px 80px -40px rgba(11, 16, 20, 0.65);
-  /* 顶亮底暗的内描边：让平面卡有"纸的厚度"而不是"玻璃感" */
-  --inner-light: inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  --ring-accent: 0 0 0 1px rgba(15, 118, 110, 0.3);
+  /* === 阴影：纸面软影，深色改发光 === */
+  --shadow-sm: 0 1px 2px rgba(22, 17, 11, 0.05);
+  --shadow-soft: inset 0 1px 0 rgba(255, 255, 255, 0.72), 0 12px 32px -28px rgba(22, 17, 11, 0.42);
+  --shadow-card: var(--shadow-soft);
+  --shadow-card-lg: 0 22px 60px -36px rgba(22, 17, 11, 0.42);
+  --shadow-lift: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 22px 48px -30px rgba(22, 17, 11, 0.5);
+  --shadow-lg: 0 26px 70px -34px rgba(22, 17, 11, 0.5);
+  --shadow-float: 0 18px 44px -28px rgba(22, 17, 11, 0.55);
+  --shadow-float-up: 0 -18px 44px -30px rgba(22, 17, 11, 0.5);
+  --shadow-modal: 0 40px 110px -50px rgba(11, 16, 20, 0.7);
+  --shadow-glow-movement: 0 18px 48px -30px rgba(200, 71, 27, 0.55);
+  --shadow-glow-nutrition: 0 18px 48px -30px rgba(10, 118, 101, 0.5);
+  --shadow-glow-solar: 0 18px 48px -30px rgba(166, 106, 10, 0.5);
+  --inner-light: inset 0 1px 0 rgba(255, 255, 255, 0.82);
+  --ring-accent: 0 0 0 1px rgba(10, 107, 91, 0.3);
   --shadow-accent: none;
 
   /* === Z-index === */
-  /* 层级：100+ 留给跨页面的浮层（吸顶/弹层/Toast）。
-     组件内部的局部叠放（两张 sheet 谁在前、候选菜单压住输入框）用 --z-local-*，
-     数值保持在 100 以下，不会和全局浮层互相踩。 */
   --z-local-base: 1;
   --z-local-raised: 2;
   --z-local-float: 5;
@@ -189,122 +227,150 @@
   --z-toast: 1400;
 
   /* === Motion === */
-  --motion-fast: 150ms;
-  --motion-base: 250ms;
-  --motion-slow: 400ms;
+  --motion-fast: 140ms;
+  --motion-base: 220ms;
+  --motion-slow: 380ms;
+  --motion-slower: 700ms;
 
-  --easing-ease-out: cubic-bezier(0.33, 1, 0.68, 1);
+  --easing-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --easing-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  --easing-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --easing-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
 
   /* === Layout === */
-  --sidebar-width: 86px;
-  --topbar-height: 58px;
-  --mobile-nav-height: 64px;
-  /* PWA 独立模式（iOS 刘海/Home 指示条）让位用；浏览器里 inset 为 0，无副作用 */
+  --sidebar-width: 92px;
+  --topbar-height: 60px;
+  --mobile-nav-height: 66px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --content-max-width: 1440px;
-  /* 二级页面统一内容容器：所有非工作台页面共用同一宽度，
-     配合 PageHeader 保证切左侧菜单时标题与主内容不左右跳。
-     取 min(上限, 100%)：宽屏先把可用宽度用满（和通栏的「今日两仪」同一骨架），
-     只有超宽屏才收口；上限与工作台的 --content-max-width 对齐，
-     避免表单页在 2K 屏上把输入框拉成一米长。 */
   --page-max-width: min(1440px, 100%);
-  --gutter: clamp(16px, 2.4vw, 34px);
-  /* 交互目标最小尺寸：鼠标 24px（WCAG 2.5.8），触屏 44px（WCAG 2.5.5）。
-     只有确实偏小的控件显式引用它，不做全局兜底——这套版面密度高，
-     一刀切会把紧凑的 chip 行撑开。 */
+  --gutter: clamp(18px, 2.4vw, 36px);
   --target-size: 24px;
 }
 
-/* 触屏上把最小交互目标抬到 44px */
 @media (pointer: coarse) {
   :root {
     --target-size: 44px;
   }
 }
 
-/* Reduced motion preferences */
 @media (prefers-reduced-motion: reduce) {
   :root {
     --motion-fast: 0ms;
     --motion-base: 0ms;
     --motion-slow: 0ms;
+    --motion-slower: 0ms;
   }
 }
 
 /* ===== 深色主题 ===== */
-/* 只覆盖令牌，组件零感知。深底不靠投影做层级：卡片改用 1px 边框 + 更深的底。 */
 html[data-theme='dark'] {
   color-scheme: dark;
 
-  --color-accent: #3ec9b6;
-  --color-accent-strong: #2ba89a;
-  --color-accent-soft: #16302d;
-  --color-accent-line: #24504a;
-  --color-on-accent: #08201d;
+  --color-accent: #4fe0c1;
+  --color-accent-strong: #8cf0da;
+  --color-accent-soft: #0f302a;
+  --color-accent-line: #1d5b4f;
+  --color-on-accent: #05201b;
 
-  --color-ink: #f2f4f7;
-  --color-bg: #14171a;
-  --color-bg-gradient: linear-gradient(180deg, #171b1f 0%, #131619 100%);
-  --color-card: #1c2126;
-  --color-border: rgba(255, 255, 255, 0.1);
-  --color-divider: rgba(255, 255, 255, 0.07);
+  --color-ink: #f4efe6;
+  --color-bg: #0a0e0c;
+  --color-bg-deep: #080b09;
+  --color-bg-gradient:
+    radial-gradient(58% 44% at 6% -6%, rgba(255, 138, 92, 0.12), transparent 64%),
+    radial-gradient(54% 44% at 102% -2%, rgba(79, 224, 193, 0.15), transparent 66%),
+    radial-gradient(48% 42% at 50% 108%, rgba(243, 196, 103, 0.06), transparent 70%),
+    linear-gradient(180deg, #0c120f 0%, #080b09 100%);
+  --color-card: #121815;
+  --color-card-raised: #17201b;
+  --color-card-sunken: #0d1310;
+  --color-border: rgba(244, 239, 230, 0.1);
+  --color-border-strong: rgba(244, 239, 230, 0.2);
+  --color-divider: rgba(244, 239, 230, 0.065);
+  --color-wash-movement: rgba(255, 138, 92, 0.09);
+  --color-wash-nutrition: rgba(79, 224, 193, 0.08);
+  --color-wash-solar: rgba(243, 196, 103, 0.07);
 
-  --hair: rgba(255, 255, 255, 0.1);
-  --hair-soft: rgba(255, 255, 255, 0.07);
-  --hair-strong: rgba(255, 255, 255, 0.2);
+  --hair: rgba(244, 239, 230, 0.1);
+  --hair-soft: rgba(244, 239, 230, 0.06);
+  --hair-strong: rgba(244, 239, 230, 0.2);
 
-  --ink-panel: #0e1215;
-  --ink-panel-top: #161d22;
-  --ink-panel-line: rgba(255, 255, 255, 0.08);
+  --ink-panel: #070b09;
+  --ink-panel-top: #101713;
+  --ink-panel-bottom: #050806;
+  --ink-panel-line: rgba(244, 239, 230, 0.09);
+  --ink-panel-fg: #f4efe6;
+  --ink-panel-muted: rgba(244, 239, 230, 0.6);
 
-  --color-text-primary: #f2f4f7;
-  --color-text-secondary: #b6c0c9;
-  --color-text-muted: #93a0aa;
-  --color-text-inverse: #c8d3dc;
+  --color-text-primary: #f4efe6;
+  --color-text-secondary: #c6bdad;
+  --color-text-muted: #9b9181;
+  --color-text-inverse: #16110b;
 
-  --color-caution: #e8b96b;
-  --color-caution-strong: #e8b96b; /* 深色主题下浅底即深底，不需要更深一档 */
-  --color-caution-soft: #33280f;
-  --color-danger: #ff8a7a;
-  --color-danger-strong: #f8735f;
-  --color-danger-soft: #3a1a17;
-  --color-neutral: #93a0aa;
-  --color-neutral-soft: #242a30;
+  --color-success: var(--color-accent);
+  --color-success-soft: var(--color-accent-soft);
+  --color-caution: #f3c467;
+  --color-caution-strong: #ffdb9b;
+  --color-caution-soft: #3a2b0f;
+  --color-danger: #ff7a6a;
+  --color-danger-strong: #ffa495;
+  --color-danger-soft: #3a1713;
+  --color-neutral: #9b9181;
+  --color-neutral-soft: #1e2621;
 
-  --brand-pole-ring: #3a4249;
-  /* 深色主题下品牌弧线也用提亮值，否则侧栏的标志在深底上读不出来 */
-  --brand-pole-a: #e6a17f;
-  --brand-pole-b: #3ec9b6;
+  --color-chart-1: #ff8a5c;
+  --color-chart-2: #4fe0c1;
+  --color-chart-3: #f3c467;
+  --color-chart-4: #8fa9b8;
+  --color-chart-grid: rgba(244, 239, 230, 0.1);
+  --color-chart-axis: rgba(244, 239, 230, 0.4);
+  --color-chart-ghost: rgba(244, 239, 230, 0.18);
 
-  --pole-movement: #e6a17f;
-  --pole-movement-strong: #f4c2a9;
-  --pole-movement-soft: #3a241c;
-  --pole-movement-line: #6c3a27;
-  --pole-nutrition: #3ec9b6;
-  --pole-nutrition-strong: #2ba89a;
-  --pole-nutrition-soft: #16302d;
-  --pole-nutrition-line: #24504a;
+  --pole-movement: #ff8a5c;
+  --pole-movement-strong: #ffb08c;
+  --pole-movement-soft: #3a1d12;
+  --pole-movement-line: #6e3a25;
 
-  --surface-glass: rgba(28, 33, 38, 0.86);
-  --surface-glass-strong: rgba(28, 33, 38, 0.95);
-  --surface-field: #161a1e;
-  --overlay: rgba(0, 0, 0, 0.6);
-  --scroll-thumb: rgba(62, 201, 182, 0.24);
-  --scroll-thumb-hover: rgba(62, 201, 182, 0.5);
-  --scrollbar-color: rgba(242, 244, 247, 0.2);
-  --texture-grain-opacity: 0.55;
+  --pole-nutrition: #4fe0c1;
+  --pole-nutrition-strong: #8cf0da;
+  --pole-nutrition-soft: #0e322b;
+  --pole-nutrition-line: #1d5c50;
+
+  --color-solar: #f3c467;
+  --color-solar-strong: #ffdb9b;
+  --color-solar-soft: #3a2b0f;
+  --color-solar-line: #6c5220;
+
+  --brand-pole-ring: #3a423b;
+  --brand-pole-a: #ff8a5c;
+  --brand-pole-b: #4fe0c1;
+
+  --surface-glass: rgba(18, 24, 21, 0.82);
+  --surface-glass-strong: rgba(18, 24, 21, 0.94);
+  --surface-field: #0f1512;
+  --overlay: rgba(0, 0, 0, 0.66);
+  --scroll-thumb: rgba(79, 224, 193, 0.24);
+  --scroll-thumb-hover: rgba(79, 224, 193, 0.52);
+  --scrollbar-color: rgba(244, 239, 230, 0.18);
+  --texture-grain-opacity: 0.42;
 
   --shadow-sm: none;
-  --shadow-lg: 0 18px 40px -20px rgba(0, 0, 0, 0.7);
-  --shadow-card: none;
-  --shadow-card-lg: 0 18px 40px -24px rgba(0, 0, 0, 0.7);
-  /* 常驻浮层在深色下不投影：底栏/peek 已有 1px 亮边框做分隔，
-     再叠一层黑影在 #14171a 上既看不见、又要多一个合成层 */
+  --shadow-soft: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 18px 44px -34px rgba(0, 0, 0, 0.8);
+  --shadow-card: var(--shadow-soft);
+  --shadow-card-lg: 0 26px 70px -40px rgba(0, 0, 0, 0.85);
+  --shadow-lift: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 24px 60px -36px rgba(0, 0, 0, 0.9);
+  --shadow-lg: 0 30px 80px -40px rgba(0, 0, 0, 0.9);
   --shadow-float: none;
   --shadow-float-up: none;
+  --shadow-modal: 0 40px 110px -50px rgba(0, 0, 0, 0.9);
+  --shadow-glow-movement: 0 0 42px -18px rgba(255, 138, 92, 0.5);
+  --shadow-glow-nutrition: 0 0 42px -18px rgba(79, 224, 193, 0.45);
+  --shadow-glow-solar: 0 0 42px -18px rgba(243, 196, 103, 0.4);
   --inner-light: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-  --ring-accent: 0 0 0 1px rgba(62, 201, 182, 0.4);
+  --ring-accent: 0 0 0 1px rgba(79, 224, 193, 0.4);
+
+  --gradient-ember: linear-gradient(135deg, #ff9a6d 0%, #d24b1a 100%);
+  --gradient-jade: linear-gradient(135deg, #63e7cc 0%, #0b7f6c 100%);
+  --gradient-solar: linear-gradient(135deg, #ffd187 0%, #b37b20 100%);
+  --gradient-ink-panel: linear-gradient(160deg, #131b17 0%, #0a0f0c 42%, #050806 100%);
 }

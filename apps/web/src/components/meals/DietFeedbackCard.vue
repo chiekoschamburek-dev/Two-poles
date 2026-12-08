@@ -2,7 +2,7 @@
   <BaseCard v-if="visible" class="diet-feedback">
     <div class="df-head">
       <div>
-        <span class="eyebrow">Diet feedback · 今日</span>
+        <span class="eyebrow">饮食反馈</span>
         <h3>今日饮食反馈</h3>
       </div>
       <div class="df-controls">
@@ -104,7 +104,7 @@ function onDismiss() {
   display: inline-flex;
   align-items: center;
   font-size: 11px;
-  letter-spacing: var(--tracking-eyebrow);
+  letter-spacing: var(--tracking-normal);
   color: var(--pole-nutrition-strong);
   font-weight: 700;
 }

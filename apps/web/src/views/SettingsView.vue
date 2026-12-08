@@ -2,7 +2,8 @@
   <div class="page-wrap">
     <PageHeader
       pole="neutral"
-      label="SETTINGS"
+      seal="设"
+      label="设置"
       title="设置与数据"
       subtitle="档案、训练与饮食记录默认只存在这台设备的浏览器里；登录是可选的，登录后才会同步到服务端。需要云端模型时，只发送这次操作所需的内容，密钥留在服务端。"
       class="animate-slide-in-up"
@@ -14,8 +15,20 @@
       </template>
     </PageHeader>
 
-    <BaseCard class="section profile-card animate-slide-in-up">
+    <nav class="settings-index" aria-label="设置章节">
+      <a href="#settings-profile">档案</a>
+      <a href="#settings-account">账号</a>
+      <a href="#settings-model">模型</a>
+      <a href="#settings-privacy">隐私</a>
+      <a href="#settings-appearance">外观</a>
+      <a href="#settings-data">数据</a>
+    </nav>
+
+    <BaseCard id="settings-profile" tone="ink" class="section profile-card animate-slide-in-up">
       <div class="row-line profile-row">
+        <span class="profile-monogram" aria-hidden="true">{{
+          store.userProfile?.nickname?.trim()?.charAt(0) || '我'
+        }}</span>
         <div>
           <strong>档案</strong>
           <small>{{ profileLine }}</small>
@@ -29,7 +42,7 @@
     </BaseCard>
 
     <!-- 账号与同步：未配置后端时保持纯本机；登录后才启用 outbox 补传 -->
-    <BaseCard class="section animate-slide-in-up">
+    <BaseCard id="settings-account" class="section animate-slide-in-up">
       <div class="llm-head">
         <div>
           <h2>账号与同步</h2>
@@ -194,7 +207,7 @@
     </BaseCard>
 
     <!-- 大模型接入：配置只存本机，密钥不随导出带走 -->
-    <BaseCard class="section animate-slide-in-up">
+    <BaseCard id="settings-model" class="section animate-slide-in-up">
       <div class="llm-head">
         <div>
           <h2>模型接入</h2>
@@ -266,7 +279,7 @@
       </p>
     </BaseCard>
 
-    <BaseCard class="section animate-slide-in-up">
+    <BaseCard id="settings-privacy" class="section animate-slide-in-up">
       <h2>隐私</h2>
       <p class="sub">
         当前实现里，摄像头画面只在本机做姿态推理，不上传、也不落盘。下面的开关记录的是你的偏好。开启「保存动作数据」后，动作分析产生的关节角度、角速度、角加速度、归一化线速度与关键点坐标等派生数据会保存在本机
@@ -463,7 +476,7 @@
       </p>
     </BaseCard>
 
-    <BaseCard class="section animate-slide-in-up">
+    <BaseCard id="settings-appearance" class="section animate-slide-in-up">
       <h2>外观</h2>
       <p class="sub">默认跟随系统。手动选浅色或深色后就固定下来，不再跟着系统变；这个偏好只存在本机。</p>
       <div class="chips" role="group" aria-label="主题">
@@ -530,7 +543,7 @@
       </p>
     </BaseCard>
 
-    <BaseCard class="section animate-slide-in-up">
+    <BaseCard id="settings-data" class="section animate-slide-in-up">
       <h2>我的数据</h2>
       <div class="stats">
         <div class="stat">
@@ -1209,14 +1222,82 @@ async function wipe() {
   max-width: var(--page-max-width);
   margin: auto;
 }
+.settings-index {
+  position: sticky;
+  top: calc(var(--topbar-height) + var(--safe-top) + 8px);
+  z-index: var(--z-sticky);
+  display: flex;
+  gap: 4px;
+  width: max-content;
+  max-width: 100%;
+  margin: 0 0 14px;
+  padding: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-glass-strong);
+  backdrop-filter: blur(14px) saturate(1.15);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
+  box-shadow: var(--shadow-soft);
+}
+.settings-index::-webkit-scrollbar {
+  display: none;
+}
+.settings-index a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.settings-index a:hover {
+  color: var(--color-ink);
+  background: var(--color-neutral-soft);
+}
 /* 单栏设置页：卡片直接铺满统一容器，不再在容器里再收一层，避免右侧留一条空白 */
 .section {
   padding: 22px;
   margin-bottom: 14px;
+  scroll-margin-top: calc(var(--topbar-height) + var(--safe-top) + 78px);
 }
 .section h2 {
-  font-size: 18px;
-  margin-bottom: 6px;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: var(--tracking-tight);
+  margin-bottom: 8px;
+}
+.profile-monogram {
+  width: 46px;
+  height: 46px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--ink-panel-line);
+  background:
+    radial-gradient(120% 120% at 20% 0%, color-mix(in srgb, var(--pole-movement) 32%, transparent), transparent 70%),
+    rgba(255, 255, 255, 0.05);
+  color: var(--brand-pole-a-dark);
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+}
+.profile-row > div {
+  flex: 1;
+  min-width: 0;
+}
+.profile-card .link {
+  color: var(--brand-pole-b-dark);
+}
+.profile-card .fine {
+  margin-top: 10px;
+  color: var(--ink-panel-muted);
 }
 .sub {
   max-width: 780px;
@@ -1235,11 +1316,9 @@ async function wipe() {
 }
 /* 档案只做一张紧凑的单行卡：标题 + 摘要 + 修改入口，不再套一层同名标题 */
 .profile-row {
+  gap: 14px;
   padding-top: 0;
   border-top: 0;
-}
-.profile-card .fine {
-  margin-top: 10px;
 }
 .row-line strong {
   display: block;

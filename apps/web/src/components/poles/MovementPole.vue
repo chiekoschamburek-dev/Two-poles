@@ -2,7 +2,7 @@
   <PoleShell
     pole="movement"
     title="运动"
-    eyebrow="左极 · MOVEMENT"
+    eyebrow="左极 · 运动"
     :chip="weekChip"
     :chip-tone="weekChipTone"
     :tabs="tabs"
@@ -48,6 +48,26 @@
         <ArrowRight :size="13" />
       </RouterLink>
 
+      <div class="metric-grid">
+        <div class="metric">
+          <span class="micro">计划日已记录</span>
+          <b
+            >{{ week.recordedPlannedSessions ?? week.completedSessions }}<em>/{{ plannedDays }}</em></b
+          >
+          <small>场</small>
+        </div>
+        <div class="metric">
+          <span class="micro">本周时长</span>
+          <b>{{ week.totalDuration }}</b>
+          <small>min</small>
+        </div>
+        <div class="metric">
+          <span class="micro">本周负荷</span>
+          <b>{{ week.totalLoad ?? '—' }}</b>
+          <small>{{ week.totalLoad === null ? '缺 RPE 不计' : 'AU' }}</small>
+        </div>
+      </div>
+
       <BaseCard variant="flush" class="block">
         <div class="block-head">
           <span class="micro">今天的安排</span>
@@ -79,26 +99,6 @@
           上次同类：{{ shortDate(new Date(`${lastSame.date}T00:00:00`)) }} · RPE {{ lastSame.rpe ?? '—' }}
         </p>
       </BaseCard>
-
-      <div class="metric-grid">
-        <div class="metric">
-          <span class="micro">计划日已记录</span>
-          <b
-            >{{ week.recordedPlannedSessions ?? week.completedSessions }}<em>/{{ plannedDays }}</em></b
-          >
-          <small>场</small>
-        </div>
-        <div class="metric">
-          <span class="micro">本周时长</span>
-          <b>{{ week.totalDuration }}</b>
-          <small>min</small>
-        </div>
-        <div class="metric">
-          <span class="micro">本周负荷</span>
-          <b>{{ week.totalLoad ?? '—' }}</b>
-          <small>{{ week.totalLoad === null ? '缺 RPE 不计' : 'AU' }}</small>
-        </div>
-      </div>
 
       <RouterLink to="/analysis" class="analysis-entry">
         <span class="ae-ic"><Video :size="15" /></span>
@@ -288,7 +288,7 @@ import { buildDayPlan } from '@/services/planRules'
 import { demoExercises } from '@/services/demoCameraService'
 import { buildWeeklyReport, WEEK_LABELS, weekDates, weekStart, allPlannedDates } from '@/services/weekRules'
 import { buildLoadSeries, intensitySplit, loadZone, LOAD_ZONE_TEXT } from '@/services/loadRules'
-import { eyebrowDate, shortDate, toISODate } from '@/utils/time'
+import { shortDate, toISODate } from '@/utils/time'
 import type { PlanItem, TrainingSession } from '@/types/domain'
 
 type View = 'today' | 'week' | 'log'
@@ -357,7 +357,7 @@ const weekRange = computed(() => {
 const kicker = computed(() => {
   const p = store.userProfile
   const phase = p?.cyclePhase || p?.goal || '基础体能'
-  return `${eyebrowDate(now)} · ${phase}`
+  return `${shortDate(now)} · ${phase}`
 })
 const venueLabel = computed(() =>
   store.userProfile?.availableVenues?.length ? store.userProfile.availableVenues.join(' / ') : '任意场地'
@@ -682,41 +682,54 @@ function statusLabel(status: TrainingSession['completionStatus']) {
 .metric-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--ink-panel-line);
   border-radius: var(--radius-lg);
-  background: var(--color-card);
+  background:
+    linear-gradient(var(--ink-panel-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--ink-panel-line) 1px, transparent 1px), var(--gradient-ink-panel);
+  background-size:
+    32px 32px,
+    32px 32px,
+    auto;
+  box-shadow: var(--shadow-card-lg);
   overflow: hidden;
 }
 .metric {
-  padding: 10px 12px 11px;
+  padding: 11px 13px 12px;
   min-width: 0;
 }
 .metric + .metric {
-  border-left: 1px solid var(--hair-soft);
+  border-left: 1px solid var(--ink-panel-line);
+}
+.metric .micro {
+  color: var(--ink-panel-muted);
 }
 .metric b {
   display: block;
-  margin-top: 5px;
+  margin-top: 6px;
   font-family: var(--font-num);
-  font-size: 26px;
-  line-height: 1;
+  font-size: 34px;
+  line-height: 0.95;
   font-weight: 600;
-  color: var(--color-ink);
+  color: var(--ink-panel-fg);
   letter-spacing: var(--tracking-display);
   font-variant-numeric: tabular-nums;
+}
+.metric:nth-child(2) b {
+  color: var(--brand-pole-a-dark);
 }
 .metric b em {
   font-style: normal;
   font-size: 13px;
-  color: var(--color-text-muted);
+  color: var(--ink-panel-muted);
 }
 .metric small {
   display: block;
-  margin-top: 3px;
-  font-family: var(--font-num);
+  margin-top: 4px;
+  font-family: var(--font-family);
   font-size: 11px;
-  color: var(--color-text-muted);
-  letter-spacing: var(--tracking-eyebrow);
+  color: var(--ink-panel-muted);
+  letter-spacing: var(--tracking-normal);
 }
 
 .up-list {
@@ -992,31 +1005,33 @@ function statusLabel(status: TrainingSession['completionStatus']) {
 .analysis-entry {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   margin-top: 10px;
-  padding: 9px 11px;
-  border: 1px solid var(--pole-movement-line);
+  padding: 10px 12px;
+  border: 1px solid var(--ink-panel-line);
   border-radius: var(--radius-lg);
-  background: linear-gradient(90deg, var(--pole-movement-soft), var(--color-card) 150%);
-  color: inherit;
+  background: var(--gradient-ink-panel);
+  color: var(--ink-panel-fg);
   text-decoration: none;
+  box-shadow: var(--shadow-card-lg);
   transition:
     border-color var(--motion-fast),
-    background var(--motion-fast);
+    transform var(--motion-fast);
 }
 .analysis-entry:hover {
-  border-color: var(--pole-movement-strong);
+  border-color: var(--brand-pole-a-dark);
+  transform: translateY(-1px);
 }
 .ae-ic {
-  width: 27px;
-  height: 27px;
+  width: 30px;
+  height: 30px;
   flex: none;
   display: grid;
   place-items: center;
-  border: 1px solid var(--pole-movement-line);
+  border: 1px solid var(--ink-panel-line);
   border-radius: var(--radius-base);
-  background: var(--color-card);
-  color: var(--pole-movement-strong);
+  background: color-mix(in srgb, var(--pole-movement) 24%, transparent);
+  color: var(--brand-pole-a-dark);
 }
 .ae-copy {
   flex: 1;
@@ -1024,14 +1039,14 @@ function statusLabel(status: TrainingSession['completionStatus']) {
 }
 .ae-copy strong {
   display: block;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 .ae-copy small {
   display: block;
   margin-top: 1px;
   font-size: 11px;
-  color: var(--color-text-muted);
+  color: var(--ink-panel-muted);
 }
 .ae-link {
   flex: none;
@@ -1040,7 +1055,7 @@ function statusLabel(status: TrainingSession['completionStatus']) {
   gap: 3px;
   font-size: 11px;
   font-weight: 600;
-  color: var(--pole-movement-strong);
+  color: var(--brand-pole-a-dark);
 }
 @media (max-width: 767px) {
   .analysis-entry {

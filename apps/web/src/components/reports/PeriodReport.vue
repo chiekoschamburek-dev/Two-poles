@@ -1,75 +1,90 @@
 <template>
-  <div class="period-report">
+  <div class="period-report" :class="variant">
     <header class="period-head">
       <div>
         <span class="micro kick"><i></i>{{ kicker }}</span>
         <h2>{{ heading }}</h2>
         <p>{{ sub }}</p>
       </div>
+      <span class="period-meta">{{ report.blocks.length }} 个时间块 · {{ report.totalSessions }} 条训练</span>
     </header>
 
-    <StatStrip :items="stats" />
+    <div class="vitals">
+      <StatStrip :items="stats" tone="ink" />
+    </div>
 
     <p v-if="empty" class="empty-note" role="status">所选时段还没有训练或饮食记录。</p>
 
-    <div class="charts">
-      <BaseCard variant="flush" class="chart-card">
+    <div class="pulse-grid">
+      <BaseCard variant="flush" class="pulse-card">
         <div class="card-head">
           <div>
-            <span class="micro">Load by block</span>
-            <h3>分块训练负荷</h3>
+            <span class="micro">每日记录</span>
+            <h3>{{ variant === 'month' ? '本月训练热力' : '28 天训练热力' }}</h3>
           </div>
-          <div class="legend">
-            <span><i class="sw solid"></i>已计算</span>
-            <span><i class="sw hatch"></i>缺 RPE</span>
-            <span><i class="sw none"></i>未记录</span>
-          </div>
+          <span class="chip">{{ daily.length }} 天</span>
         </div>
-        <div class="plot" role="img" :aria-label="`${heading}分块训练负荷，${sub}`">
-          <div v-for="block in report.blocks" :key="block.start" class="col">
-            <span class="v" :class="{ dim: block.load === null }">
-              {{ block.load === null ? '—' : block.load }}<i v-if="block.loadCompleteness === 'incomplete'">*</i>
-            </span>
-            <div class="bar" :class="barClass(block)" :style="{ height: barPx(block) + 'px' }"></div>
-          </div>
+        <div class="chart-body">
+          <CalendarHeatmap
+            :days="heatDays"
+            :start-offset="startOffset"
+            :show-weekdays="variant === 'month'"
+            :description="`${heading}每日训练热力，深色代表负荷更高，斜纹代表缺 RPE`"
+          />
         </div>
-        <div class="block-labels">
-          <span v-for="block in report.blocks" :key="block.start">{{ block.label }}</span>
+        <div class="heat-legend">
+          <span><i class="lv0"></i>无记录</span>
+          <span><i class="lv2"></i>有记录</span>
+          <span><i class="hatch"></i>缺 RPE</span>
+          <span><i class="planned"></i>计划日</span>
         </div>
-        <p class="axis-note">* 表示该块有训练但缺 RPE，柱高只累计可计算的日期，不是完整总量。</p>
       </BaseCard>
 
-      <BaseCard variant="flush" class="chart-card">
-        <div class="card-head">
-          <div>
-            <span class="micro">Meals</span>
-            <h3>餐食结构</h3>
+      <div class="side-stack">
+        <BaseCard variant="flush" tone="ink" class="load-card">
+          <div class="card-head">
+            <div>
+              <span class="micro">训练负荷</span>
+              <h3>分块负荷</h3>
+            </div>
+            <div class="legend">
+              <span><i class="sw solid"></i>已计算</span>
+              <span><i class="sw hatch"></i>缺 RPE</span>
+              <span><i class="sw none"></i>未记录</span>
+            </div>
           </div>
-          <span class="chip">{{ report.totalMeals ? `${report.mealDays} 天有记录` : '未记录' }}</span>
-        </div>
-        <div class="matrix" role="img" :aria-label="`${heading}食物类别出现次数`">
-          <div v-for="c in categoryRows" :key="c.name" class="mx" :class="{ none: !c.count }">
-            <span class="nm">{{ c.name }}</span>
-            <span class="cells">
-              <i v-for="n in 4" :key="n" :class="{ f: n <= c.level }"></i>
-            </span>
-            <span class="c">{{ c.count || '—' }}</span>
+          <div class="chart-body">
+            <LoadBars :items="blockItems" :description="`${heading}分块训练负荷`" tone="ink" :height="128" />
           </div>
-        </div>
-        <div v-if="missingCats.length" class="mx-foot">
-          <span class="micro">这段窗口没出现过</span>
-          <span class="tags"
-            ><i v-for="c in missingCats" :key="c">{{ c }}</i></span
-          >
-        </div>
-        <p class="axis-note">出现次数按记录条目累计，不代表分量或营养摄入量。</p>
-      </BaseCard>
+          <p class="axis-note">柱高只累计可计算的日期；缺 RPE 的块不按 0 补齐。</p>
+        </BaseCard>
+
+        <BaseCard variant="flush" class="meal-card">
+          <div class="card-head">
+            <div>
+              <span class="micro">餐食结构</span>
+              <h3>餐食结构</h3>
+            </div>
+            <span class="chip">{{ report.totalMeals ? `${report.mealDays} 天有记录` : '未记录' }}</span>
+          </div>
+          <div class="chart-body meal-body">
+            <CategoryRing :counts="report.categoryCoverage" :size="146" />
+          </div>
+          <div v-if="missingCats.length" class="mx-foot">
+            <span class="micro">这段窗口没出现过</span>
+            <span class="tags"
+              ><i v-for="c in missingCats" :key="c">{{ c }}</i></span
+            >
+          </div>
+          <p class="axis-note">出现次数按记录条目累计，不代表分量或营养摄入量。</p>
+        </BaseCard>
+      </div>
     </div>
 
     <BaseCard variant="flush" class="ledger-card">
       <div class="card-head">
         <div>
-          <span class="micro">Blocks</span>
+          <span class="micro">分块摘要</span>
           <h3>
             分块摘要 <em>{{ report.blocks.length }} 块 · {{ report.totalSessions }} 条训练</em>
           </h3>
@@ -104,33 +119,35 @@
         </table>
       </div>
     </BaseCard>
-
-    <InsightCard class="quality" :card-id="qualityId" eyebrow="DATA QUALITY" title="这份报告没说的三件事" tone="ink">
-      <template #icon><ShieldCheck :size="20" /></template>
-      <ul class="lims">
-        <li v-for="q in report.dataQuality" :key="q">{{ q }}</li>
-      </ul>
-      <p class="ver">{{ report.ruleVersion }} · 数据只存本机浏览器</p>
-    </InsightCard>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ShieldCheck } from 'lucide-vue-next'
 import BaseCard from '@/components/common/BaseCard.vue'
 import StatStrip, { type StatItem } from '@/components/common/StatStrip.vue'
-import InsightCard from '@/components/common/InsightCard.vue'
+import LoadBars, { type LoadBarItem } from '@/components/charts/LoadBars.vue'
+import CategoryRing from '@/components/charts/CategoryRing.vue'
+import CalendarHeatmap, { type HeatmapDay } from '@/components/charts/CalendarHeatmap.vue'
 import { FOOD_CATEGORIES } from '@/services/mealRules'
 import type { PeriodReport, ReportBlock } from '@/services/reportRules'
+import { buildDailyActivity } from '@/services/reportRules'
+import { allPlannedDates } from '@/services/weekRules'
+import { useAppStore } from '@/stores/app'
+import { toISODate } from '@/utils/time'
 
-const props = defineProps<{
-  report: PeriodReport
-  kicker: string
-  heading: string
-  sub: string
-  qualityId: string
-}>()
+const props = withDefaults(
+  defineProps<{
+    report: PeriodReport
+    kicker: string
+    heading: string
+    sub: string
+    variant?: 'rolling' | 'month'
+  }>(),
+  { variant: 'rolling' }
+)
+
+const store = useAppStore()
 
 const stats = computed<StatItem[]>(() => {
   const r = props.report
@@ -171,29 +188,69 @@ const stats = computed<StatItem[]>(() => {
 
 const empty = computed(() => props.report.totalSessions === 0 && props.report.totalMeals === 0)
 
-const maxLoad = computed(() => Math.max(120, ...props.report.blocks.map(b => b.load ?? 0)))
-const PLOT_H = 132
-function barPx(block: ReportBlock): number {
-  if (block.load === null) return 6
-  return Math.max(8, Math.round((block.load / maxLoad.value) * PLOT_H))
-}
-function barClass(block: ReportBlock) {
-  return {
-    zero: block.loadCompleteness === 'none',
-    hatch: block.loadCompleteness === 'incomplete'
-  }
-}
+const daily = computed(() =>
+  buildDailyActivity(
+    store.sessions,
+    store.meals,
+    props.report.start,
+    props.report.end,
+    allPlannedDates([...store.planHistory, ...store.plans])
+  )
+)
 
-const categoryRows = computed(() =>
-  FOOD_CATEGORIES.slice(0, 8).map(name => {
-    const count = props.report.categoryCoverage[name] ?? 0
-    const max = Math.max(1, ...FOOD_CATEGORIES.slice(0, 8).map(c => props.report.categoryCoverage[c] ?? 0))
-    return { name, count, level: count ? Math.max(1, Math.round((count / max) * 4)) : 0 }
+const maxDailyLoad = computed(() => Math.max(1, ...daily.value.map(day => day.load ?? 0)))
+const today = toISODate(new Date())
+
+const heatDays = computed<HeatmapDay[]>(() =>
+  daily.value.map(day => {
+    const level =
+      day.load === null || day.load <= 0 ? 0 : Math.min(4, Math.max(1, Math.ceil((day.load / maxDailyLoad.value) * 4)))
+    return {
+      date: day.date,
+      day: Number(day.date.slice(8)),
+      level,
+      state:
+        day.loadCompleteness === 'complete'
+          ? 'complete'
+          : day.loadCompleteness === 'incomplete'
+            ? 'incomplete'
+            : day.sessions
+              ? 'rest'
+              : 'none',
+      planned: day.planned,
+      today: day.date === today,
+      value: day.load,
+      title: `${day.date} ${day.load === null ? '未记录负荷' : `${day.load} AU`}${day.planned ? ' · 计划日' : ''}`
+    }
   })
 )
-const missingCats = computed(() =>
-  FOOD_CATEGORIES.slice(0, 8).filter(c => (props.report.categoryCoverage[c] ?? 0) === 0)
+
+const startOffset = computed(() => {
+  if (props.variant !== 'month') return 0
+  const date = new Date(`${props.report.start}T00:00:00`)
+  return Number.isNaN(date.getTime()) ? 0 : (date.getDay() + 6) % 7
+})
+
+const blockItems = computed<LoadBarItem[]>(() =>
+  props.report.blocks.map((block: ReportBlock) => ({
+    key: block.start,
+    label: block.label,
+    value: block.load,
+    state:
+      block.loadCompleteness === 'complete'
+        ? 'complete'
+        : block.loadCompleteness === 'incomplete'
+          ? 'incomplete'
+          : 'none',
+    planned: block.plannedDays > 0,
+    title: `${block.label} ${block.load === null ? '未记录负荷' : `${block.load} AU`}`
+  }))
 )
+
+const categoryRows = computed(() =>
+  FOOD_CATEGORIES.slice(0, 8).map(name => ({ name, count: props.report.categoryCoverage[name] ?? 0 }))
+)
+const missingCats = computed(() => categoryRows.value.filter(row => row.count === 0).map(row => row.name))
 </script>
 
 <style scoped>
@@ -216,20 +273,49 @@ const missingCats = computed(() =>
 .kick i {
   width: 14px;
   height: 1px;
-  background: var(--color-accent);
+  background: var(--color-solar);
   display: block;
 }
 .period-head h2 {
   margin: 8px 0 0;
-  font-size: 34px;
+  font-family: var(--font-display);
+  font-size: 44px;
   letter-spacing: var(--tracking-display);
 }
 .period-head p {
-  margin: 7px 0 0;
+  margin: 8px 0 0;
   font-size: 13px;
   color: var(--color-text-muted);
   line-height: 1.6;
 }
+.period-meta {
+  flex: none;
+  font-size: 11px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.vitals {
+  margin-top: 2px;
+  padding: 6px 10px;
+  border: 1px solid var(--ink-panel-line);
+  border-radius: var(--radius-xl);
+  background:
+    linear-gradient(var(--ink-panel-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--ink-panel-line) 1px, transparent 1px), var(--gradient-ink-panel);
+  background-size:
+    40px 40px,
+    40px 40px,
+    auto;
+  box-shadow: var(--shadow-card-lg);
+}
+.vitals :deep(.strip) {
+  border-top: 0;
+}
+.vitals :deep(.strip)::before {
+  display: none;
+}
+
 .empty-note {
   margin: 12px 0 0;
   font-size: 12px;
@@ -239,31 +325,41 @@ const missingCats = computed(() =>
   border-radius: var(--radius-sm);
   padding: 10px 12px;
 }
-.charts {
+
+.pulse-grid {
   display: grid;
-  grid-template-columns: 1.22fr 1fr;
+  grid-template-columns: 1.25fr 1fr;
   gap: 14px;
   margin-top: 14px;
 }
-.chart-card {
+.pulse-card,
+.load-card,
+.meal-card {
   display: flex;
   flex-direction: column;
+}
+.side-stack {
+  display: grid;
+  gap: 14px;
+  align-content: start;
 }
 .card-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 13px 20px 0;
+  padding: 15px 20px 0;
 }
 .card-head h3 {
-  margin: 5px 0 0;
-  font-size: 16px;
-  font-weight: 600;
+  margin: 6px 0 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
   letter-spacing: var(--tracking-tight);
 }
 .card-head h3 em {
   font-style: normal;
+  font-family: var(--font-family);
   font-size: 12px;
   font-weight: 400;
   color: var(--color-text-muted);
@@ -272,9 +368,9 @@ const missingCats = computed(() =>
 .chip {
   display: inline-flex;
   align-items: center;
-  height: 24px;
-  padding: 0 9px;
-  border-radius: var(--radius-sm);
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--color-border);
   background: var(--color-card);
   font-family: var(--font-num);
@@ -282,80 +378,70 @@ const missingCats = computed(() =>
   font-weight: 600;
   color: var(--color-text-secondary);
   font-variant-numeric: tabular-nums;
-}
-.plot {
-  display: flex;
-  align-items: flex-end;
-  gap: 12px;
-  height: 158px;
-  padding: 14px 20px 0;
-  border-bottom: 1px solid var(--hair-strong);
-  margin: 0 20px;
-}
-.plot .col {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  min-width: 0;
-}
-.plot .bar {
-  width: 100%;
-  max-width: 52px;
-  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
-  background: linear-gradient(180deg, #12857c, #0c655e);
-}
-.plot .bar.zero {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--hair-strong);
-}
-.plot .bar.hatch {
-  background: repeating-linear-gradient(45deg, var(--color-neutral) 0 2px, transparent 2px 5px);
-  box-shadow: inset 0 0 0 1px var(--hair-strong);
-}
-.plot .v {
-  font-family: var(--font-num);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--color-ink);
-  font-variant-numeric: tabular-nums;
-}
-.plot .v.dim {
-  color: var(--color-text-muted);
-  font-weight: 500;
-}
-.plot .v i {
-  font-style: normal;
-  color: var(--color-caution);
-  margin-left: 2px;
-}
-.block-labels {
-  display: flex;
-  padding: 7px 20px 0;
-  margin: 0;
-}
-.block-labels span {
-  flex: 1;
-  text-align: center;
-  font-family: var(--font-num);
-  font-size: 11px;
-  color: var(--color-text-muted);
   white-space: nowrap;
 }
-.legend {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding-top: 3px;
+.chart-body {
+  padding: 16px 20px 0;
 }
-.legend span {
+.meal-body {
+  padding: 14px 20px 4px;
+}
+.heat-legend {
   display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 20px 2px;
+}
+.heat-legend span {
+  display: inline-flex;
   align-items: center;
   gap: 5px;
   font-size: 11px;
   color: var(--color-text-muted);
+}
+.heat-legend i {
+  width: 11px;
+  height: 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-card);
+}
+.heat-legend .lv2 {
+  background: color-mix(in srgb, var(--pole-nutrition) 34%, var(--color-card));
+}
+.heat-legend .hatch {
+  background: repeating-linear-gradient(45deg, var(--color-solar) 0 2px, transparent 2px 5px);
+  border-color: var(--color-solar-line);
+}
+.heat-legend .planned {
+  border-color: var(--color-solar);
+  background: transparent;
+}
+.axis-note {
+  margin: auto 0 0;
+  padding: 10px 20px 14px;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--color-text-muted);
+}
+.load-card .card-head h3 em {
+  color: var(--ink-panel-muted);
+}
+.load-card .axis-note {
+  color: var(--ink-panel-muted);
+}
+.load-card .legend {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 3px;
+}
+.load-card .legend span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--ink-panel-muted);
 }
 .sw {
   width: 11px;
@@ -364,60 +450,14 @@ const missingCats = computed(() =>
   display: inline-block;
 }
 .sw.solid {
-  background: var(--color-accent);
+  background: var(--brand-pole-b-dark);
 }
 .sw.hatch {
-  background: repeating-linear-gradient(45deg, var(--color-neutral) 0 2px, transparent 2px 5px);
-  box-shadow: inset 0 0 0 1px var(--hair-strong);
+  background: repeating-linear-gradient(45deg, var(--color-solar) 0 2px, transparent 2px 5px);
+  box-shadow: inset 0 0 0 1px var(--ink-panel-line);
 }
 .sw.none {
-  box-shadow: inset 0 0 0 1px var(--hair);
-}
-.axis-note {
-  margin: auto 0 0;
-  padding: 10px 20px 13px;
-  font-size: 11px;
-  line-height: 1.6;
-  color: var(--color-text-muted);
-}
-.matrix {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 7px 20px;
-  padding: 14px 20px 0;
-}
-.mx {
-  display: grid;
-  grid-template-columns: 46px 1fr auto;
-  align-items: center;
-  gap: 8px;
-}
-.mx .nm {
-  font-size: 12px;
-  color: var(--color-text-secondary);
-}
-.mx .cells {
-  display: flex;
-  gap: 3px;
-}
-.mx .cells i {
-  width: 10px;
-  height: 10px;
-  border-radius: var(--radius-sm);
-  box-shadow: inset 0 0 0 1.2px var(--hair-strong);
-}
-.mx .cells i.f {
-  background: var(--color-accent);
-  box-shadow: none;
-}
-.mx .c {
-  font-family: var(--font-num);
-  font-size: 11px;
-  color: var(--color-text-muted);
-  font-variant-numeric: tabular-nums;
-}
-.mx.none .nm {
-  color: var(--color-text-muted);
+  box-shadow: inset 0 0 0 1px var(--ink-panel-line);
 }
 .mx-foot {
   display: flex;
@@ -441,6 +481,7 @@ const missingCats = computed(() =>
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
 }
+
 .ledger-card {
   margin-top: 14px;
 }
@@ -456,11 +497,10 @@ table {
 th {
   text-align: left;
   padding: 0 10px 8px 0;
-  font-family: var(--font-num);
+  font-family: var(--font-family);
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: var(--tracking-eyebrow);
-  text-transform: uppercase;
+  letter-spacing: var(--tracking-normal);
   color: var(--color-text-muted);
   border-bottom: 1px solid var(--color-ink);
   white-space: nowrap;
@@ -493,39 +533,8 @@ td.d {
   color: var(--color-caution);
   margin-left: 4px;
 }
-.quality {
-  margin-top: 14px;
-}
-.lims {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: grid;
-  gap: 6px;
-}
-.lims li {
-  position: relative;
-  padding-left: 15px;
-  font-size: 12px;
-  color: var(--color-text-secondary);
-  line-height: 1.7;
-}
-.lims li::before {
-  content: '·';
-  position: absolute;
-  left: 2px;
-  top: -1px;
-  color: var(--color-accent);
-  font-weight: 700;
-  font-size: 16px;
-}
-.ver {
-  font-size: 11px;
-  color: var(--color-text-muted);
-  margin: 10px 0 0;
-}
 @media (max-width: 1099px) {
-  .charts {
+  .pulse-grid {
     grid-template-columns: 1fr;
   }
 }
@@ -536,24 +545,27 @@ td.d {
   .period-head h2 {
     font-size: 34px;
   }
-  .plot {
-    padding: 12px 14px 0;
-    margin: 0 14px;
-    gap: 8px;
-    height: 138px;
-  }
-  .block-labels {
-    padding: 6px 14px 0;
+  .period-meta {
+    display: none;
   }
   .card-head {
+    padding: 13px 14px 0;
+  }
+  .card-head h3 {
+    font-size: 18px;
+  }
+  .chart-body,
+  .meal-body {
     padding: 12px 14px 0;
+  }
+  .heat-legend {
+    padding: 10px 14px 2px;
   }
   .axis-note {
     padding: 9px 14px 12px;
   }
-  .matrix {
-    padding: 12px 14px 0;
-    gap: 6px 12px;
+  .mx-foot {
+    padding: 10px 14px 0;
   }
   .table-wrap {
     padding: 8px 14px 2px;

@@ -22,6 +22,51 @@ export interface ReportBlock {
   partialMeals: number
 }
 
+export interface DailyActivity {
+  date: string
+  load: number | null
+  loadCompleteness: LoadCompleteness
+  sessions: number
+  minutes: number
+  meals: number
+  completeMeals: number
+  planned: boolean
+}
+
+/**
+ * 逐日活动：只给热力图/月历用，不改变任何既有周/月聚合口径。
+ * 同一天只要有一条训练缺 RPE 或时长，整天 load 为 null（不按 0 补），与报告页一致。
+ */
+export function buildDailyActivity(
+  sessions: TrainingSession[],
+  meals: Meal[],
+  start: string,
+  end: string,
+  plannedDates: string[] = []
+): DailyActivity[] {
+  const startDate = new Date(`${start}T00:00:00`)
+  const endDate = new Date(`${end}T00:00:00`)
+  if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime()) || startDate > endDate) return []
+  const planned = new Set(plannedDates)
+  return dayList(startDate, endDate).map(date => {
+    const ofDay = sessions.filter(session => session.date === date)
+    const loads = ofDay.map(loadOf)
+    const incomplete = loads.some(load => load === null)
+    const load = ofDay.length && !incomplete ? loads.reduce<number>((sum, value) => sum + (value ?? 0), 0) : null
+    const ofMeals = meals.filter(meal => meal.date === date)
+    return {
+      date,
+      load,
+      loadCompleteness: !ofDay.length ? 'none' : incomplete ? 'incomplete' : 'complete',
+      sessions: ofDay.length,
+      minutes: ofDay.reduce((sum, session) => sum + (session.actualDuration ?? 0), 0),
+      meals: ofMeals.length,
+      completeMeals: ofMeals.filter(meal => meal.completeness === 'complete').length,
+      planned: planned.has(date)
+    }
+  })
+}
+
 export interface LongTermPoint {
   /** YYYY-MM */
   month: string

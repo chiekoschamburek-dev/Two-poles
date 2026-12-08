@@ -19,7 +19,7 @@
 
     <main class="w-main">
       <section class="w-intro">
-        <span class="eyebrow"><i></i>GET STARTED</span>
+        <span class="eyebrow"><i></i>开始使用</span>
         <h1>先花两分钟，<br />让计划贴合你。</h1>
         <p>不用填长表。只问生成训练安排真正会用到的信息，其他可以之后在档案页慢慢补。</p>
         <div class="w-privacy">
@@ -48,7 +48,7 @@
 
         <BaseCard class="panel">
           <div class="step-head">
-            <span class="micro">STEP {{ step + 1 }} / {{ STEPS.length }}</span>
+            <span class="micro">第 {{ step + 1 }} 步 / 共 {{ STEPS.length }} 步</span>
             <h2 ref="heading" class="step-title" tabindex="-1">{{ current.title }}</h2>
             <p>{{ current.copy }}</p>
           </div>
@@ -416,7 +416,7 @@
             <div class="summary-card">
               <div class="summary-head">
                 <div>
-                  <span class="micro">Summary</span>
+                  <span class="micro">小结</span>
                   <h3>{{ draft.nickname.trim() || '你的档案' }}</h3>
                 </div>
                 <div class="summary-actions">
@@ -873,7 +873,7 @@ async function finish() {
   align-items: center;
   gap: 8px;
   font-size: 11px;
-  letter-spacing: var(--tracking-eyebrow);
+  letter-spacing: var(--tracking-normal);
   color: var(--color-accent);
   font-weight: 700;
 }

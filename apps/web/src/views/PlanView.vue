@@ -1,6 +1,6 @@
 <template>
   <div class="page-wrap" :class="{ 'cycle-view': view === 'cycle' }">
-    <PageHeader pole="movement" title="训练计划" class="plan-header animate-slide-in-up">
+    <PageHeader pole="movement" seal="练" title="训练计划" class="plan-header animate-slide-in-up">
       <template #actions>
         <div class="tabs" role="tablist">
           <button
@@ -82,7 +82,7 @@
               <span v-if="day === null" class="blank"></span>
               <button
                 v-else
-                :class="{ today: isToday(day), selected: isSelected(day), rest: !hasPlan(day) }"
+                :class="{ today: isToday(day), selected: isSelected(day), planned: hasPlan(day), rest: !hasPlan(day) }"
                 @click="select(day)"
               >
                 <span>{{ day }}</span><i v-if="hasPlan(day)"></i>
@@ -377,7 +377,7 @@ import PageHeader from '@/components/common/PageHeader.vue'
 import StatusBadge from '@/components/common/StatusBadge.vue'
 import { useAppStore } from '@/stores/app'
 import type { AlternativeExercise, PlanItem, TrainingType } from '@/types/domain'
-import { eyebrowDate, monthCells, shortDate, toISODate } from '@/utils/time'
+import { monthCells, shortDate, toISODate } from '@/utils/time'
 import { prepareModelImage } from '@/utils/modelImage'
 import { buildDayPlan, alternativesFor } from '@/services/planRules'
 import { buildAdjustmentSuggestions } from '@/services/adjustmentRules'
@@ -483,7 +483,7 @@ const planForSelected = computed(() => itemsOn(selectedDate.value))
 const selectedDateLabel = computed(() =>
   isTodayValue(selected.value) ? '今天的训练' : `${shortDate(selectedDate.value)} 的训练`
 )
-const eyebrow = computed(() => eyebrowDate(selectedDate.value).toUpperCase())
+const eyebrow = computed(() => shortDate(selectedDate.value))
 const isPast = computed(() => selected.value < toISODate(now))
 const planTitle = computed(() =>
   planForSelected.value.some(i => i.type === '坐站训练') ? '无器械基础体能' : '今日安排'
@@ -1058,28 +1058,30 @@ watch(
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 18px 10px;
+  padding: 15px 18px 12px;
   border-bottom: 1px solid var(--hair-soft);
   margin-bottom: 12px;
 }
 .month strong {
-  font-family: var(--font-num);
-  font-size: 16px;
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
   color: var(--color-ink);
-  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--tracking-tight);
 }
 .month button {
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-sm);
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-pill);
   color: var(--color-text-secondary);
   display: grid;
   place-items: center;
-  border: 1px solid var(--hair-strong);
+  border: 1px solid var(--color-border);
+  background: var(--color-card);
   transition:
     border-color var(--motion-fast),
-    color var(--motion-fast);
+    color var(--motion-fast),
+    background var(--motion-fast);
 }
 .month button:hover:enabled {
   border-color: var(--color-ink);
@@ -1098,10 +1100,9 @@ watch(
 }
 .weekdays {
   padding: 0 14px;
-  font-family: var(--font-num);
+  font-family: var(--font-family);
   font-size: 11px;
-  letter-spacing: var(--tracking-eyebrow);
-  text-transform: uppercase;
+  letter-spacing: var(--tracking-normal);
   color: var(--color-text-muted);
   margin-bottom: 6px;
 }
@@ -1109,28 +1110,37 @@ watch(
   padding: 0 14px;
 }
 .calendar-grid button {
-  height: 46px;
-  border-radius: var(--radius-sm);
+  height: 48px;
+  border-radius: var(--radius-md);
   position: relative;
   color: var(--color-text-secondary);
   font-family: var(--font-num);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
+  border: 1px solid transparent;
   transition:
     background var(--motion-fast),
-    color var(--motion-fast);
+    color var(--motion-fast),
+    border-color var(--motion-fast);
 }
 .calendar-grid .blank {
-  height: 46px;
+  height: 48px;
+}
+.calendar-grid button.planned {
+  background: var(--color-wash-movement);
+  border-color: var(--pole-movement-line);
+  color: var(--pole-movement-strong);
 }
 .calendar-grid button:hover:enabled {
   background: var(--color-neutral-soft);
   color: var(--color-ink);
 }
 .calendar-grid button.today {
-  background: var(--pole-movement);
+  background: var(--gradient-ember);
   color: var(--color-on-accent);
   font-weight: 700;
+  border-color: transparent;
+  box-shadow: var(--shadow-glow-movement);
 }
 .calendar-grid button.selected:not(.today) {
   background: var(--pole-movement-soft);
@@ -1139,15 +1149,15 @@ watch(
   box-shadow: inset 0 0 0 1px var(--pole-movement-line);
 }
 .calendar-grid button.rest:not(.today) {
-  color: var(--hair-strong);
+  color: var(--color-text-muted);
 }
 .calendar-grid i {
   position: absolute;
-  width: 4px;
-  height: 4px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
   background: var(--pole-movement);
-  bottom: 6px;
+  bottom: 7px;
   left: 50%;
   transform: translateX(-50%);
 }
@@ -1194,9 +1204,9 @@ watch(
   margin-bottom: 0;
 }
 .detail-head h2 {
-  font-family: var(--font-num);
-  font-size: 22px;
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
   letter-spacing: var(--tracking-tight);
   margin-top: 5px;
 }
@@ -1219,8 +1229,10 @@ watch(
   flex: none;
 }
 .detail-hero h3 {
-  font-size: 16px;
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: var(--tracking-tight);
 }
 
 /* 计划项：账本行，hover 只改底色，不做位移和图标旋转 */
@@ -1520,16 +1532,28 @@ watch(
   line-height: 1.65;
 }
 .pending {
+  position: relative;
   margin-bottom: 14px;
-  border-color: var(--pole-movement-line);
+  overflow: hidden;
+  background: radial-gradient(110% 120% at 50% 0%, var(--color-wash-solar), transparent 62%), var(--color-card);
+}
+.pending::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: linear-gradient(90deg, var(--color-solar), var(--pole-movement));
 }
 .pending-head {
-  padding: 2px 0 10px;
+  padding: 6px 0 12px;
   border-bottom: 1px solid var(--hair-soft);
 }
 .pending-head h3 {
-  font-size: 16px;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
   margin: 5px 0 0;
+  letter-spacing: var(--tracking-tight);
 }
 .pending-list {
   list-style: none;
@@ -1558,15 +1582,17 @@ watch(
   display: inline-block;
   font-size: 11px;
   font-weight: 700;
-  padding: 2px 7px;
-  border-radius: var(--radius-sm);
-  color: var(--color-caution);
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  color: var(--color-caution-strong);
   background: var(--color-caution-soft);
+  border: 1px solid var(--color-solar-line);
   margin-bottom: 5px;
 }
 .pending-copy .source.feedback {
   color: var(--color-accent);
   background: var(--color-accent-soft);
+  border-color: var(--color-accent-line);
 }
 .pending-copy strong {
   display: block;

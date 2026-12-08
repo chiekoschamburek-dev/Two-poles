@@ -4,7 +4,10 @@
       <header class="detail-bar">
         <div class="bar-copy">
           <button type="button" class="back" @click="goBack">← 返回</button>
-          <h1>{{ record.exerciseName }} · {{ viewLabel(record.view) }}视角</h1>
+          <div class="title-row">
+            <span class="detail-seal" aria-hidden="true">析</span>
+            <h1>{{ record.exerciseName }} · {{ viewLabel(record.view) }}视角</h1>
+          </div>
           <p>{{ record.date }} · 分析口径见页底说明</p>
         </div>
         <StatusBadge :variant="record.status === 'low-confidence' ? 'warning' : 'success'">
@@ -299,9 +302,32 @@ onUnmounted(revokeKeyframeUrls)
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
-.bar-copy h1 {
-  margin: 6px 0 0;
+.title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+.detail-seal {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: radial-gradient(120% 120% at 20% 0%, var(--color-wash-movement), transparent 68%), var(--color-card);
+  color: var(--pole-movement-strong);
+  font-family: var(--font-display);
   font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+}
+.bar-copy h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 700;
   letter-spacing: var(--tracking-tight);
 }
 .bar-copy p {
@@ -314,7 +340,10 @@ onUnmounted(revokeKeyframeUrls)
 }
 .panel h2 {
   margin: 0 0 12px;
-  font-size: 16px;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: var(--tracking-tight);
 }
 .muted {
   margin: 0;

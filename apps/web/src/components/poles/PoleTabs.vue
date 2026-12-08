@@ -72,20 +72,24 @@ function onKeydown(event: KeyboardEvent) {
 
 <style scoped>
 .pole-tabs {
+  position: relative;
   display: flex;
-  gap: 2px;
-  padding: 3px;
+  gap: 3px;
+  padding: 4px;
   margin: 0 18px 2px;
-  border-radius: var(--radius-sm);
-  background: var(--color-neutral-soft);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--color-neutral-soft) 78%, transparent);
+  box-shadow: inset 0 0 0 1px var(--color-border);
   flex: none;
 }
 .tab {
+  position: relative;
   flex: 1;
-  min-height: 32px;
-  padding: 6px 10px;
-  border-radius: var(--radius-sm);
+  min-height: 34px;
+  padding: 7px 10px;
+  border-radius: var(--radius-md);
   color: var(--color-text-muted);
+  font-family: var(--font-family);
   font-size: 13px;
   font-weight: 500;
   display: inline-flex;
@@ -99,12 +103,27 @@ function onKeydown(event: KeyboardEvent) {
 }
 .tab:hover {
   color: var(--color-text-secondary);
+  background: color-mix(in srgb, var(--color-card) 52%, transparent);
 }
 .tab.on {
   background: var(--color-card);
   color: var(--pole-strong, var(--color-ink));
   font-weight: 600;
-  box-shadow: var(--shadow-sm);
+  box-shadow:
+    var(--shadow-soft),
+    inset 0 0 0 1px var(--color-border);
+}
+.tab.on::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 5px;
+  width: 14px;
+  height: 2px;
+  margin-left: -7px;
+  border-radius: var(--radius-pill);
+  background: var(--pole-color, var(--color-accent));
+  opacity: 0.8;
 }
 .count {
   font-family: var(--font-num);

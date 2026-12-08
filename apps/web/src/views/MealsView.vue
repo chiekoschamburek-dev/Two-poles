@@ -1,6 +1,6 @@
 <template>
   <div class="page-wrap">
-    <PageHeader pole="nutrition" title="饮食记录">
+    <PageHeader pole="nutrition" seal="食" title="饮食记录">
       <template #actions>
         <span class="chip" :class="recordedSlots === 3 ? 'ok' : recordedSlots ? 'part' : ''">
           <i class="dot"></i>{{ recordedSlots }} / 3 餐已记录
@@ -29,37 +29,39 @@
       <span v-if="trainingHint" class="day-cross"><i aria-hidden="true"></i>{{ trainingHint }}</span>
     </div>
 
-    <BaseCard class="capture-hero">
-      <div class="hero-copy">
-        <h2>{{ isToday ? '拍照记录' : '补记这一天的饮食' }}</h2>
-        <div class="hero-meta">
-          <span class="mode-chip" :class="{ ok: modelAvailable }"> <i class="dot"></i>{{ recognitionLabel }} </span>
-          <span>照片是否本机保存可选 · 发送前会征得同意</span>
+    <div class="meal-top">
+      <BaseCard tone="ink" class="capture-hero">
+        <div class="hero-copy">
+          <h2>{{ isToday ? '拍照记录' : '补记这一天的饮食' }}</h2>
+          <div class="hero-meta">
+            <span class="mode-chip" :class="{ ok: modelAvailable }"> <i class="dot"></i>{{ recognitionLabel }} </span>
+            <span>照片是否本机保存可选 · 发送前会征得同意</span>
+          </div>
+          <p class="hero-fallback">识别失败或没有模型时，可以换一张、改用本机识别，或手动补录。</p>
         </div>
-        <p class="hero-fallback">识别失败或没有模型时，可以换一张、改用本机识别，或手动补录。</p>
-      </div>
-      <div class="hero-act">
-        <BaseButton size="lg" :icon="Camera" @click="openCapture">{{
-          isToday ? '记录饮食' : '记录到这一天'
-        }}</BaseButton>
-        <button type="button" class="manual-link" @click="openManual"><PenLine :size="14" /> 手动补录</button>
-      </div>
-    </BaseCard>
+        <div class="hero-act">
+          <BaseButton size="lg" :icon="Camera" tone="nutrition" @click="openCapture">{{
+            isToday ? '记录饮食' : '记录到这一天'
+          }}</BaseButton>
+          <button type="button" class="manual-link" @click="openManual"><PenLine :size="14" /> 手动补录</button>
+        </div>
+      </BaseCard>
 
-    <BaseCard class="coverage-band">
-      <div class="cov-summary">
-        <div class="cov-title">
-          <h2>{{ isToday ? '今日' : '当天' }}已记录的食物类别</h2>
-          <b>{{ summary.coverage.length }}</b><span>/ 8 类</span>
+      <BaseCard class="coverage-band">
+        <div class="cov-summary">
+          <div class="cov-title">
+            <span class="micro">今日结构</span>
+            <h2>{{ isToday ? '今日' : '当天' }}食物类别</h2>
+          </div>
+          <RouterLink to="/report" class="cov-link">看记录报告 <ArrowRight :size="14" /></RouterLink>
         </div>
-        <RouterLink to="/report" class="cov-link">看记录报告 <ArrowRight :size="14" /></RouterLink>
-      </div>
-      <ul class="cov-list" :aria-label="`${isToday ? '今日' : '当天'}已记录的食物类别`">
-        <li v-for="row in coverageRows" :key="row.name" :class="{ on: row.present }">
-          <i aria-hidden="true"></i>{{ row.name }}
-        </li>
-      </ul>
-    </BaseCard>
+        <CategoryRing
+          :counts="coverageCounts"
+          :size="142"
+          :description="`${isToday ? '今日' : '当天'}食物类别覆盖 ${summary.coverage.length}/8 类`"
+        />
+      </BaseCard>
+    </div>
 
     <!-- 今日饮食反馈：只看今天，历史日期不给反馈 -->
     <DietFeedbackCard v-if="isToday" class="diet-feedback-slot" />
@@ -68,7 +70,7 @@
       <BaseCard variant="flush" class="today-card">
         <div class="card-head">
           <div>
-            <span class="micro">{{ isToday ? 'Today' : 'History' }} · {{ records.length }} 条</span>
+            <span class="micro">{{ isToday ? '今天' : '历史' }} · {{ records.length }} 条</span>
             <h2>{{ isToday ? '今日记录' : '当天记录' }} <em v-if="records.length">按时间排列</em></h2>
           </div>
           <div class="slot-chips" :aria-label="`${isToday ? '今日' : '当天'}各餐次记录情况`">
@@ -220,7 +222,6 @@
     <BaseCard v-if="timeline.length" class="timeline">
       <div class="card-head">
         <div>
-          <span class="micro">Training day timeline</span>
           <h2>
             训练日用餐时间线 <em v-if="timeline.length">{{ timeline.length }} 个事件</em>
           </h2>
@@ -262,6 +263,7 @@ import BaseCard from '@/components/common/BaseCard.vue'
 import BaseButton from '@/components/common/BaseButton.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
 import DietFeedbackCard from '@/components/meals/DietFeedbackCard.vue'
+import CategoryRing from '@/components/charts/CategoryRing.vue'
 import MealForm from '@/components/meals/MealForm.vue'
 import FoodCaptureDialog from '@/components/meals/FoodCaptureDialog.vue'
 import MealPhotoViewer from '@/components/meals/MealPhotoViewer.vue'
@@ -325,12 +327,13 @@ const slotStatus = computed(() => {
   }))
 })
 
-const coverageRows = computed(() =>
-  FOOD_CATEGORIES.slice(0, 8).map(name => ({
-    name,
-    present: summary.value.coverage.includes(name)
-  }))
-)
+const coverageCounts = computed(() => {
+  const counts = Object.fromEntries(FOOD_CATEGORIES.map(name => [name, 0])) as Record<MealItem['category'], number>
+  for (const meal of records.value) {
+    for (const item of meal.items) counts[item.category] += 1
+  }
+  return counts
+})
 
 const modelAvailable = computed(() => canUseLlm(store.llmConfig, store.llmDefault))
 onMounted(() => {
@@ -745,14 +748,24 @@ function onEditSave(meal: Meal, value: { time: string; items: MealDraft[] }) {
   flex: none;
 }
 
-/* ——— 拍照主入口 ——— */
+/* ——— 拍照主入口：墨面相机通行证 ——— */
+.meal-top {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  gap: 14px;
+  align-items: stretch;
+  margin-bottom: 14px;
+}
 .capture-hero {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
-  border-color: var(--color-accent-line);
-  background: linear-gradient(120deg, var(--color-accent-soft), var(--color-card) 62%);
+  gap: 22px;
+  border-color: var(--ink-panel-line);
+  background:
+    radial-gradient(110% 120% at 0% 0%, color-mix(in srgb, var(--pole-movement) 20%, transparent), transparent 64%),
+    radial-gradient(90% 110% at 100% 0%, color-mix(in srgb, var(--pole-nutrition) 16%, transparent), transparent 60%),
+    var(--gradient-ink-panel);
 }
 .diet-feedback-slot {
   margin-top: 14px;
@@ -761,16 +774,19 @@ function onEditSave(meal: Meal, value: { time: string; items: MealDraft[] }) {
   min-width: 0;
 }
 .hero-copy h2 {
-  font-size: 26px;
   margin: 6px 0 0;
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.08;
   letter-spacing: var(--tracking-tight);
 }
 .hero-copy p {
-  margin: 7px 0 0;
-  max-width: 580px;
+  margin: 8px 0 0;
+  max-width: 560px;
   font-size: 13px;
   line-height: 1.7;
-  color: var(--color-text-secondary);
+  color: var(--ink-panel-muted);
 }
 .hero-meta {
   display: flex;
@@ -779,43 +795,45 @@ function onEditSave(meal: Meal, value: { time: string; items: MealDraft[] }) {
   flex-wrap: wrap;
   margin-top: 12px;
   font-size: 11px;
-  color: var(--color-text-muted);
+  color: var(--ink-panel-muted);
 }
 .hero-copy .hero-fallback {
   font-size: 11px;
-  color: var(--color-text-muted);
+  color: var(--ink-panel-muted);
   margin-top: 8px;
 }
 .mode-chip {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 8px;
+  padding: 4px 9px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--color-border);
-  background: var(--color-card);
-  font-family: var(--font-num);
+  border: 1px solid var(--ink-panel-line);
+  background: rgba(255, 255, 255, 0.06);
+  font-family: var(--font-family);
+  font-size: 11px;
+  color: var(--ink-panel-muted);
   font-variant-numeric: tabular-nums;
 }
 .mode-chip .dot {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: var(--color-text-muted);
+  background: var(--ink-panel-muted);
 }
 .mode-chip.ok {
-  color: var(--color-accent);
-  border-color: var(--color-accent-line);
-  background: var(--color-card);
+  color: var(--brand-pole-b-dark);
+  border-color: var(--pole-nutrition-line);
+  background: color-mix(in srgb, var(--pole-nutrition) 14%, transparent);
 }
 .mode-chip.ok .dot {
-  background: var(--color-accent);
+  background: var(--brand-pole-b-dark);
 }
 .hero-act {
   display: grid;
   gap: 8px;
   flex: none;
-  min-width: 210px;
+  min-width: 200px;
 }
 .hero-act :deep(button) {
   width: 100%;
@@ -829,51 +847,39 @@ function onEditSave(meal: Meal, value: { time: string; items: MealDraft[] }) {
   border-radius: var(--radius-md);
   font-size: 12px;
   font-weight: 600;
-  color: var(--color-text-secondary);
+  color: var(--ink-panel-muted);
   transition:
     color var(--motion-fast),
     background var(--motion-fast);
 }
 .manual-link:hover {
-  color: var(--color-accent);
-  background: var(--color-accent-soft);
+  color: var(--brand-pole-b-dark);
+  background: rgba(255, 255, 255, 0.06);
 }
 
-/* ——— 类别覆盖：一条横带，不再和顶部指标重复 ——— */
+/* ——— 类别覆盖：今日餐盘 ——— */
 .coverage-band {
-  margin-top: 14px;
   display: grid;
-  grid-template-columns: minmax(230px, 0.72fr) minmax(0, 1.28fr);
-  gap: 12px 28px;
-  align-items: center;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  align-content: start;
 }
 .cov-summary {
   min-width: 0;
 }
 .cov-title {
   display: flex;
-  align-items: baseline;
-  gap: 7px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
   margin-top: 5px;
 }
 .cov-title h2 {
-  font-size: 16px;
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
   letter-spacing: var(--tracking-tight);
   margin: 0;
-}
-.cov-title b {
-  font-family: var(--font-num);
-  font-size: 34px;
-  line-height: 1;
-  letter-spacing: var(--tracking-display);
-  color: var(--color-ink);
-  margin-left: 4px;
-  font-variant-numeric: tabular-nums;
-}
-.cov-title span {
-  font-size: 12px;
-  color: var(--color-text-muted);
 }
 .cov-link {
   display: inline-flex;
@@ -1491,6 +1497,14 @@ function onEditSave(meal: Meal, value: { time: string; items: MealDraft[] }) {
   }
   .tl {
     padding: 10px 14px 14px;
+  }
+  .meal-top {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 1099px) {
+  .meal-top {
+    grid-template-columns: 1fr;
   }
 }
 </style>

@@ -1,19 +1,6 @@
 <template>
   <section class="bridge" aria-label="运动与饮食的同期对照">
-    <div class="b-dial">
-      <TwoPoleDial
-        :training="week.movementRate"
-        :meal="week.nutritionRate"
-        :size="76"
-        tone="paper"
-        :show-ticks="false"
-        :show-inner-ring="false"
-        :aria-label="dialLabel"
-      >
-        <span class="dial-big">{{ week.pairedDays }}</span>
-        <span class="dial-cap">天都有记录</span>
-      </TwoPoleDial>
-    </div>
+    <span class="b-mark" aria-hidden="true"><i class="move"></i><span></span><i class="nut"></i></span>
 
     <div class="b-copy">
       <span class="micro">运动与饮食记录</span>
@@ -46,7 +33,6 @@
 import { computed } from 'vue'
 import { ArrowRight } from 'lucide-vue-next'
 import BaseButton from '@/components/common/BaseButton.vue'
-import TwoPoleDial from '@/components/common/TwoPoleDial.vue'
 import type { BridgeSignal, BridgeTarget, DayFacts, WeekFacts } from '@/services/bridgeRules'
 
 const props = defineProps<{
@@ -61,49 +47,72 @@ const emit = defineEmits<{
 }>()
 
 const topSignals = computed(() => props.signals.slice(0, 2))
-const dialLabel = computed(
-  () =>
-    `本周运动 ${props.week.sessionDays} 天、饮食 ${props.week.mealDays} 天；两边都有记录 ${props.week.pairedDays} 天`
-)
 </script>
 
 <style scoped>
 .bridge {
+  position: relative;
   flex: none;
   display: grid;
   grid-template-columns: auto minmax(0, 1.15fr) minmax(0, 1fr) auto;
   align-items: center;
   gap: 16px;
-  padding: 11px 16px;
+  padding: 11px 16px 11px 14px;
   border: 1px solid var(--color-border);
-  border-top-color: var(--hair-strong);
   border-radius: var(--radius-xl);
   background:
-    radial-gradient(120% 180% at 0% 0%, color-mix(in srgb, var(--pole-movement) 6%, transparent), transparent 52%),
-    radial-gradient(120% 180% at 100% 0%, color-mix(in srgb, var(--pole-nutrition) 7%, transparent), transparent 52%),
-    var(--color-card);
-  box-shadow: var(--inner-light);
+    radial-gradient(90% 160% at 0% 0%, var(--color-wash-movement), transparent 48%),
+    radial-gradient(90% 160% at 100% 0%, var(--color-wash-nutrition), transparent 48%), var(--color-card);
+  box-shadow: var(--shadow-soft);
+  overflow: hidden;
+}
+.bridge::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 1px;
+  background: var(--gradient-dual-rule);
+  opacity: 0.7;
 }
 
-.b-dial {
+.b-mark {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  width: 52px;
   flex: none;
 }
-.dial-big {
-  display: block;
-  font-family: var(--font-num);
-  font-size: 22px;
-  font-weight: 600;
-  line-height: 1;
-  color: var(--color-ink);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: var(--tracking-display);
+.b-mark i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  flex: none;
 }
-.dial-cap {
-  display: block;
-  margin-top: 2px;
-  font-size: 9px;
-  color: var(--color-text-muted);
-  letter-spacing: var(--tracking-eyebrow);
+.b-mark .move {
+  color: var(--pole-movement);
+}
+.b-mark .nut {
+  color: var(--pole-nutrition);
+}
+.b-mark span {
+  flex: 1;
+  height: 1px;
+  background: var(--gradient-dual-rule);
+  position: relative;
+}
+.b-mark span::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  transform: translate(-50%, -50%) rotate(45deg);
+  background: var(--color-solar);
+  border-radius: 0;
 }
 
 .b-copy {
@@ -113,7 +122,7 @@ const dialLabel = computed(
   color: var(--color-text-muted);
 }
 .b-line {
-  margin: 3px 0 0;
+  margin: 4px 0 0;
   font-size: 13px;
   line-height: 1.55;
   color: var(--color-text-secondary);
@@ -136,7 +145,7 @@ const dialLabel = computed(
   gap: 7px;
   min-height: 32px;
   padding: 5px 8px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-base);
   border: 1px solid transparent;
   text-align: left;
   color: var(--color-text-secondary);
@@ -145,7 +154,7 @@ const dialLabel = computed(
     border-color var(--motion-fast);
 }
 .signal:hover {
-  background: var(--color-neutral-soft);
+  background: var(--color-card);
   border-color: var(--color-border);
 }
 .sig-dot {
@@ -189,6 +198,21 @@ const dialLabel = computed(
   .signal {
     padding-left: 4px;
     padding-right: 4px;
+  }
+}
+
+@media (max-width: 767px) {
+  .bridge {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 10px 12px;
+    padding: 12px;
+  }
+  .b-signals {
+    grid-column: 1 / -1;
+  }
+  .bridge > :last-child {
+    grid-column: 1 / -1;
+    justify-self: start;
   }
 }
 </style>

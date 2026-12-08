@@ -11,7 +11,7 @@ const source = join(root, 'public/favicon.svg')
 const outDir = join(root, 'public')
 
 /** 徽章内圆角矩形与描边同色，实底上叠加即可无缝融合；scale 是内容占画布边长的比例 */
-const BRAND_BG = '#14384D'
+const BRAND_BG = '#101512'
 
 async function renderBadge(size) {
   // librsvg 默认按 72dpi 解析 SVG，显式给足密度保证大尺寸不失真

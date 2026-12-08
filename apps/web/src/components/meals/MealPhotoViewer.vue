@@ -4,7 +4,7 @@
       <div class="photo-dialog" role="dialog" aria-modal="true" aria-labelledby="meal-photo-title">
         <header class="photo-head">
           <div>
-            <span class="micro">PHOTO</span>
+            <span class="micro">照片</span>
             <h2 id="meal-photo-title">{{ label || '这次记录的照片' }}</h2>
           </div>
           <button class="x" type="button" aria-label="关闭" @click="close">✕</button>

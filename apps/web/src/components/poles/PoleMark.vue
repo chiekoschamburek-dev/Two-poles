@@ -1,5 +1,13 @@
 <template>
-  <svg class="pole-mark" :width="size" :height="size" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+  <svg
+    class="pole-mark"
+    :class="{ glow }"
+    :width="size"
+    :height="size"
+    viewBox="0 0 64 64"
+    aria-hidden="true"
+    focusable="false"
+  >
     <circle class="ring" cx="32" cy="32" r="21.5" />
     <path v-if="pole !== 'nutrition'" class="arc movement" d="M16.3 16.3A22.2 22.2 0 0 1 47.7 16.3" />
     <path v-if="pole !== 'movement'" class="arc nutrition" d="M47.7 47.7A22.2 22.2 0 0 1 16.3 47.7" />
@@ -12,13 +20,15 @@
 /**
  * 两仪标记：上半弧 = 运动（左极），下半弧 = 饮食（右极），
  * both 时两弧合成一个完整的圆——桥接区与双极预览都用它。
+ * 中心透镜是这次品牌升级新增的“瞳孔”，让标记更像一台正在读数的仪器。
  */
 withDefaults(
   defineProps<{
     pole?: 'movement' | 'nutrition' | 'both'
     size?: number
+    glow?: boolean
   }>(),
-  { pole: 'both', size: 28 }
+  { pole: 'both', size: 28, glow: false }
 )
 </script>
 
@@ -28,39 +38,33 @@ withDefaults(
   flex: none;
   overflow: visible;
 }
+.pole-mark.glow {
+  filter: drop-shadow(0 0 7px var(--color-wash-solar));
+}
 .ring {
   fill: none;
-  stroke: var(--color-border);
-  stroke-width: 4.6;
+  stroke: var(--color-border-strong);
+  stroke-width: 3.6;
+  opacity: 0.72;
 }
 .arc {
   fill: none;
-  stroke-width: 5.2;
+  stroke-width: 5.6;
   stroke-linecap: round;
 }
 .dot {
   stroke: none;
 }
-.arc.movement,
-.dot.movement {
+.arc.movement {
   stroke: var(--pole-movement);
 }
-.arc.nutrition,
-.dot.nutrition {
+.arc.nutrition {
   stroke: var(--pole-nutrition);
 }
-.arc.movement,
-.arc.nutrition {
-  fill: none;
-}
-.dot.movement,
-.dot.nutrition {
-  fill: currentColor;
-}
 .dot.movement {
-  color: var(--pole-movement);
+  fill: var(--pole-movement);
 }
 .dot.nutrition {
-  color: var(--pole-nutrition);
+  fill: var(--pole-nutrition);
 }
 </style>

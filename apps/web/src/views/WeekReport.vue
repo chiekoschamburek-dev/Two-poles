@@ -2,7 +2,7 @@
   <div id="report-panel-week" class="week-report" role="tabpanel" aria-labelledby="report-tab-week">
     <header class="lede">
       <div>
-        <span class="micro kick"><i></i>Weekly report · 只统计被记录的部分</span>
+        <span class="micro kick"><i></i>周报 · 只统计被记录的部分</span>
         <h2 class="range-title">
           {{ rangeLabel }}<small>第 {{ weekNo }} 周</small>
         </h2>
@@ -15,7 +15,9 @@
       </div>
     </header>
 
-    <StatStrip :items="stats" />
+    <div class="vitals">
+      <StatStrip :items="stats" tone="ink" />
+    </div>
 
     <p v-if="report.blockedByDiscomfort" class="safety" role="status">
       本周有训练报了不适：周报只保留事实记录，不给出加量建议。疼痛或明显不适请停止当前训练并寻求适当专业帮助。
@@ -23,11 +25,11 @@
 
     <!-- 两张图：左负荷、右餐食结构 -->
     <div class="charts">
-      <BaseCard variant="flush" class="chart-card">
+      <BaseCard variant="flush" tone="ink" class="chart-card load-card">
         <div class="card-head">
           <div>
-            <span class="micro">Load by day</span>
-            <h2>每日负荷</h2>
+            <span class="micro">训练负荷</span>
+            <h2>每日负荷 <em>RPE × 时长</em></h2>
           </div>
           <div class="legend">
             <span><i class="sw solid"></i>已计算</span>
@@ -36,39 +38,26 @@
           </div>
         </div>
 
-        <div class="plot" role="img" :aria-label="`每日训练负荷，${rangeLabel}`">
-          <div v-for="(day, i) in dayStates" :key="day.iso" class="col">
-            <span class="v" :class="{ dim: day.load === null }">{{ day.load === null ? '—' : day.load }}</span>
-            <div class="bar" :class="barClass(day, i)" :style="{ height: barPx(day) + 'px' }"></div>
-          </div>
+        <div class="chart-body">
+          <LoadBars :items="loadItems" :description="`每日训练负荷，${rangeLabel}`" tone="ink" :height="158" />
         </div>
-        <div class="days">
-          <span v-for="(day, i) in dayStates" :key="day.iso" :class="{ today: isToday(day), planned: day.planned }">
-            {{ WEEK_LABELS[i] }}<i v-if="day.planned" class="dot"></i>
-          </span>
-        </div>
-        <p class="axis-note">
-          圆点＝按你当前档案过滤后、该日计划应训练的日子；无档案时退回周一 / 周三 / 周五基础模板。
-        </p>
+        <p class="axis-note">圆点＝这一周计划里真实排了训练的日子；未记录的日子留空，不按 0 补齐。</p>
       </BaseCard>
 
-      <BaseCard variant="flush" class="chart-card">
+      <BaseCard variant="flush" class="chart-card meal-card">
         <div class="card-head">
           <div>
-            <span class="micro">Meals</span>
+            <span class="micro">餐食结构</span>
             <h2>餐食结构</h2>
           </div>
           <span class="chip">{{ report.totalMeals ? `${report.recordedMeals} 条记录` : '未记录' }}</span>
         </div>
 
-        <div class="matrix" role="img" aria-label="本周食物类别出现次数">
-          <div v-for="c in categoryRows" :key="c.name" class="mx" :class="{ none: !c.count }">
-            <span class="nm">{{ c.name }}</span>
-            <span class="cells">
-              <i v-for="n in 4" :key="n" :class="{ f: n <= c.level }"></i>
-            </span>
-            <span class="c">{{ c.count || '—' }}</span>
-          </div>
+        <div class="chart-body meal-body">
+          <CategoryRing
+            :counts="report.categoryCoverage"
+            :description="`本周食物类别出现次数，覆盖 ${8 - missingCats.length} 类`"
+          />
         </div>
         <div v-if="missingCats.length" class="mx-foot">
           <span class="micro">本周没出现过</span>
@@ -84,7 +73,6 @@
     <BaseCard variant="flush" class="ledger-card">
       <div class="card-head">
         <div>
-          <span class="micro">Sessions</span>
           <h2>
             本周训练记录 <em>{{ sessions.length }} 条 · 按时间</em>
           </h2>
@@ -140,25 +128,6 @@
       </div>
     </BaseCard>
 
-    <InsightCard
-      class="quality"
-      card-id="report-quality"
-      eyebrow="DATA QUALITY"
-      title="这份报告没说的三件事"
-      tone="ink"
-    >
-      <template #icon><ShieldCheck :size="20" /></template>
-      <ul class="lims">
-        <li v-for="q in report.dataQuality" :key="q">{{ q }}</li>
-      </ul>
-      <p class="ver">
-        {{ syncState.user ? '账号同步已启用，本机保留离线缓存' : '数据保存在本机浏览器' }}（{{
-          store.sessions.length
-        }}
-        条训练 / {{ store.meals.length }} 条餐食）
-      </p>
-    </InsightCard>
-
     <footer class="footnote">
       <span>负荷为自评口径（RPE × 时长），只用于自己和自己比。</span>
     </footer>
@@ -168,12 +137,13 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { ChevronLeft, ChevronRight, Play, Utensils, ShieldCheck } from 'lucide-vue-next'
+import { ChevronLeft, ChevronRight, Play, Utensils } from 'lucide-vue-next'
 import BaseCard from '@/components/common/BaseCard.vue'
 import BaseButton from '@/components/common/BaseButton.vue'
 import StatusBadge from '@/components/common/StatusBadge.vue'
 import StatStrip, { type StatItem } from '@/components/common/StatStrip.vue'
-import InsightCard from '@/components/common/InsightCard.vue'
+import LoadBars, { type LoadBarItem } from '@/components/charts/LoadBars.vue'
+import CategoryRing from '@/components/charts/CategoryRing.vue'
 import { useAppStore } from '@/stores/app'
 import type { TrainingSession, WeeklyReport } from '@/types/domain'
 import { FOOD_CATEGORIES } from '@/services/mealRules'
@@ -300,10 +270,16 @@ const stats = computed<StatItem[]>(() => {
   ]
 })
 
+const plannedDays = computed(() => {
+  const isoDays = days.value.map(toISODate)
+  return plannedDatesOf([...store.planHistory, ...store.plans], isoDays[0], isoDays[6])
+})
+
 interface DayState {
   iso: string
   load: number | null
   hasSession: boolean
+  incomplete: boolean
   planned: boolean
 }
 
@@ -312,36 +288,22 @@ const dayStates = computed<DayState[]>(() =>
     const iso = toISODate(d)
     const ofDay = store.sessions.filter(s => s.date === iso)
     const loads = ofDay.map(loadOf)
-    const load =
-      ofDay.length && loads.every(l => l !== null) ? loads.reduce<number>((sum, l) => sum + (l ?? 0), 0) : null
-    return { iso, load, hasSession: ofDay.length > 0, planned: [1, 3, 5].includes(d.getDay()) }
+    const incomplete = loads.some(l => l === null)
+    const load = ofDay.length && !incomplete ? loads.reduce<number>((sum, l) => sum + (l ?? 0), 0) : null
+    return { iso, load, hasSession: ofDay.length > 0, incomplete, planned: plannedDays.value.includes(iso) }
   })
 )
 
-const maxLoad = computed(() => Math.max(120, ...dayStates.value.map(d => d.load ?? 0)))
-const PLOT_H = 132
-
-function barPx(day: DayState) {
-  if (day.load === null) return 6
-  return Math.max(8, Math.round((day.load / maxLoad.value) * PLOT_H))
-}
-
-function barClass(day: DayState, i: number) {
-  return {
-    zero: day.load === null && !day.hasSession,
-    hatch: day.load === null && day.hasSession,
-    today: dayStates.value[i].iso === todayIso && day.load === null
-  }
-}
-
-const isToday = (day: DayState) => day.iso === todayIso
-
-const categoryRows = computed(() =>
-  FOOD_CATEGORIES.slice(0, 8).map(name => {
-    const count = report.value.categoryCoverage[name] ?? 0
-    const max = Math.max(1, ...FOOD_CATEGORIES.slice(0, 8).map(c => report.value.categoryCoverage[c] ?? 0))
-    return { name, count, level: count ? Math.max(1, Math.round((count / max) * 4)) : 0 }
-  })
+const loadItems = computed<LoadBarItem[]>(() =>
+  dayStates.value.map((day, index) => ({
+    key: day.iso,
+    label: WEEK_LABELS[index],
+    value: day.load,
+    state: day.hasSession ? (day.incomplete ? 'incomplete' : 'complete') : 'none',
+    planned: day.planned,
+    today: day.iso === todayIso,
+    title: `${WEEK_LABELS[index]} ${day.load === null ? '未记录' : `${day.load} AU`}${day.planned ? ' · 计划日' : ''}`
+  }))
 )
 
 /** 一周里一次都没出现过的类别，比"出现过几次"更值得被看见 */
@@ -399,10 +361,10 @@ function goToday() {
   letter-spacing: var(--tracking-display);
 }
 .lede .range-title small {
-  font-family: var(--font-num);
+  font-family: var(--font-family);
   font-size: 12px;
   font-weight: 500;
-  letter-spacing: var(--tracking-eyebrow);
+  letter-spacing: var(--tracking-normal);
   color: var(--color-text-muted);
 }
 .lede p {
@@ -457,6 +419,27 @@ function goToday() {
   padding: 10px 12px;
 }
 
+.vitals {
+  margin-top: 4px;
+  padding: 6px 10px;
+  border: 1px solid var(--ink-panel-line);
+  border-radius: var(--radius-xl);
+  background:
+    linear-gradient(var(--ink-panel-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--ink-panel-line) 1px, transparent 1px), var(--gradient-ink-panel);
+  background-size:
+    40px 40px,
+    40px 40px,
+    auto;
+  box-shadow: var(--shadow-card-lg);
+}
+.vitals :deep(.strip) {
+  border-top: 0;
+}
+.vitals :deep(.strip)::before {
+  display: none;
+}
+
 /* ——— 图 ——— */
 .charts {
   display: grid;
@@ -473,13 +456,39 @@ function goToday() {
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 13px 20px 0;
+  padding: 15px 20px 0;
 }
 .card-head h2 {
-  margin: 5px 0 0;
-  font-size: 16px;
-  font-weight: 600;
+  margin: 6px 0 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
   letter-spacing: var(--tracking-tight);
+}
+.chart-body {
+  padding: 16px 20px 0;
+}
+.meal-body {
+  padding: 14px 20px 6px;
+}
+.load-card .card-head h2 em {
+  color: var(--ink-panel-muted);
+}
+.load-card .axis-note {
+  color: var(--ink-panel-muted);
+}
+.load-card .legend span {
+  color: var(--ink-panel-muted);
+}
+.load-card .sw.solid {
+  background: var(--brand-pole-b-dark);
+}
+.load-card .sw.hatch {
+  background: repeating-linear-gradient(45deg, var(--color-solar) 0 2px, transparent 2px 5px);
+  box-shadow: inset 0 0 0 1px var(--ink-panel-line);
+}
+.load-card .sw.none {
+  box-shadow: inset 0 0 0 1px var(--ink-panel-line);
 }
 .card-head h2 em {
   font-style: normal;
@@ -745,38 +754,6 @@ td.name {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
-}
-
-.quality {
-  margin-top: 14px;
-}
-.lims {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: grid;
-  gap: 6px;
-}
-.lims li {
-  position: relative;
-  padding-left: 15px;
-  font-size: 12px;
-  color: var(--color-text-secondary);
-  line-height: 1.7;
-}
-.lims li::before {
-  content: '·';
-  position: absolute;
-  left: 2px;
-  top: -1px;
-  color: var(--color-accent);
-  font-weight: 700;
-  font-size: 16px;
-}
-.ver {
-  font-size: 11px;
-  color: var(--color-text-muted);
-  margin: 10px 0 0;
 }
 
 .footnote {
