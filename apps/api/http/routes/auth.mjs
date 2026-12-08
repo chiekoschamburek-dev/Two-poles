@@ -60,8 +60,9 @@ export function createAuthRoutes(api) {
         assert(!exists, '该账号已注册')
         const id = randomUUID()
         const now = nowIso()
+        const passwordHash = await hashPassword(password)
         db.prepare('INSERT INTO users (id, type, identifier_hash, password_hash, created_at) VALUES (?, ?, ?, ?, ?)')
-          .run(id, 'registered', hashIdentifier(identifier, identifierSecret), hashPassword(password), now)
+          .run(id, 'registered', hashIdentifier(identifier, identifierSecret), passwordHash, now)
         const user = db.prepare('SELECT * FROM users WHERE id = ?').get(id)
         audit(db, id, 'auth.register')
         const result = issueSession(res, user)
@@ -75,7 +76,7 @@ export function createAuthRoutes(api) {
         if (loginBlocked(identifier)) fail('rate_limited', 429, '这个账号的登录尝试过于频繁，请稍后再试')
         const user = db.prepare('SELECT * FROM users WHERE identifier_hash = ? AND deleted_at IS NULL')
           .get(hashIdentifier(identifier, identifierSecret))
-        if (!user || !verifyPassword(password, user.password_hash)) {
+        if (!user || !(await verifyPassword(password, user.password_hash))) {
           recordLoginFailure(identifier)
           fail('unauthorized', 401, '账号或密码不正确')
         }
@@ -110,8 +111,9 @@ export function createAuthRoutes(api) {
         const taken = db.prepare('SELECT id FROM users WHERE identifier_hash = ? AND id != ?')
           .get(hashIdentifier(identifier, identifierSecret), current.id)
         assert(!taken, '该账号已注册')
+        const passwordHash = await hashPassword(password)
         db.prepare('UPDATE users SET type = ?, identifier_hash = ?, password_hash = ? WHERE id = ?')
-          .run('registered', hashIdentifier(identifier, identifierSecret), hashPassword(password), current.id)
+          .run('registered', hashIdentifier(identifier, identifierSecret), passwordHash, current.id)
         audit(db, current.id, 'auth.bind')
         const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(current.id)
         return sendJson(res, 200, { user: userJson(updated) })

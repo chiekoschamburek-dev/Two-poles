@@ -2,16 +2,22 @@ import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import { createApiServer } from './http/app.mjs'
 
+const RESERVE_SECRET = 'test-reserve-secret'
 const servers = []
 async function start(options = {}) {
-  const api = createApiServer({ dbPath: ':memory:', secret: 'llm-budget-test-secret', ...options })
+  const api = createApiServer({
+    dbPath: ':memory:',
+    secret: 'llm-budget-test-secret',
+    llmReserveSecret: RESERVE_SECRET,
+    ...options
+  })
   await new Promise((resolve) => api.server.listen(0, '127.0.0.1', resolve))
   const base = `http://127.0.0.1:${api.server.address().port}/api/v1`
   servers.push(api)
   return base
 }
 
-async function reserve(base, headers = {}) {
+async function reserve(base, headers = { 'x-llm-reserve-secret': RESERVE_SECRET }) {
   const response = await fetch(`${base}/llm/reserve`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', ...headers },
@@ -20,6 +26,21 @@ async function reserve(base, headers = {}) {
   const body = await response.json()
   return { status: response.status, body }
 }
+
+test('未配置共享密钥时预占接口默认拒绝外部调用', async () => {
+  const base = await start({ llmReserveSecret: '' })
+  const denied = await reserve(base, {})
+  assert.equal(denied.status, 403)
+  assert.equal(denied.body.code, 'forbidden')
+  // 显式放开只用于本机调试
+  process.env.LLM_RESERVE_OPEN = 'true'
+  try {
+    const open = await reserve(base, {})
+    assert.equal(open.status, 200)
+  } finally {
+    delete process.env.LLM_RESERVE_OPEN
+  }
+})
 
 test('全局日预算用完后拒绝继续调用', async () => {
   const base = await start({ llmDailyLimit: 2, llmIpDailyLimit: 10, llmIpMinuteLimit: 100 })

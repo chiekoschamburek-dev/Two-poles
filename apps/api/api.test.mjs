@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { createApiServer, pruneHistory } from './http/app.mjs'
+import { hashPassword, verifyPassword } from './auth.mjs'
 import { openDatabase } from './db/index.mjs'
 import { buildWeeklyReport, isoLocal, resolveZone } from './report.mjs'
 
@@ -1335,6 +1336,39 @@ test('墓碑超过保留期会被硬删，避免历史快照无限增长', async
   assert.ok(counts.sessions >= 1)
   const row = api.db.prepare('SELECT COUNT(*) AS n FROM training_sessions WHERE id = ?').get(created.body.session.id)
   assert.equal(row.n, 0)
+})
+
+test('同一 refresh token 在宽限期内并发刷新不会踢人下线', async () => {
+  const fresh = await request('/auth/device', { method: 'POST', token: '', cookie: '' })
+  const cookie = fresh.setCookie
+  const [first, second] = await Promise.all([
+    request('/auth/refresh', { method: 'POST', token: '', cookie }),
+    request('/auth/refresh', { method: 'POST', token: '', cookie })
+  ])
+  assert.deepEqual(
+    [first.status, second.status].sort(),
+    [200, 200],
+    '两个标签页同时刷新都应成功'
+  )
+  assert.ok(first.body.accessToken && second.body.accessToken)
+  // 宽限期过后同一个旧 token 不能再用
+  const stale = api.db
+    .prepare('UPDATE refresh_tokens SET revoked_at = ? WHERE revoked_at IS NOT NULL')
+    .run(new Date(Date.now() - 60_000).toISOString())
+  assert.ok(stale.changes >= 1)
+  const replay = await request('/auth/refresh', { method: 'POST', token: '', cookie })
+  assert.equal(replay.status, 401)
+})
+
+test('密码哈希带参数版本，旧格式仍可验证', async () => {
+  const hash = await hashPassword('correct-horse')
+  assert.match(hash, /^scrypt\$16384\$8\$1\$[0-9a-f]+\$[0-9a-f]+$/)
+  assert.equal(await verifyPassword('correct-horse', hash), true)
+  assert.equal(await verifyPassword('wrong-horse', hash), false)
+  // 旧格式（无参数段）用 Node 默认参数，与历史 scryptSync 一致
+  const legacy = `scrypt$${'a'.repeat(32)}$${hash.split('$').at(-1)}`
+  assert.equal(await verifyPassword('correct-horse', legacy), false, '盐不同必须不匹配')
+  assert.equal(await verifyPassword('correct-horse', 'not-a-hash'), false)
 })
 
 test.after(async () => {

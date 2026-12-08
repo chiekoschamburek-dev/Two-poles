@@ -11,7 +11,7 @@
 1. 在有持久磁盘的 Node 24 主机上运行 `cd apps/api && npm start`，将 `TWOPOLES_DB` 指向持久目录，并设置独立随机的 `AUTH_SECRET`（`openssl rand -hex 32`；`NODE_ENV=production` 下缺失或仍是开发默认值时服务**直接拒绝启动**）、`COOKIE_SECURE=true` 和精确的 `CORS_ORIGINS`；主机是 UTC 时再设 `TWOPOLES_TIMEZONE=Asia/Shanghai`，否则“本周”“今天”和 CSV 时间列会按 UTC 算。
 2. 配置站点同源 `/api/v1/*` 回源到该服务，保留 Authorization / If-Match / Idempotency-Key、Set-Cookie 和 Cookie；HTTPS 由入口代理终止。SQLite 文件需独立备份；当前没有自动保留期或备份轮换作业。
 3. 前端构建时设置 `VITE_API_BASE_URL=same-origin`。仅设置这个变量不会创建后端或回源规则。未配置时保持纯本机模式。
-4. 默认模型代理的预算变量：`LLM_DAILY_REQUEST_LIMIT`（全局日上限，默认 200）、`LLM_IP_DAILY_REQUEST_LIMIT`（单调用方日上限，默认 40）、`LLM_IP_MINUTE_REQUEST_LIMIT`（单调用方分钟上限，默认 6）；可选的 `LLM_RESERVE_SECRET` 要在 Node 环境变量和 ESA 函数变量里配成同一个值。
+4. 默认模型代理的预算变量：`LLM_DAILY_REQUEST_LIMIT`（全局日上限，默认 200）、`LLM_IP_DAILY_REQUEST_LIMIT`（单调用方日上限，默认 40）、`LLM_IP_MINUTE_REQUEST_LIMIT`（单调用方分钟上限，默认 6）；`LLM_RESERVE_SECRET` **必填**，要在 Node 环境变量和 ESA 函数变量里配成同一个值，否则预占接口按 403 拒绝。
 
 独立反向代理的路由示例（不要把 `/api/v1` 前缀剥掉）：
 
@@ -159,7 +159,7 @@ export default {
 | `LLM_DEFAULT_BASE_URL` | `https://api.minimax.cn/v1` | 否 |
 | `LLM_DEFAULT_API_KEY` | 你的 MiniMax API Key | **是** |
 | `LLM_DEFAULT_MODEL` | `MiniMax-M3.1-Flash` | 否 |
-| `LLM_RESERVE_SECRET` | 与 Node 环境变量同值（可留空） | **是** |
+| `LLM_RESERVE_SECRET` | 与 Node 环境变量同值（**必填**） | **是** |
 
 - 必须在**函数变量**里配；Pages 构建信息里的「环境变量」只用于构建期，函数运行时读不到。
 - 变量修改后要**重新生成版本并部署**才生效。
@@ -167,6 +167,7 @@ export default {
 - 其他 OpenAI 兼容服务也可以：base URL 末尾不要带 `/chat/completions`，代码会自己拼；
   照片识别要求模型支持 `image_url`。
 - 默认模型调用前，边缘函数会先请求 Node API 的 `POST /api/v1/llm/reserve` 预占额度。Node 侧用 `LLM_DAILY_REQUEST_LIMIT` / `LLM_IP_DAILY_REQUEST_LIMIT` / `LLM_IP_MINUTE_REQUEST_LIMIT` 控制预算；预占服务不可达或额度用完时返回 503/429，**不会**在没有预算的情况下调用上游。用户自带 key 的自定义代理不占这份预算。
+- **`LLM_RESERVE_SECRET` 必须在 Node 环境变量与 ESA 函数变量里配成同一个值。** 两边不一致时预占返回 403，默认模型的 AI 功能会全部失败关闭；这是刻意的默认拒绝——不配密钥时任何人都能把这个接口刷到全局额度归零。本机调试可用 `LLM_RESERVE_OPEN=true` 暂时放开，生产不要设置。
 - 边缘目前没有把真实客户端 IP 写进可信头，Node 看到的会是边缘出口 IP；因此 `LLM_IP_*` 在默认部署下近似第二个全局桶。要按用户分桶，按上文「限流按客户端 IP 分桶」的说明配置可信 IP 头。全局日预算不受这一点影响。
 - 因此发布顺序必须是 **Node API（含 `/llm/reserve`）→ ESA 边缘函数**；旧 Node 没有该路由时，默认模型会按 503 失败关闭。
 

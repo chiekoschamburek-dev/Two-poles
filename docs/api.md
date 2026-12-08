@@ -53,7 +53,8 @@ PowerShell 使用 `$env:VITE_API_BASE_URL='same-origin'` 后再运行 `npm run d
 | `LLM_DAILY_REQUEST_LIMIT` | `200` | 默认模型代理的全局日调用上限；边缘函数在调用上游前先来 `/llm/reserve` 预占 |
 | `LLM_IP_DAILY_REQUEST_LIMIT` | `40` | 单个调用方的日上限；边缘未透传可信客户端 IP 时，所有用户共用边缘出口 IP 的桶（全局上限仍然有效） |
 | `LLM_IP_MINUTE_REQUEST_LIMIT` | `6` | 单个调用方的分钟上限；同样受上述边缘 IP 口径影响 |
-| `LLM_RESERVE_SECRET` | 空 | 可选的预占接口共享密钥；与 ESA 函数变量同名变量配成同一个值后，外部不能直接刷预占接口 |
+| `LLM_RESERVE_SECRET` | 空 | 预占接口的共享密钥。**生产必须设置**：未配置时 `/llm/reserve` 默认返回 403，避免任何人刷空全局日额度。本机调试可用 `LLM_RESERVE_OPEN=true` 显式放开 |
+| `LLM_RESERVE_OPEN` | 空 | 仅本机调试用：设为 `true` 时即使没配密钥也放行预占接口。生产不要设置 |
 
 ## 接口
 
@@ -67,11 +68,11 @@ PowerShell 使用 `$env:VITE_API_BASE_URL='same-origin'` 后再运行 `npm run d
 - `GET/PUT /settings/privacy`
 - `PUT /adjustment-resolutions`（body：`{ key, status, updatedAt }`；按 updatedAt 做 last-write-wins，重复同一时间戳是幂等的）
 - `GET/POST /export`、`GET /export/:id`、`GET /export/:id/download`
-- `POST /llm/reserve`（公开；边缘函数在默认模型调用前预占一次额度）
+- `POST /llm/reserve`（需 `X-LLM-Reserve-Secret`；边缘函数在默认模型调用前预占一次额度。未配 `LLM_RESERVE_SECRET` 时返回 403）
 - `POST /data/wipe`（二次确认令牌）
 - `GET /health`
 
-约定：统一错误包体 `{ code, message, detail? }`；训练/餐食/计划/调整创建支持 `Idempotency-Key`（同一个 key 换了方法或路径视为新请求，不会回放上一个接口的响应）；access 只在内存，refresh 只在 HttpOnly cookie。普通资源按用户隔离；训练/餐食删除为软删并出现在 `/sync.deleted`，软删过的 clientId 不能重建，重试会拿到 `409 conflict` 而不是假成功。
+约定：统一错误包体 `{ code, message, detail? }`；训练/餐食/计划/调整创建支持 `Idempotency-Key`（同一个 key 换了方法或路径视为新请求，不会回放上一个接口的响应）；access 只在内存，refresh 只在 HttpOnly cookie。刷新时撤销旧 token 与写入新 token 在同一事务内完成，同一 token 在 10 秒宽限期内被再次使用按并发刷新处理（不会把另一个标签页踢下线），超过宽限期按重放返回 401。密码用异步 scrypt，哈希串带参数版本（`scrypt$N$r$p$salt$hash`），旧的两段式哈希仍可验证。普通资源按用户隔离；训练/餐食删除为软删并出现在 `/sync.deleted`，软删过的 clientId 不能重建，重试会拿到 `409 conflict` 而不是假成功。
 
 账号数据纪元：响应头 `X-Data-Version`（`/sync` body 里也有 `dataVersion`）标识当前账号的数据版本。`POST /data/wipe` 硬删除数据并把纪元 +1；其它设备下次同步发现纪元变大时，必须清掉本机当前账号副本再全量拉取。清除前排队的写入带的是旧纪元，服务端返回 `409 data_stale`。从未清除过的账号（纪元 0）仍兼容不带 `x-data-version` 头的旧客户端。
 

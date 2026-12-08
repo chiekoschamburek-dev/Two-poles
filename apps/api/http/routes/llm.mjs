@@ -16,7 +16,16 @@ export function createLlmRoutes(api) {
     const { path, method, ip } = request
     if (path !== '/llm/reserve' || method !== 'POST') return false
 
-    // 可选共享密钥：边缘函数和 Node API 配同一个值后，外部不能直接刷预占接口。
+    // 预占接口只给自家的边缘函数用：默认必须带共享密钥。
+    // 之前只在配置了密钥时才校验，等于默认对外开放——任何人都能把全局日额度刷空。
+    // 本机调试可用 LLM_RESERVE_OPEN=true 显式放开，生产不要这么配。
+    const reserveOpen = process.env.LLM_RESERVE_OPEN === 'true'
+    if (!llmReserveSecret && !reserveOpen) {
+      return sendJson(res, 403, {
+        code: 'forbidden',
+        message: '预占接口未配置共享密钥，已拒绝外部调用'
+      })
+    }
     if (llmReserveSecret) {
       const provided = String(req.headers['x-llm-reserve-secret'] ?? '')
       if (provided !== llmReserveSecret) return sendJson(res, 403, { code: 'forbidden', message: '额度服务密钥无效' })
