@@ -560,6 +560,49 @@
       </div>
       <p v-if="exportError" class="error" role="alert">{{ exportError }}</p>
       <p v-if="remoteError" class="error" role="alert">{{ remoteError }}</p>
+
+      <div class="import-block">
+        <h3>从备份恢复</h3>
+        <p class="sub">
+          选择之前导出的 JSON。可以先只预览条数，确认后再写入；不会覆盖本机已有的记录，除非勾选“整体替换”。
+        </p>
+        <input
+          ref="importInput"
+          class="import-file"
+          type="file"
+          accept="application/json,.json"
+          @change="onImportFile"
+        />
+        <div class="actions">
+          <BaseButton variant="secondary" :disabled="importing" @click="pickImportFile">选择备份文件</BaseButton>
+        </div>
+        <template v-if="importPreview && importSummary">
+          <div class="import-summary">
+            <span>档案 {{ importSummary.profile ? '有' : '无' }}</span>
+            <span>训练 {{ importSummary.sessions }}</span>
+            <span>餐食 {{ importSummary.meals }}</span>
+            <span>计划 {{ importSummary.plans }}</span>
+            <span>历史计划 {{ importSummary.planHistory }}</span>
+            <span>动作分析 {{ importSummary.analyses }}</span>
+            <span>体重 {{ importSummary.weighIns }}</span>
+            <span v-if="importPreview.exportedAt">导出时间 {{ importPreview.exportedAt.slice(0, 10) }}</span>
+          </div>
+          <p v-if="importPreview.dropped" class="warn" role="status">
+            有 {{ importPreview.dropped }} 条记录结构不完整，导入时会跳过。
+          </p>
+          <label class="import-mode">
+            <input v-model="importReplace" type="checkbox" />
+            <span>整体替换（会清掉本机现有记录，只在换机或恢复旧版本时使用）</span>
+          </label>
+          <div class="actions">
+            <BaseButton :disabled="importing" @click="confirmImport">
+              {{ importing ? '正在导入…' : importReplace ? '确认整体替换' : '合并到本机' }}
+            </BaseButton>
+            <BaseButton variant="secondary" :disabled="importing" @click="cancelImport">取消</BaseButton>
+          </div>
+        </template>
+        <p v-if="importError" class="error" role="alert">{{ importError }}</p>
+      </div>
     </BaseCard>
 
     <BaseCard class="section danger animate-slide-in-up">
@@ -630,6 +673,7 @@ import { useSpeech } from '@/composables/useSpeech'
 import { useDietFeedback, type DietFeedbackSettings } from '@/composables/useDietFeedback'
 import { DIET_THRESHOLDS } from '@/services/dietFeedbackRules'
 import type { Plan, PlanCompletionStyle, PrivacySettings, ThemePreference } from '@/types/domain'
+import { mergeBackup, parseBackup, type BackupParseResult } from '@/services/backup'
 import { displayName } from '@/utils/time'
 import { disciplinesOf, goalSummary } from '@/services/profileRules'
 import { canUseLlm, isLlmReady, testLlmConfig, usingDefault } from '@/services/llm'
@@ -656,6 +700,12 @@ const store = useAppStore()
 const router = useRouter()
 const confirming = ref(false)
 const exportError = ref('')
+const importInput = ref<HTMLInputElement | null>(null)
+const importPreview = ref<BackupParseResult | null>(null)
+const importReplace = ref(false)
+const importing = ref(false)
+const importError = ref('')
+const importSummary = computed(() => importPreview.value?.summary ?? null)
 const authMode = ref<'login' | 'register'>('login')
 const authIdentifier = ref('')
 const authPassword = ref('')
@@ -1184,6 +1234,82 @@ function exportData(format: PrivacySettings['exportFormat']) {
   }
 }
 
+function pickImportFile() {
+  importError.value = ''
+  importInput.value?.click()
+}
+
+async function onImportFile(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  // 允许再次选择同一个文件：不清空的话第二次不会触发 change
+  input.value = ''
+  if (!file) return
+  importError.value = ''
+  try {
+    const text = await file.text()
+    const parsed = parseBackup(text)
+    if (!parsed.ok) {
+      importPreview.value = null
+      importError.value = parsed.error ?? '无法读取这个备份文件'
+      return
+    }
+    importReplace.value = false
+    importPreview.value = parsed
+  } catch (err) {
+    importPreview.value = null
+    importError.value = `读取失败：${(err as Error)?.message || '浏览器无法读取这个文件'}`
+  }
+}
+
+function cancelImport() {
+  importPreview.value = null
+  importReplace.value = false
+  importError.value = ''
+}
+
+function confirmImport() {
+  const preview = importPreview.value
+  if (!preview?.payload) return
+  importing.value = true
+  importError.value = ''
+  try {
+    const merged = mergeBackup(
+      {
+        profile: store.userProfile,
+        sessions: store.sessions,
+        meals: store.meals,
+        plans: store.plans,
+        planHistory: store.planHistory,
+        analyses: store.analyses,
+        weighIns: store.weighIns,
+        unitGrams: store.unitGrams
+      },
+      preview.payload,
+      importReplace.value ? 'replace' : 'merge'
+    )
+    store.applyBackup(merged.incoming)
+    const parts = [
+      `${merged.incoming.sessions.length} 条训练`,
+      `${merged.incoming.meals.length} 条餐食`,
+      `${merged.incoming.weighIns.length} 条体重`
+    ]
+    store.showToast({
+      type: 'success',
+      title: importReplace.value ? '已用备份替换本机数据' : '已合并备份',
+      message: importReplace.value
+        ? `当前共 ${parts.join('、')}`
+        : `当前共 ${parts.join('、')}${merged.skipped ? `，跳过 ${merged.skipped} 条本机已有的记录` : ''}`,
+      duration: 6000
+    })
+    cancelImport()
+  } catch (err) {
+    importError.value = `导入失败：${(err as Error)?.message || '写入本机存储时出错'}`
+  } finally {
+    importing.value = false
+  }
+}
+
 async function wipe() {
   wipeError.value = ''
   if (syncState.user) {
@@ -1418,6 +1544,46 @@ async function wipe() {
   border-radius: var(--radius-md);
   padding: 10px 13px;
   margin: 12px 0 0;
+}
+.import-block {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-divider);
+  display: grid;
+  gap: 10px;
+}
+.import-block h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.import-file {
+  display: none;
+}
+.import-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 10px 13px;
+  border-radius: var(--radius-md);
+  background: var(--color-neutral-soft);
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+.import-mode {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  line-height: 1.6;
+}
+.import-mode input {
+  margin-top: 2px;
+}
+.warn {
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-caution);
 }
 .fine {
   max-width: 820px;

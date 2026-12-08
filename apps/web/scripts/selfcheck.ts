@@ -156,6 +156,7 @@ import { PLANK_TRUNK_DEG } from '@/services/motion-engine/recognition/family'
 import { capFpsToSource, estimateFrameRate, snapFrameRate } from '@/services/motion-engine/pipeline/frameRate'
 import { isoWeekNumber } from '@/utils/time'
 import { latestWeight, recentPoints, weightChange, weightPoints } from '@/services/bodyMetrics'
+import { mergeBackup, parseBackup } from '@/services/backup'
 import type { WeighIn } from '@/types/domain'
 import {
   MOTION_TEMPLATES,
@@ -7454,6 +7455,83 @@ ok('最新体重取日期最大的一条', latestWeight(weightEntries)?.weightKg
 ok('30 天变化只与更早的记录比', weightChange(weightEntries, 30) === -1)
 ok('没有更早记录时变化为 null', weightChange([weigh('2026-01-31', 69)], 30) === null)
 ok('最近 90 天窗口按最新记录回推', recentPoints([...weightEntries, weigh('2025-10-01', 72)], 90).length === 2)
+
+// 备份导入：坏文件不能写入，合并不能制造重复记录。
+const backupSample = {
+  exportedAt: '2026-02-01T00:00:00.000Z',
+  profile: {
+    id: 'p1',
+    age: 30,
+    goal: '保持活力',
+    experience: '偶尔运动',
+    availableTimes: [],
+    equipment: [],
+    restrictions: []
+  },
+  sessions: [
+    { id: 's1', clientId: 's1', date: '2026-01-05', exerciseName: '深蹲' },
+    { clientId: 'broken', exerciseName: '缺日期' }
+  ],
+  meals: [],
+  plans: [],
+  planHistory: [],
+  analyses: [],
+  weighIns: [{ id: 'w1', clientId: 'w1', date: '2026-01-06', weightKg: 70 }],
+  unitGrams: { 米饭: 150, 乱填: -1 }
+}
+const parsedBackup = parseBackup(JSON.stringify(backupSample))
+ok('备份能解析出条数', parsedBackup.ok && parsedBackup.summary?.sessions === 1 && parsedBackup.summary?.weighIns === 1)
+ok('结构不完整的记录被丢弃并计数', parsedBackup.dropped === 1)
+ok(
+  '非法单位换算被过滤',
+  parsedBackup.payload?.unitGrams.米饭 === 150 && !('乱填' in (parsedBackup.payload?.unitGrams ?? {}))
+)
+ok('非 JSON 被拒绝', parseBackup('not json').ok === false)
+ok('空备份被拒绝', parseBackup(JSON.stringify({ sessions: [] })).ok === false)
+
+const mergedBackup = mergeBackup(
+  {
+    profile: null,
+    sessions: [
+      {
+        id: 's1',
+        clientId: 's1',
+        userId: 'u',
+        date: '2026-01-05',
+        exerciseName: '本机已有',
+        type: '其他',
+        completionStatus: 'completed',
+        rpe: null,
+        discomfort: false,
+        cameraUsed: false,
+        manualCorrections: 0,
+        createdAt: '2026-01-05T08:00:00.000Z'
+      }
+    ],
+    meals: [],
+    plans: [],
+    planHistory: [],
+    analyses: [],
+    weighIns: [],
+    unitGrams: { 苹果: 200 }
+  },
+  parsedBackup.payload!,
+  'merge'
+)
+ok(
+  '合并按 clientId 去重，本机记录优先',
+  mergedBackup.incoming.sessions.length === 1 &&
+    mergedBackup.incoming.sessions[0].exerciseName === '本机已有' &&
+    mergedBackup.skipped === 1
+)
+ok('合并补上本机没有的体重记录', mergedBackup.incoming.weighIns.length === 1)
+ok('合并时本机已有的换算口径优先', mergedBackup.incoming.unitGrams.苹果 === 200)
+const replacedBackup = mergeBackup(
+  { profile: null, sessions: [], meals: [], plans: [], planHistory: [], analyses: [], weighIns: [], unitGrams: {} },
+  parsedBackup.payload!,
+  'replace'
+)
+ok('整体替换保留备份内容', replacedBackup.incoming.sessions.length === 1 && replacedBackup.incoming.profile?.age === 30)
 
 console.log(`\n通过 ${passed} 项，失败 ${failed} 项`)
 if (failed) process.exitCode = 1

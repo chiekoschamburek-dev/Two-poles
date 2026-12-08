@@ -1956,6 +1956,40 @@ export const useAppStore = defineStore('app', () => {
    * 体重/体成分：同一天再次录入视为修正，覆盖旧值而不是叠加。
    * 档案里的 weight 只是镜像，历史一律以这里的记录为准。
    */
+  /**
+   * 导入备份：整份替换内存里的数据，再统一落盘。
+   * 外部来源的记录没有归属，补上当前账号并按待上传处理；已标记 synced 的保持原样。
+   */
+  function applyBackup(next: {
+    profile: UserProfile | null
+    sessions: TrainingSession[]
+    meals: Meal[]
+    plans: Plan[]
+    planHistory: Plan[]
+    analyses: MotionAnalysis[]
+    weighIns: WeighIn[]
+    unitGrams: Record<string, number>
+  }) {
+    const me = currentUserId()
+    const adopt = <T extends { userId?: string; _sync?: string }>(item: T): T => {
+      if (!item.userId || item.userId === 'demo-user') {
+        item.userId = me
+        if (item._sync !== 'synced') item._sync = 'pending'
+      }
+      return item
+    }
+    allProfile.value = next.profile ? normalizeProfile({ ...next.profile, id: next.profile.id || me }) : null
+    allSessions.value = next.sessions.map(item => adopt({ ...item }))
+    allMeals.value = next.meals.map(item => adopt({ ...item, items: item.items.map(row => ({ ...row })) }))
+    allPlans.value = next.plans.map(item => adopt({ ...item, items: item.items.map(row => ({ ...row })) }))
+    allPlanHistory.value = next.planHistory.map(item => adopt({ ...item, items: item.items.map(row => ({ ...row })) }))
+    allAnalyses.value = next.analyses.map(item => adopt({ ...item }))
+    allWeighIns.value = next.weighIns.map(item => adopt({ ...item }))
+    unitGrams.value = { ...next.unitGrams }
+    persistState()
+    refreshPending()
+  }
+
   function addWeighIn(input: {
     date: string
     weightKg: number
@@ -2151,6 +2185,7 @@ export const useAppStore = defineStore('app', () => {
     addAnalysis,
     addWeighIn,
     removeWeighIn,
+    applyBackup,
     removeAnalysis,
     linkAnalysisToSession,
     queueAnalysisSync,
