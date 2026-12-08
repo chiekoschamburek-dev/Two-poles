@@ -1,297 +1,276 @@
 <template>
-  <Teleport to="body">
-    <div v-if="open" class="scrim" @click.self="close">
-      <div ref="panelRef" class="dlg" role="dialog" aria-modal="true" aria-labelledby="draft-title" tabindex="-1">
-        <header class="dlg-head">
-          <div>
-            <span class="micro">AI 排课 · {{ modelLabel }}</span>
-            <h2 id="draft-title">{{ title }}</h2>
-          </div>
-          <button class="x" type="button" aria-label="关闭" @click="close">✕</button>
-        </header>
-
-        <!-- 生成中 -->
-        <div v-if="state.status === 'loading'" class="state">
-          <span class="spin" aria-hidden="true"></span>
-          <p v-if="state.loadingStage === 'image'">正在读取图片中的训练内容…</p>
-          <p v-else-if="state.loadingStage === 'feedback'">正在结合反馈和现有计划生成调整建议…</p>
-          <p v-else-if="state.loadingStage === 'questions'">模型正在看档案，准备几个问题…</p>
-          <p v-else-if="state.fromMaterials">正在根据提供的资料生成计划…</p>
-          <p v-else>{{ state.questions.length ? '正在结合档案与你的回答生成计划…' : '正在根据个人档案生成计划…' }}</p>
-          <small>通常 10–60 秒；模型慢的时候会更久，关闭窗口会放弃本次结果。</small>
-        </div>
-
-        <!-- 失败 -->
-        <div v-else-if="state.status === 'error'" class="state err">
-          <p>{{ state.error }}</p>
-          <ul v-if="state.warnings.length" class="warns">
-            <li v-for="w in state.warnings" :key="w">{{ w }}</li>
-          </ul>
-          <details v-if="state.imageTranscript" class="fine image-reading">
-            <summary>查看图片识别结果</summary>
-            <p>{{ state.imageTranscript }}</p>
-          </details>
-          <small v-if="state.loadingStage === 'feedback'">可重新生成，或关闭窗口修改反馈。</small>
-          <small v-else-if="state.fromMaterials">可关闭窗口修改资料后重试。</small>
-          <small v-else>可以在设置页检查 base_url / 模型名 / 密钥，或者换成手工计划。</small>
-        </div>
-
-        <!-- 先问再生成 -->
-        <template v-else-if="state.status === 'questions'">
-          <p class="reason">为了让计划更贴合你的实际情况，模型先确认几件事。回答会和档案一起用于生成计划。</p>
-          <ul v-if="state.warnings.length" class="warns">
-            <li v-for="w in state.warnings" :key="w">{{ w }}</li>
-          </ul>
-          <div class="questions">
-            <section v-for="(q, qi) in state.questions" :key="q.id" class="question">
-              <div class="q-head">
-                <span class="q-no">{{ qi + 1 }}</span>
-                <p>{{ q.question }}</p>
-              </div>
-              <small v-if="q.why" class="q-why">{{ q.why }}</small>
-              <div v-if="q.options.length" class="q-options">
-                <button
-                  v-for="opt in q.options"
-                  :key="opt"
-                  type="button"
-                  :class="{ on: answers[q.id] === opt }"
-                  :aria-pressed="answers[q.id] === opt"
-                  @click="answers[q.id] = opt"
-                >
-                  {{ opt }}
-                </button>
-              </div>
-              <input
-                v-model="answers[q.id]"
-                type="text"
-                class="q-input"
-                :placeholder="q.options.length ? '也可以自己写，例如：每周 5 次' : '输入你的回答'"
-                :aria-label="q.question"
-              />
-            </section>
-          </div>
-          <p class="fine">
-            回答完所有问题后才能生成计划；也可以跳过，模型会按档案里的默认频次安排（每周 4–5 个训练日）。
-          </p>
-        </template>
-
-        <template v-else-if="state.adjustment">
-          <p class="reason">{{ state.adjustment.reason }}</p>
-          <p class="fine">
-            目标周 {{ weekIsoDates[0] }} 至 {{ weekIsoDates[6] }} · 当前版本 v{{ state.adjustment.baseVersion }}
-          </p>
-          <div v-if="state.adjustment.changes.length" class="days">
-            <section v-for="(change, index) in state.adjustment.changes" :key="index" class="feedback-change">
-              <b>{{ !change.before ? '新增项目' : !change.after ? '移除项目' : '修改项目' }}</b>
-              <div class="feedback-pair">
-                <div v-for="(item, side) in [change.before, change.after]" :key="side">
-                  <span>{{ side === 0 ? '当前安排' : '调整后' }}</span>
-                  <strong>{{ item ? `${item.date} · ${item.exerciseName}` : '—' }}</strong>
-                  <small v-if="item">{{ feedbackSpec(item) }}</small>
-                  <small v-if="item?.note">{{ item.note }}</small>
-                </div>
-              </div>
-            </section>
-          </div>
-          <p v-if="state.adjustment.changes.length" class="fine">
-            同意后才会启用新版本。已锁定、已完成及未列出的项目会保留，原计划可在版本历史中查看。
-          </p>
-        </template>
-
-        <!-- 可审核、可修改的草稿 -->
-        <template v-else-if="local">
-          <div class="draft-bar">
-            <span class="micro">草稿 · {{ local.days.length }} 天 / {{ totalItems }} 项</span>
-            <button type="button" class="edit-toggle" :aria-pressed="editing" @click="editing = !editing">
-              {{ editing ? '完成修改' : '修改计划' }}
-            </button>
-          </div>
-          <p class="reason">{{ local.reason }}</p>
-          <details v-if="state.imageTranscript" class="fine image-reading">
-            <summary>查看图片识别结果</summary>
-            <p>{{ state.imageTranscript }}</p>
-          </details>
-          <ul v-if="answerSummary.length" class="answers-summary">
-            <li v-for="a in answerSummary" :key="a">{{ a }}</li>
-          </ul>
-          <ul v-if="state.warnings.length" class="warns">
-            <li v-for="w in state.warnings" :key="w">{{ w }}</li>
-          </ul>
-
-          <div class="days">
-            <section v-for="day in local.days" :key="day.date" class="day">
-              <div class="day-head">
-                <span class="date"
-                  >{{ day.date }}<i>{{ weekday(day.date) }}</i></span
-                >
-                <span class="sum"
-                  ><template v-if="!imageImport || minutesOf(day)"
-                    >{{ imageImport ? '已注明 ' : '' }}{{ minutesOf(day) }} 分钟 · </template
-                  >{{ day.items.length }} 项</span
-                >
-                <button v-if="editing && !local.dayDate" class="rm" type="button" @click="removeDay(day)">
-                  移除这天
-                </button>
-              </div>
-              <div class="item-head">
-                <span>动作</span><span>类型</span><span>时长</span><span>组</span><span>次</span><span></span>
-              </div>
-              <div v-for="(it, i) in day.items" :key="i" class="item">
-                <template v-if="editing">
-                  <input
-                    v-model="it.exerciseName"
-                    list="plan-exercise-names"
-                    class="name-input"
-                    type="text"
-                    placeholder="动作名"
-                    aria-label="动作名"
-                    @change="onNameChange(it)"
-                  />
-                  <select v-model="it.type" class="type-input" aria-label="动作类型">
-                    <option v-for="t in TRAINING_TYPES" :key="t" :value="t">{{ t }}</option>
-                  </select>
-                  <input
-                    v-model.number="it.plannedDuration"
-                    class="n"
-                    type="number"
-                    min="1"
-                    :max="imageImport ? undefined : 180"
-                    aria-label="时长（分钟）"
-                  />
-                  <input
-                    v-model.number="it.plannedSets"
-                    class="n"
-                    type="number"
-                    min="1"
-                    :max="imageImport ? undefined : 20"
-                    aria-label="组数"
-                  />
-                  <input
-                    v-model.number="it.plannedReps"
-                    class="n"
-                    type="number"
-                    :min="imageImport ? 1 : 0"
-                    :max="imageImport ? undefined : 200"
-                    aria-label="次数"
-                  />
-                  <button class="rm" type="button" @click="removeItem(day, i)">删</button>
-                  <div v-if="imageImport" class="image-specs">
-                    <label
-                      >秒
-                      <input
-                        v-model.number="it.plannedHoldSeconds"
-                        class="n"
-                        type="number"
-                        min="1"
-                        aria-label="单组秒数"
-                    /></label>
-                    <label
-                      >米
-                      <input
-                        v-model.number="it.plannedDistance"
-                        class="n"
-                        type="number"
-                        min="1"
-                        aria-label="距离（米）"
-                    /></label>
-                    <input
-                      v-model="it.note"
-                      class="name-input"
-                      type="text"
-                      placeholder="原文备注"
-                      aria-label="原文备注"
-                    />
-                  </div>
-                </template>
-                <template v-else>
-                  <span class="name">
-                    {{ it.exerciseName || '未命名动作' }}
-                    <i v-if="it.notInLibrary" class="flag">动作库未收录</i>
-                  </span>
-                  <span class="type-cell">{{ it.type }}</span>
-                  <span class="num-cell">{{ it.plannedDuration ? `${it.plannedDuration} 分钟` : '—' }}</span>
-                  <span class="num-cell">{{ it.plannedSets !== undefined ? `${it.plannedSets} 组` : '—' }}</span>
-                  <span class="num-cell">{{ it.plannedReps !== undefined ? `${it.plannedReps} 次` : '—' }}</span>
-                  <span></span>
-                  <small
-                    v-if="imageImport && (it.plannedHoldSeconds || it.plannedDistance || it.note)"
-                    class="image-specs"
-                  >
-                    <span v-if="it.plannedHoldSeconds">{{ it.plannedHoldSeconds }} 秒</span>
-                    <span v-if="it.plannedDistance">{{ it.plannedDistance }} 米</span>
-                    <span v-if="it.note">{{ it.note }}</span>
-                  </small>
-                </template>
-              </div>
-              <button v-if="editing" class="add-item" type="button" @click="addItem(day)">+ 加一项</button>
-              <p v-if="!day.items.length" class="day-empty">这天已清空，确认后不会写入</p>
-            </section>
-          </div>
-
-          <div v-if="editing && addableDates.length" class="add-day">
-            <span class="add-label">补一个训练日</span>
-            <select v-model="addDate" aria-label="选择要添加的训练日">
-              <option v-for="d in addableDates" :key="d" :value="d">{{ d }} {{ weekday(d) }}</option>
-            </select>
-            <button type="button" @click="addDay">添加</button>
-          </div>
-
-          <p class="fine">
-            <template v-if="imageImport">请对照图片核对动作、数量和日期。可通过「修改计划」修正识别结果。</template>
-            <template v-else>模型只负责排课，不构成医疗或训练处方。可通过「修改计划」调整项目。</template>
-            <template v-if="local.dayDate">确认后会把这些项目追加到 {{ local.dayDate }}，保留已有安排。</template>
-            <template v-else
-              >确认后会用这份草稿更新 {{ weekIsoDates[0] }} 至
-              {{ weekIsoDates[6] }} 的整周安排，原计划保留在版本历史中。</template
-            >
-          </p>
-          <datalist id="plan-exercise-names">
-            <option v-for="n in exerciseNames" :key="n" :value="n" />
-          </datalist>
-        </template>
-
-        <footer class="dlg-foot">
-          <template v-if="state.status === 'questions'">
-            <button class="btn ghost" type="button" @click="skipQuestions">跳过提问，直接生成</button>
-            <span class="spacer"></span>
-            <button class="btn ghost" type="button" @click="close">关闭</button>
-            <button class="btn primary" type="button" :disabled="!allAnswered" @click="generateFromAnswers">
-              根据回答生成计划
-            </button>
-          </template>
-          <template v-else-if="state.adjustment">
-            <button class="btn ghost" type="button" @click="regen">重新生成</button>
-            <span class="spacer"></span>
-            <button class="btn ghost" type="button" @click="close">暂不调整</button>
-            <button
-              v-if="state.adjustment.changes.length"
-              class="btn primary"
-              type="button"
-              @click="store.acceptPlanFeedback()"
-            >
-              同意并启用新计划
-            </button>
-          </template>
-          <template v-else-if="state.status === 'ready'">
-            <button class="btn ghost" type="button" @click="regen">{{ imageImport ? '重新识别' : '重新生成' }}</button>
-            <button v-if="state.questions.length" class="btn ghost" type="button" @click="reask">重新提问</button>
-            <span class="spacer"></span>
-            <button class="btn ghost" type="button" @click="close">先不录入</button>
-            <button class="btn primary" type="button" :disabled="!totalItems" @click="confirm">确认并录入计划</button>
-          </template>
-          <template v-else-if="state.status === 'error'">
-            <button class="btn ghost" type="button" @click="retry">重试</button>
-            <span class="spacer"></span>
-            <button class="btn ghost" type="button" @click="close">关闭</button>
-          </template>
-          <template v-else>
-            <span class="spacer"></span>
-            <button class="btn ghost" type="button" @click="close">关闭</button>
-          </template>
-        </footer>
+  <BaseDialog
+    :open="open"
+    labelled-by="draft-title"
+    max-width="min(840px, 100%)"
+    max-height="min(90vh, 950px)"
+    @close="close"
+  >
+    <header class="dlg-head">
+      <div>
+        <span class="micro">AI 排课 · {{ modelLabel }}</span>
+        <h2 id="draft-title">{{ title }}</h2>
       </div>
+      <button class="x" type="button" aria-label="关闭" @click="close">✕</button>
+    </header>
+
+    <!-- 生成中 -->
+    <div v-if="state.status === 'loading'" class="state">
+      <span class="spin" aria-hidden="true"></span>
+      <p v-if="state.loadingStage === 'image'">正在读取图片中的训练内容…</p>
+      <p v-else-if="state.loadingStage === 'feedback'">正在结合反馈和现有计划生成调整建议…</p>
+      <p v-else-if="state.loadingStage === 'questions'">模型正在看档案，准备几个问题…</p>
+      <p v-else-if="state.fromMaterials">正在根据提供的资料生成计划…</p>
+      <p v-else>{{ state.questions.length ? '正在结合档案与你的回答生成计划…' : '正在根据个人档案生成计划…' }}</p>
+      <small>通常 10–60 秒；模型慢的时候会更久，关闭窗口会放弃本次结果。</small>
     </div>
-  </Teleport>
+
+    <!-- 失败 -->
+    <div v-else-if="state.status === 'error'" class="state err">
+      <p>{{ state.error }}</p>
+      <ul v-if="state.warnings.length" class="warns">
+        <li v-for="w in state.warnings" :key="w">{{ w }}</li>
+      </ul>
+      <details v-if="state.imageTranscript" class="fine image-reading">
+        <summary>查看图片识别结果</summary>
+        <p>{{ state.imageTranscript }}</p>
+      </details>
+      <small v-if="state.loadingStage === 'feedback'">可重新生成，或关闭窗口修改反馈。</small>
+      <small v-else-if="state.fromMaterials">可关闭窗口修改资料后重试。</small>
+      <small v-else>可以在设置页检查 base_url / 模型名 / 密钥，或者换成手工计划。</small>
+    </div>
+
+    <!-- 先问再生成 -->
+    <template v-else-if="state.status === 'questions'">
+      <p class="reason">为了让计划更贴合你的实际情况，模型先确认几件事。回答会和档案一起用于生成计划。</p>
+      <ul v-if="state.warnings.length" class="warns">
+        <li v-for="w in state.warnings" :key="w">{{ w }}</li>
+      </ul>
+      <div class="questions">
+        <section v-for="(q, qi) in state.questions" :key="q.id" class="question">
+          <div class="q-head">
+            <span class="q-no">{{ qi + 1 }}</span>
+            <p>{{ q.question }}</p>
+          </div>
+          <small v-if="q.why" class="q-why">{{ q.why }}</small>
+          <div v-if="q.options.length" class="q-options">
+            <button
+              v-for="opt in q.options"
+              :key="opt"
+              type="button"
+              :class="{ on: answers[q.id] === opt }"
+              :aria-pressed="answers[q.id] === opt"
+              @click="answers[q.id] = opt"
+            >
+              {{ opt }}
+            </button>
+          </div>
+          <input
+            v-model="answers[q.id]"
+            type="text"
+            class="q-input"
+            :placeholder="q.options.length ? '也可以自己写，例如：每周 5 次' : '输入你的回答'"
+            :aria-label="q.question"
+          />
+        </section>
+      </div>
+      <p class="fine">回答完所有问题后才能生成计划；也可以跳过，模型会按档案里的默认频次安排（每周 4–5 个训练日）。</p>
+    </template>
+
+    <template v-else-if="state.adjustment">
+      <p class="reason">{{ state.adjustment.reason }}</p>
+      <p class="fine">
+        目标周 {{ weekIsoDates[0] }} 至 {{ weekIsoDates[6] }} · 当前版本 v{{ state.adjustment.baseVersion }}
+      </p>
+      <div v-if="state.adjustment.changes.length" class="days">
+        <section v-for="(change, index) in state.adjustment.changes" :key="index" class="feedback-change">
+          <b>{{ !change.before ? '新增项目' : !change.after ? '移除项目' : '修改项目' }}</b>
+          <div class="feedback-pair">
+            <div v-for="(item, side) in [change.before, change.after]" :key="side">
+              <span>{{ side === 0 ? '当前安排' : '调整后' }}</span>
+              <strong>{{ item ? `${item.date} · ${item.exerciseName}` : '—' }}</strong>
+              <small v-if="item">{{ feedbackSpec(item) }}</small>
+              <small v-if="item?.note">{{ item.note }}</small>
+            </div>
+          </div>
+        </section>
+      </div>
+      <p v-if="state.adjustment.changes.length" class="fine">
+        同意后才会启用新版本。已锁定、已完成及未列出的项目会保留，原计划可在版本历史中查看。
+      </p>
+    </template>
+
+    <!-- 可审核、可修改的草稿 -->
+    <template v-else-if="local">
+      <div class="draft-bar">
+        <span class="micro">草稿 · {{ local.days.length }} 天 / {{ totalItems }} 项</span>
+        <button type="button" class="edit-toggle" :aria-pressed="editing" @click="editing = !editing">
+          {{ editing ? '完成修改' : '修改计划' }}
+        </button>
+      </div>
+      <p class="reason">{{ local.reason }}</p>
+      <details v-if="state.imageTranscript" class="fine image-reading">
+        <summary>查看图片识别结果</summary>
+        <p>{{ state.imageTranscript }}</p>
+      </details>
+      <ul v-if="answerSummary.length" class="answers-summary">
+        <li v-for="a in answerSummary" :key="a">{{ a }}</li>
+      </ul>
+      <ul v-if="state.warnings.length" class="warns">
+        <li v-for="w in state.warnings" :key="w">{{ w }}</li>
+      </ul>
+
+      <div class="days">
+        <section v-for="day in local.days" :key="day.date" class="day">
+          <div class="day-head">
+            <span class="date"
+              >{{ day.date }}<i>{{ weekday(day.date) }}</i></span
+            >
+            <span class="sum"
+              ><template v-if="!imageImport || minutesOf(day)"
+                >{{ imageImport ? '已注明 ' : '' }}{{ minutesOf(day) }} 分钟 · </template
+              >{{ day.items.length }} 项</span
+            >
+            <button v-if="editing && !local.dayDate" class="rm" type="button" @click="removeDay(day)">移除这天</button>
+          </div>
+          <div class="item-head">
+            <span>动作</span><span>类型</span><span>时长</span><span>组</span><span>次</span><span></span>
+          </div>
+          <div v-for="(it, i) in day.items" :key="i" class="item">
+            <template v-if="editing">
+              <input
+                v-model="it.exerciseName"
+                list="plan-exercise-names"
+                class="name-input"
+                type="text"
+                placeholder="动作名"
+                aria-label="动作名"
+                @change="onNameChange(it)"
+              />
+              <select v-model="it.type" class="type-input" aria-label="动作类型">
+                <option v-for="t in TRAINING_TYPES" :key="t" :value="t">{{ t }}</option>
+              </select>
+              <input
+                v-model.number="it.plannedDuration"
+                class="n"
+                type="number"
+                min="1"
+                :max="imageImport ? undefined : 180"
+                aria-label="时长（分钟）"
+              />
+              <input
+                v-model.number="it.plannedSets"
+                class="n"
+                type="number"
+                min="1"
+                :max="imageImport ? undefined : 20"
+                aria-label="组数"
+              />
+              <input
+                v-model.number="it.plannedReps"
+                class="n"
+                type="number"
+                :min="imageImport ? 1 : 0"
+                :max="imageImport ? undefined : 200"
+                aria-label="次数"
+              />
+              <button class="rm" type="button" @click="removeItem(day, i)">删</button>
+              <div v-if="imageImport" class="image-specs">
+                <label
+                  >秒
+                  <input v-model.number="it.plannedHoldSeconds" class="n" type="number" min="1" aria-label="单组秒数"
+                /></label>
+                <label
+                  >米
+                  <input v-model.number="it.plannedDistance" class="n" type="number" min="1" aria-label="距离（米）"
+                /></label>
+                <input v-model="it.note" class="name-input" type="text" placeholder="原文备注" aria-label="原文备注" />
+              </div>
+            </template>
+            <template v-else>
+              <span class="name">
+                {{ it.exerciseName || '未命名动作' }}
+                <i v-if="it.notInLibrary" class="flag">动作库未收录</i>
+              </span>
+              <span class="type-cell">{{ it.type }}</span>
+              <span class="num-cell">{{ it.plannedDuration ? `${it.plannedDuration} 分钟` : '—' }}</span>
+              <span class="num-cell">{{ it.plannedSets !== undefined ? `${it.plannedSets} 组` : '—' }}</span>
+              <span class="num-cell">{{ it.plannedReps !== undefined ? `${it.plannedReps} 次` : '—' }}</span>
+              <span></span>
+              <small v-if="imageImport && (it.plannedHoldSeconds || it.plannedDistance || it.note)" class="image-specs">
+                <span v-if="it.plannedHoldSeconds">{{ it.plannedHoldSeconds }} 秒</span>
+                <span v-if="it.plannedDistance">{{ it.plannedDistance }} 米</span>
+                <span v-if="it.note">{{ it.note }}</span>
+              </small>
+            </template>
+          </div>
+          <button v-if="editing" class="add-item" type="button" @click="addItem(day)">+ 加一项</button>
+          <p v-if="!day.items.length" class="day-empty">这天已清空，确认后不会写入</p>
+        </section>
+      </div>
+
+      <div v-if="editing && addableDates.length" class="add-day">
+        <span class="add-label">补一个训练日</span>
+        <select v-model="addDate" aria-label="选择要添加的训练日">
+          <option v-for="d in addableDates" :key="d" :value="d">{{ d }} {{ weekday(d) }}</option>
+        </select>
+        <button type="button" @click="addDay">添加</button>
+      </div>
+
+      <p class="fine">
+        <template v-if="imageImport">请对照图片核对动作、数量和日期。可通过「修改计划」修正识别结果。</template>
+        <template v-else>模型只负责排课，不构成医疗或训练处方。可通过「修改计划」调整项目。</template>
+        <template v-if="local.dayDate">确认后会把这些项目追加到 {{ local.dayDate }}，保留已有安排。</template>
+        <template v-else
+          >确认后会用这份草稿更新 {{ weekIsoDates[0] }} 至
+          {{ weekIsoDates[6] }} 的整周安排，原计划保留在版本历史中。</template
+        >
+      </p>
+      <datalist id="plan-exercise-names">
+        <option v-for="n in exerciseNames" :key="n" :value="n" />
+      </datalist>
+    </template>
+
+    <footer class="dlg-foot">
+      <template v-if="state.status === 'questions'">
+        <button class="btn ghost" type="button" @click="skipQuestions">跳过提问，直接生成</button>
+        <span class="spacer"></span>
+        <button class="btn ghost" type="button" @click="close">关闭</button>
+        <button class="btn primary" type="button" :disabled="!allAnswered" @click="generateFromAnswers">
+          根据回答生成计划
+        </button>
+      </template>
+      <template v-else-if="state.adjustment">
+        <button class="btn ghost" type="button" @click="regen">重新生成</button>
+        <span class="spacer"></span>
+        <button class="btn ghost" type="button" @click="close">暂不调整</button>
+        <button
+          v-if="state.adjustment.changes.length"
+          class="btn primary"
+          type="button"
+          @click="store.acceptPlanFeedback()"
+        >
+          同意并启用新计划
+        </button>
+      </template>
+      <template v-else-if="state.status === 'ready'">
+        <button class="btn ghost" type="button" @click="regen">{{ imageImport ? '重新识别' : '重新生成' }}</button>
+        <button v-if="state.questions.length" class="btn ghost" type="button" @click="reask">重新提问</button>
+        <span class="spacer"></span>
+        <button class="btn ghost" type="button" @click="close">先不录入</button>
+        <button class="btn primary" type="button" :disabled="!totalItems" @click="confirm">确认并录入计划</button>
+      </template>
+      <template v-else-if="state.status === 'error'">
+        <button class="btn ghost" type="button" @click="retry">重试</button>
+        <span class="spacer"></span>
+        <button class="btn ghost" type="button" @click="close">关闭</button>
+      </template>
+      <template v-else>
+        <span class="spacer"></span>
+        <button class="btn ghost" type="button" @click="close">关闭</button>
+      </template>
+    </footer>
+  </BaseDialog>
 </template>
 
 <script setup lang="ts">
@@ -303,13 +282,11 @@ import type { FeedbackFields } from '@/services/planFeedback'
 import { activeExercises, findExercise } from '@/services/exercises'
 import { weekDates, weekStart } from '@/services/weekRules'
 import { toISODate } from '@/utils/time'
-import { useModalA11y } from '@/composables/useModalA11y'
+import BaseDialog from '@/components/common/BaseDialog.vue'
 
 const store = useAppStore()
 const state = computed(() => store.planDraftState)
 const open = computed(() => state.value.status !== 'idle')
-const panelRef = ref<HTMLElement | null>(null)
-useModalA11y({ open, panel: panelRef, onClose: () => close() })
 
 /** 本地副本：用户改完再确认，取消不污染 store */
 const local = ref<PlanDraft | null>(null)
@@ -526,27 +503,6 @@ function confirm() {
 </script>
 
 <style scoped>
-.scrim {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-modal-backdrop);
-  background: rgba(17, 22, 26, 0.46);
-  backdrop-filter: blur(3px);
-  display: grid;
-  place-items: center;
-  padding: 24px;
-}
-.dlg {
-  width: min(840px, 100%);
-  max-height: min(90vh, 950px);
-  display: flex;
-  flex-direction: column;
-  background: var(--color-card);
-  border-radius: var(--radius-xl);
-  border: 1px solid var(--color-border);
-  box-shadow: var(--shadow-modal);
-  overflow: hidden;
-}
 .dlg-head {
   display: flex;
   align-items: flex-start;

@@ -1,130 +1,127 @@
 <template>
-  <Teleport to="body">
-    <div v-if="open" class="scrim" @click.self="close">
-      <div ref="panelRef" class="dlg" role="dialog" aria-modal="true" aria-labelledby="install-title" tabindex="-1">
-        <header class="dlg-head">
-          <div>
-            <h2 id="install-title">安装 App</h2>
-          </div>
-          <button class="x" type="button" aria-label="关闭" @click="close">✕</button>
-        </header>
-
-        <div class="dlg-body">
-          <div v-if="isNative" class="native-note">
-            <Smartphone :size="20" />
-            <p>你已经在两仪 App 里运行，不需要再装一次。</p>
-          </div>
-
-          <!-- App 内更新：网页随服务器自动生效，只有原生壳需要换包 -->
-          <section v-if="isNative" class="plat update">
-            <div class="plat-head"><Download :size="16" /> 版本与更新</div>
-            <dl class="ver-rows">
-              <div>
-                <dt>当前版本</dt>
-                <dd>{{ installedLabel }}</dd>
-              </div>
-              <div>
-                <dt>线上版本</dt>
-                <dd>{{ latestLabel }}</dd>
-              </div>
-            </dl>
-            <p v-if="updateState === 'checking'" class="fine">正在检查更新…</p>
-            <template v-else-if="status?.hasUpdate">
-              <p class="fine">
-                网页部分已经是最新的，只有 App 壳（通知、权限这类手机原生能力）需要更新到
-                {{ status.latest.versionName }}（{{ sizeLabel }}）。
-              </p>
-              <button type="button" class="dl-btn" :disabled="updating" @click="runUpdate">
-                <Download :size="16" /> {{ updating ? '正在下载…' : `更新到 ${status.latest.versionName}` }}
-              </button>
-              <p class="fine">
-                下载完会直接弹出系统安装确认框，点「安装」即可覆盖，不需要卸载；登录状态和本机数据都保留。
-              </p>
-            </template>
-            <p v-else-if="status" class="fine">已是最新版本，不需要更新。网页内容会随服务器自动更新，不必重装。</p>
-            <p v-else class="fine">暂时读不到线上版本清单，请稍后再试。</p>
-            <p v-if="updateError" class="fine apk-error" role="alert">{{ updateError }}</p>
-            <div class="actions">
-              <BaseButton size="sm" variant="secondary" :disabled="updateState === 'checking'" @click="refreshVersion"
-                >重新检查</BaseButton
-              >
-              <BaseButton v-if="status?.hasUpdate && !dismissed" size="sm" variant="ghost" @click="dismissThisVersion"
-                >不再提醒此版本</BaseButton
-              >
-            </div>
-            <p v-if="dismissed" class="fine">
-              已关闭 {{ status?.latest.versionName }} 的自动提醒；下次发布新版本会再提示。
-            </p>
-          </section>
-
-          <template v-else>
-            <p class="intro">
-              装到手机上后，系统后台提醒和摄像头跟练更稳。网页版本地数据不会自动搬到 App；登录同一账号后才会补传。
-            </p>
-
-            <section v-if="platform === 'android'" class="plat">
-              <div class="plat-head"><Smartphone :size="16" /> 安卓</div>
-              <p>下载约 5 MB 的安卓安装包。下载完成后打开 APK，按手机的提示安装。</p>
-              <button type="button" class="dl-btn" :disabled="downloadingApk" @click="downloadApk">
-                <Download :size="16" /> {{ downloadingApk ? '正在获取安装包…' : '下载 APK 安装包' }}
-              </button>
-              <p v-if="apkDownloadError" class="fine apk-error" role="alert">{{ apkDownloadError }}</p>
-              <p class="fine">不想装包也可以：用浏览器把本站"添加到主屏幕"，功能一样，只是没有系统后台提醒。</p>
-            </section>
-
-            <!-- iOS：不能装 APK，只能添加到主屏幕 -->
-            <section v-else-if="platform === 'ios'" class="plat">
-              <div class="plat-head"><Smartphone :size="16" /> iPhone / iPad</div>
-              <p>
-                iOS 不能安装 APK。用 <strong>Safari</strong> 打开本站，点底部"分享"→"添加到主屏幕"，就会生成一个像 App
-                的图标，点开是全屏运行。
-              </p>
-              <ol class="steps">
-                <li>在 Safari 里打开本站</li>
-                <li>点底部中间的「分享」按钮</li>
-                <li>选「添加到主屏幕」→「添加」</li>
-              </ol>
-              <p class="fine">数据仍在浏览器本地；装好后如需在别的设备接着用，登录同一账号即可同步。</p>
-            </section>
-
-            <!-- 桌面：提示可用浏览器安装 -->
-            <section v-else class="plat">
-              <div class="plat-head"><Monitor :size="16" /> 电脑</div>
-              <p>
-                电脑上可以用浏览器的"安装应用"把本站装成独立窗口。Chrome / Edge
-                在地址栏点安装图标，或在菜单里选「安装应用」。
-              </p>
-              <p class="fine">要用安卓 App，请在手机上打开本站后从这个弹窗下载安装包。</p>
-            </section>
-
-            <!-- 浏览器给了安装事件时，才出现这个系统安装弹窗入口 -->
-            <section v-if="deferredPrompt" class="plat pwa">
-              <div class="plat-head"><Download :size="16" /> 浏览器一键安装</div>
-              <p>
-                你的浏览器支持把本站安装成独立应用。点下面的按钮会弹出<strong>浏览器/系统的安装确认框</strong>——那是浏览器弹的，不是网页页面弹窗。
-              </p>
-              <div class="actions">
-                <BaseButton size="sm" @click="installPwa">一键安装到设备</BaseButton>
-              </div>
-            </section>
-          </template>
-        </div>
+  <BaseDialog
+    :open="open"
+    labelled-by="install-title"
+    max-width="min(480px, 100%)"
+    max-height="min(90vh, 760px)"
+    @close="close"
+  >
+    <header class="dlg-head">
+      <div>
+        <h2 id="install-title">安装 App</h2>
       </div>
-    </div>
-  </Teleport>
-</template>
+      <button class="x" type="button" aria-label="关闭" @click="close">✕</button>
+    </header>
 
+    <div class="dlg-body">
+      <div v-if="isNative" class="native-note">
+        <Smartphone :size="20" />
+        <p>你已经在两仪 App 里运行，不需要再装一次。</p>
+      </div>
+
+      <!-- App 内更新：网页随服务器自动生效，只有原生壳需要换包 -->
+      <section v-if="isNative" class="plat update">
+        <div class="plat-head"><Download :size="16" /> 版本与更新</div>
+        <dl class="ver-rows">
+          <div>
+            <dt>当前版本</dt>
+            <dd>{{ installedLabel }}</dd>
+          </div>
+          <div>
+            <dt>线上版本</dt>
+            <dd>{{ latestLabel }}</dd>
+          </div>
+        </dl>
+        <p v-if="updateState === 'checking'" class="fine">正在检查更新…</p>
+        <template v-else-if="status?.hasUpdate">
+          <p class="fine">
+            网页部分已经是最新的，只有 App 壳（通知、权限这类手机原生能力）需要更新到
+            {{ status.latest.versionName }}（{{ sizeLabel }}）。
+          </p>
+          <button type="button" class="dl-btn" :disabled="updating" @click="runUpdate">
+            <Download :size="16" /> {{ updating ? '正在下载…' : `更新到 ${status.latest.versionName}` }}
+          </button>
+          <p class="fine">下载完会直接弹出系统安装确认框，点「安装」即可覆盖，不需要卸载；登录状态和本机数据都保留。</p>
+        </template>
+        <p v-else-if="status" class="fine">已是最新版本，不需要更新。网页内容会随服务器自动更新，不必重装。</p>
+        <p v-else class="fine">暂时读不到线上版本清单，请稍后再试。</p>
+        <p v-if="updateError" class="fine apk-error" role="alert">{{ updateError }}</p>
+        <div class="actions">
+          <BaseButton size="sm" variant="secondary" :disabled="updateState === 'checking'" @click="refreshVersion"
+            >重新检查</BaseButton
+          >
+          <BaseButton v-if="status?.hasUpdate && !dismissed" size="sm" variant="ghost" @click="dismissThisVersion"
+            >不再提醒此版本</BaseButton
+          >
+        </div>
+        <p v-if="dismissed" class="fine">
+          已关闭 {{ status?.latest.versionName }} 的自动提醒；下次发布新版本会再提示。
+        </p>
+      </section>
+
+      <template v-else>
+        <p class="intro">
+          装到手机上后，系统后台提醒和摄像头跟练更稳。网页版本地数据不会自动搬到 App；登录同一账号后才会补传。
+        </p>
+
+        <section v-if="platform === 'android'" class="plat">
+          <div class="plat-head"><Smartphone :size="16" /> 安卓</div>
+          <p>下载约 5 MB 的安卓安装包。下载完成后打开 APK，按手机的提示安装。</p>
+          <button type="button" class="dl-btn" :disabled="downloadingApk" @click="downloadApk">
+            <Download :size="16" /> {{ downloadingApk ? '正在获取安装包…' : '下载 APK 安装包' }}
+          </button>
+          <p v-if="apkDownloadError" class="fine apk-error" role="alert">{{ apkDownloadError }}</p>
+          <p class="fine">不想装包也可以：用浏览器把本站"添加到主屏幕"，功能一样，只是没有系统后台提醒。</p>
+        </section>
+
+        <!-- iOS：不能装 APK，只能添加到主屏幕 -->
+        <section v-else-if="platform === 'ios'" class="plat">
+          <div class="plat-head"><Smartphone :size="16" /> iPhone / iPad</div>
+          <p>
+            iOS 不能安装 APK。用 <strong>Safari</strong> 打开本站，点底部"分享"→"添加到主屏幕"，就会生成一个像 App
+            的图标，点开是全屏运行。
+          </p>
+          <ol class="steps">
+            <li>在 Safari 里打开本站</li>
+            <li>点底部中间的「分享」按钮</li>
+            <li>选「添加到主屏幕」→「添加」</li>
+          </ol>
+          <p class="fine">数据仍在浏览器本地；装好后如需在别的设备接着用，登录同一账号即可同步。</p>
+        </section>
+
+        <!-- 桌面：提示可用浏览器安装 -->
+        <section v-else class="plat">
+          <div class="plat-head"><Monitor :size="16" /> 电脑</div>
+          <p>
+            电脑上可以用浏览器的"安装应用"把本站装成独立窗口。Chrome / Edge
+            在地址栏点安装图标，或在菜单里选「安装应用」。
+          </p>
+          <p class="fine">要用安卓 App，请在手机上打开本站后从这个弹窗下载安装包。</p>
+        </section>
+
+        <!-- 浏览器给了安装事件时，才出现这个系统安装弹窗入口 -->
+        <section v-if="deferredPrompt" class="plat pwa">
+          <div class="plat-head"><Download :size="16" /> 浏览器一键安装</div>
+          <p>
+            你的浏览器支持把本站安装成独立应用。点下面的按钮会弹出<strong>浏览器/系统的安装确认框</strong>——那是浏览器弹的，不是网页页面弹窗。
+          </p>
+          <div class="actions">
+            <BaseButton size="sm" @click="installPwa">一键安装到设备</BaseButton>
+          </div>
+        </section>
+      </template>
+    </div>
+  </BaseDialog>
+</template>
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { useModalA11y } from '@/composables/useModalA11y'
 import { Capacitor } from '@capacitor/core'
 import { Download, Monitor, Smartphone } from 'lucide-vue-next'
 import BaseButton from './BaseButton.vue'
+import BaseDialog from './BaseDialog.vue'
 import { checkAppUpdate, dismissUpdate, downloadAndInstall, formatSize, type UpdateStatus } from '@/services/appUpdate'
 
 const props = defineProps<{ open: boolean }>()
-const panelRef = ref<HTMLElement | null>(null)
-useModalA11y({ open: computed(() => props.open), panel: panelRef, onClose: () => close() })
 const emit = defineEmits<{ close: [] }>()
 
 const isNative = Capacitor.isNativePlatform()
@@ -275,27 +272,6 @@ onUnmounted(() => {
   letter-spacing: var(--tracking-eyebrow);
   color: var(--color-accent);
   font-weight: 700;
-}
-.scrim {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-modal-backdrop);
-  background: rgba(17, 22, 26, 0.46);
-  backdrop-filter: blur(3px);
-  display: grid;
-  place-items: center;
-  padding: 24px;
-}
-.dlg {
-  width: min(480px, 100%);
-  max-height: min(90vh, 760px);
-  display: flex;
-  flex-direction: column;
-  background: var(--color-card);
-  border-radius: var(--radius-xl);
-  border: 1px solid var(--color-border);
-  box-shadow: var(--shadow-modal);
-  overflow: hidden;
 }
 .dlg-head {
   display: flex;

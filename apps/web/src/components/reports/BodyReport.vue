@@ -4,10 +4,7 @@
       <h2>记录体重</h2>
       <p class="sub">同一天只保留一条，再次录入会覆盖；体脂率选填。</p>
       <form class="form" @submit.prevent="submit">
-        <label>
-          <span>日期</span>
-          <input v-model="date" type="date" :max="today" />
-        </label>
+        <DateField v-model="date" label="日期" :max="today" />
         <label>
           <span>体重 kg</span>
           <input
@@ -51,30 +48,14 @@
           </span>
           <span v-else class="delta muted">30 天内没有更早的记录可比</span>
         </div>
-        <svg
+        <TrendChart
           v-if="points.length > 1"
-          class="chart"
-          :viewBox="`0 0 ${WIDTH} ${HEIGHT}`"
-          role="img"
-          :aria-label="chartLabel"
-        >
-          <polyline
-            :points="polyline"
-            fill="none"
-            stroke="var(--color-accent)"
-            stroke-width="2"
-            stroke-linejoin="round"
-            stroke-linecap="round"
-          />
-          <circle
-            v-for="(point, index) in points"
-            :key="point.date"
-            :cx="xAt(index)"
-            :cy="yAt(point.weightKg)"
-            r="2.5"
-            fill="var(--color-accent)"
-          />
-        </svg>
+          :points="chartPoints"
+          :label="chartLabel"
+          unit=" kg"
+          :width="WIDTH"
+          :height="HEIGHT"
+        />
         <p v-else class="empty">至少两条记录才能画趋势。</p>
       </template>
       <p v-else class="empty">还没有体重记录。记下第一条后，这里会出现趋势。</p>
@@ -99,6 +80,8 @@
 import { computed, ref } from 'vue'
 import BaseButton from '@/components/common/BaseButton.vue'
 import BaseCard from '@/components/common/BaseCard.vue'
+import DateField from '@/components/common/DateField.vue'
+import TrendChart from '@/components/common/TrendChart.vue'
 import { useAppStore } from '@/stores/app'
 import { useToday } from '@/composables/useToday'
 import { latestWeight, recentPoints, weightChange } from '@/services/bodyMetrics'
@@ -117,25 +100,11 @@ const recent = computed(() => store.weighIns.slice(0, 10))
 
 const WIDTH = 320
 const HEIGHT = 96
-const bounds = computed(() => {
-  const values = points.value.map(point => point.weightKg)
-  const min = Math.min(...values)
-  const max = Math.max(...values)
-  return max - min < 1 ? { min: min - 0.5, max: max + 0.5 } : { min, max }
-})
-function xAt(index: number): number {
-  return points.value.length <= 1 ? 0 : (index / (points.value.length - 1)) * WIDTH
-}
-function yAt(value: number): number {
-  const { min, max } = bounds.value
-  return HEIGHT - ((value - min) / (max - min)) * HEIGHT
-}
-const polyline = computed(() =>
-  points.value.map((point, index) => `${xAt(index).toFixed(1)},${yAt(point.weightKg).toFixed(1)}`).join(' ')
-)
+const chartPoints = computed(() => points.value.map(point => ({ date: point.date, value: point.weightKg })))
 const chartLabel = computed(() => {
   const first = points.value[0]
   const last = points.value[points.value.length - 1]
+  if (!first || !last) return '体重趋势'
   return `体重趋势：${first.date} ${first.weightKg} kg 到 ${last.date} ${last.weightKg} kg`
 })
 

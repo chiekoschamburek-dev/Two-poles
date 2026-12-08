@@ -164,83 +164,76 @@
       <p v-else class="sup-empty">还没有补剂提醒。点右上角「添加提醒」开始。</p>
     </section>
 
-    <Teleport to="body">
-      <div v-if="formOpen" class="sup-scrim" @click.self="closeForm">
-        <div
-          ref="formPanel"
-          class="sup-dlg"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="sup-form-title"
-          tabindex="-1"
-        >
-          <header class="sup-dlg-head">
-            <div>
-              <span class="micro nut">补剂 · 每日</span>
-              <h2 id="sup-form-title">{{ editingId ? '编辑补剂提醒' : '添加补剂提醒' }}</h2>
-            </div>
-            <button class="sup-dlg-x" type="button" aria-label="关闭" @click="closeForm">✕</button>
-          </header>
-          <div class="sup-dlg-body">
-            <label class="sup-field">
-              <span class="sup-label">补剂名称</span>
-              <input v-model="form.name" class="sup-input" type="text" maxlength="30" placeholder="例如 鱼油" />
-            </label>
-            <div class="sup-suggest" aria-label="常用补剂">
-              <button
-                v-for="name in suggestions"
-                :key="name"
-                type="button"
-                class="sup-suggest-btn"
-                @click="form.name = name"
-              >
-                {{ name }}
-              </button>
-            </div>
-            <label class="sup-field">
-              <span class="sup-label">剂量 / 备注（选填）</span>
-              <input v-model="form.dosage" class="sup-input" type="text" maxlength="40" placeholder="例如 1 粒 / 5 g" />
-            </label>
-            <div class="sup-field">
-              <span class="sup-label">提醒时间</span>
-              <div class="sup-time-list">
-                <span v-for="time in form.times" :key="time" class="sup-time-chip">
-                  {{ time }}
-                  <button type="button" :aria-label="`移除 ${time}`" @click="removeTime(time)"><X :size="12" /></button>
-                </span>
-                <span v-if="!form.times.length" class="sup-muted">还没有时间</span>
-              </div>
-              <div class="sup-suggest" aria-label="常用时间">
-                <button
-                  v-for="preset in timePresets"
-                  :key="preset.time"
-                  type="button"
-                  class="sup-suggest-btn"
-                  :class="{ active: form.times.includes(preset.time) }"
-                  :aria-pressed="form.times.includes(preset.time)"
-                  @click="togglePreset(preset.time)"
-                >
-                  {{ preset.label }} {{ preset.time }}
-                </button>
-              </div>
-              <div class="sup-time-add">
-                <input v-model="newTime" type="time" class="sup-time-input" aria-label="自定义提醒时间" />
-                <button type="button" class="sup-btn ghost small" @click="addTime">
-                  <Plus :size="13" />自定义添加
-                </button>
-              </div>
-            </div>
-            <p v-if="error" class="sup-error" role="alert">{{ error }}</p>
-            <div class="sup-form-actions">
-              <button type="button" class="sup-btn dark" @click="save">
-                {{ editingId ? '保存修改' : '添加提醒' }}
-              </button>
-              <button type="button" class="sup-btn ghost" @click="closeForm">取消</button>
-            </div>
+    <BaseDialog
+      :open="formOpen"
+      labelled-by="sup-form-title"
+      max-width="min(560px, 100%)"
+      max-height="min(90vh, 720px)"
+      @close="closeForm"
+    >
+      <header class="sup-dlg-head">
+        <div>
+          <span class="micro nut">补剂 · 每日</span>
+          <h2 id="sup-form-title">{{ editingId ? '编辑补剂提醒' : '添加补剂提醒' }}</h2>
+        </div>
+        <button class="sup-dlg-x" type="button" aria-label="关闭" @click="closeForm">✕</button>
+      </header>
+      <div class="sup-dlg-body">
+        <label class="sup-field">
+          <span class="sup-label">补剂名称</span>
+          <input v-model="form.name" class="sup-input" type="text" maxlength="30" placeholder="例如 鱼油" />
+        </label>
+        <div class="sup-suggest" aria-label="常用补剂">
+          <button
+            v-for="name in suggestions"
+            :key="name"
+            type="button"
+            class="sup-suggest-btn"
+            @click="form.name = name"
+          >
+            {{ name }}
+          </button>
+        </div>
+        <label class="sup-field">
+          <span class="sup-label">剂量 / 备注（选填）</span>
+          <input v-model="form.dosage" class="sup-input" type="text" maxlength="40" placeholder="例如 1 粒 / 5 g" />
+        </label>
+        <div class="sup-field">
+          <span class="sup-label">提醒时间</span>
+          <div class="sup-time-list">
+            <span v-for="time in form.times" :key="time" class="sup-time-chip">
+              {{ time }}
+              <button type="button" :aria-label="`移除 ${time}`" @click="removeTime(time)"><X :size="12" /></button>
+            </span>
+            <span v-if="!form.times.length" class="sup-muted">还没有时间</span>
+          </div>
+          <div class="sup-suggest" aria-label="常用时间">
+            <button
+              v-for="preset in timePresets"
+              :key="preset.time"
+              type="button"
+              class="sup-suggest-btn"
+              :class="{ active: form.times.includes(preset.time) }"
+              :aria-pressed="form.times.includes(preset.time)"
+              @click="togglePreset(preset.time)"
+            >
+              {{ preset.label }} {{ preset.time }}
+            </button>
+          </div>
+          <div class="sup-time-add">
+            <input v-model="newTime" type="time" class="sup-time-input" aria-label="自定义提醒时间" />
+            <button type="button" class="sup-btn ghost small" @click="addTime"><Plus :size="13" />自定义添加</button>
           </div>
         </div>
+        <p v-if="error" class="sup-error" role="alert">{{ error }}</p>
+        <div class="sup-form-actions">
+          <button type="button" class="sup-btn dark" @click="save">
+            {{ editingId ? '保存修改' : '添加提醒' }}
+          </button>
+          <button type="button" class="sup-btn ghost" @click="closeForm">取消</button>
+        </div>
       </div>
-    </Teleport>
+    </BaseDialog>
 
     <p class="sup-note">提醒只保存在本机。补剂使用请遵循产品说明或专业人士建议。</p>
   </div>
@@ -248,10 +241,10 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { useModalA11y } from '@/composables/useModalA11y'
 import { useRoute } from 'vue-router'
 import { Pill, Plus, X } from 'lucide-vue-next'
 import PageHeader from '@/components/common/PageHeader.vue'
+import BaseDialog from '@/components/common/BaseDialog.vue'
 import { useAppStore } from '@/stores/app'
 import { lockBodyScroll, unlockBodyScroll } from '@/services/scrollLock'
 import {
@@ -306,8 +299,6 @@ const newTime = ref('20:00')
 const error = ref('')
 const pendingDelete = ref<string | null>(null)
 const formOpen = ref(false)
-const formPanel = ref<HTMLElement | null>(null)
-useModalA11y({ open: formOpen, panel: formPanel, onClose: closeForm })
 let formScrollLock: symbol | null = null
 const nowTick = ref(Date.now())
 /** 测试提醒的计划送达时刻，用于在页面上倒计时，用户不必猜「约 30 秒」到底是多久 */
@@ -1024,27 +1015,6 @@ async function testNotification() {
 .sup-count {
   font-size: 11px;
   color: var(--color-text-muted);
-}
-.sup-scrim {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-modal-backdrop);
-  background: rgba(17, 22, 26, 0.46);
-  backdrop-filter: blur(3px);
-  display: grid;
-  place-items: center;
-  padding: 16px;
-}
-.sup-dlg {
-  width: min(560px, 100%);
-  max-height: min(88vh, 940px);
-  display: flex;
-  flex-direction: column;
-  background: var(--color-card);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-modal);
-  overflow: hidden;
 }
 .sup-dlg-head {
   display: flex;
