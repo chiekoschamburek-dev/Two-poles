@@ -7,10 +7,12 @@
     "build": "npm --prefix apps/web run build",
     "preview": "npm --prefix apps/web run preview",
     "typecheck": "npm --prefix apps/web run typecheck",
+    "typecheck:scripts": "npm --prefix apps/web run typecheck:scripts",
     "lint": "npm --prefix apps/web run lint",
     "format:check": "npm --prefix apps/web run format:check",
     "selfcheck": "npm --prefix apps/web run selfcheck",
     "test:api": "node --test apps/api/api.test.mjs apps/api/data-version.test.mjs apps/api/llm-origin.test.mjs apps/api/llm-budget.test.mjs",
+    "test:sync": "npm --prefix apps/web run test:sync",
     "test:motion-gate": "node --test apps/web/scripts/motion-eval/gate.test.mjs",
     "eval:replay": "npm --prefix apps/web run eval:replay --",
     "eval:synthetic": "npm --prefix apps/web run eval:synthetic --",
@@ -18,6 +20,6 @@
     "eval:trace": "npm --prefix apps/web run eval:trace --",
     "eval:upload": "npm run build && npm --prefix apps/web run eval:upload --",
     "test:motion-upload": "node --test apps/web/scripts/motion-eval/gate.test.mjs apps/web/scripts/motion-eval/upload-score.test.mjs",
-    "check": "npm run lint && npm run format:check && npm run typecheck && npm run selfcheck && npm run test:api && npm run eval:replay -- --gate && npm run test:motion-upload && npm run build"
+    "check": "npm run lint && npm run format:check && npm run typecheck && npm run typecheck:scripts && npm run selfcheck && npm run test:api && npm run test:sync && npm run eval:replay -- --gate && npm run test:motion-upload && npm run build"
   }
 }

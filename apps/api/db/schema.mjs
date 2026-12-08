@@ -29,6 +29,8 @@ export const PROFILES_COLUMNS = `
   cycle_focus TEXT,
   personal_bests_json TEXT NOT NULL DEFAULT '[]',
   gym_records_json TEXT NOT NULL DEFAULT '[]',
+  /** 客户端写入时自带的 updatedAt；LWW 只在这个时钟内比较，避免拿手机时钟比服务器时钟 */
+  client_updated_at TEXT,
   updated_at TEXT NOT NULL
 `
 
@@ -162,6 +164,8 @@ CREATE TABLE IF NOT EXISTS meal_items (
 CREATE TABLE IF NOT EXISTS privacy_settings (
   user_id TEXT PRIMARY KEY REFERENCES users(id),
   json TEXT NOT NULL,
+  /** 同 profiles.client_updated_at：LWW 口径统一到客户端时钟 */
+  client_updated_at TEXT,
   updated_at TEXT NOT NULL
 );
 

@@ -20,6 +20,7 @@ import {
 import { clearOutbox, enqueue, listOutbox, pendingCount, updateOp } from '@/services/outbox'
 import { ApiError, clearAccessToken, request, setAccessToken } from '@/services/api/http'
 import * as mealsApi from '@/services/api/meals'
+import { saveStoredState } from '@/services/storage'
 import type { Meal } from '@/types/domain'
 
 const mem = new Map<string, string>()
@@ -34,6 +35,8 @@ globalThis.localStorage = {
 } as Storage
 globalThis.document = { documentElement: { dataset: {} } } as unknown as Document
 const mock = createMockApi()
+/** 读服务端档案时绕开 TS 对 `state.profile = null` 之后整个函数体的类型收窄。 */
+const serverProfile = () => mock.state.profile
 const server = setupServer(...mock.handlers)
 server.listen({ onUnhandledRequest: 'bypass' })
 after(async () => {
@@ -163,7 +166,7 @@ test('store: offline creation, reconnect and delete survive synchronization', as
     date: '2026-11-03',
     mealType: 'lunch' as const,
     time: '12:00',
-    items: [{ foodName: '米饭', category: '谷薯类' as const, confirmed: true, source: 'manual' as const }]
+    items: [{ foodName: '米饭', category: '谷薯类' as const, source: 'manual' as const }]
   }
   server.use(http.post('http://twopoles.test/api/v1/meals', () => HttpResponse.error()))
   const local = store.addMeal(input)
@@ -200,7 +203,7 @@ test('离线删除后登出，重新登录会继续补传删除而不是复活�
     date: '2026-11-03',
     mealType: 'lunch' as const,
     time: '12:00',
-    items: [{ foodName: '米饭', category: '谷薯类' as const, confirmed: true, source: 'manual' as const }]
+    items: [{ foodName: '米饭', category: '谷薯类' as const, source: 'manual' as const }]
   }
   const meal = store.addMeal(input)
   await syncNow()
@@ -239,7 +242,7 @@ test('服务端数据纪元变大时清掉本机当前账号副本并全量重�
     date: '2026-11-03',
     mealType: 'dinner' as const,
     time: '18:00',
-    items: [{ foodName: '米饭', category: '谷薯类' as const, confirmed: true, source: 'manual' as const }]
+    items: [{ foodName: '米饭', category: '谷薯类' as const, source: 'manual' as const }]
   })
   await syncNow()
   assert.ok(store.meals.some(item => item.clientId === meal.clientId))
@@ -257,6 +260,53 @@ test('服务端数据纪元变大时清掉本机当前账号副本并全量重�
   )
   assert.equal(store.sessions.length, 0)
   assert.equal(mock.state.dataVersion, 1)
+})
+
+test('存储写入中途失败时回滚到上一版，不留下半套数据', () => {
+  mem.clear()
+  const oldSessions = [{ id: 'old-session', date: '2026-11-01' }]
+  mem.set('twopoles.v1.sessions', JSON.stringify(oldSessions))
+  const originalSetItem = globalThis.localStorage.setItem
+  let writes = 0
+  globalThis.localStorage.setItem = (key: string, value: string) => {
+    writes += 1
+    // meta/profile/sessions 之后让第 5 次写入失败，模拟配额在写了一半时触顶
+    if (writes === 5) throw new Error('QuotaExceededError')
+    originalSetItem.call(globalThis.localStorage, key, value)
+  }
+  try {
+    const failed = saveStoredState({ sessions: [] })
+    assert.ok(failed.length > 0, '失败必须报给调用方')
+    assert.deepEqual(JSON.parse(mem.get('twopoles.v1.sessions') ?? 'null'), oldSessions, '已经写入的新值要回滚成上一版')
+  } finally {
+    globalThis.localStorage.setItem = originalSetItem
+  }
+})
+
+test('数据纪元变大时未上传的记录转为冲突而不是删除', async () => {
+  await deviceLogin()
+  const store = useAppStore()
+  const draft = store.addMeal({
+    date: '2026-11-04',
+    mealType: 'lunch' as const,
+    time: '12:00',
+    items: [{ foodName: '米饭', category: '谷薯类' as const, source: 'manual' as const }]
+  })
+  // 不先同步：这条记录只在本机，服务端没有副本
+  mock.state.dataVersion += 1
+  await syncNow()
+
+  const kept = store.meals.find(item => item.clientId === draft.clientId)
+  assert.ok(kept, '未上传的餐食不能被纪元重置删掉')
+  assert.equal(kept!._sync, 'conflict')
+  assert.ok(syncState.conflicts.some(item => item.clientId === draft.clientId))
+
+  const backup = JSON.parse(mem.get('twopoles.v1.resetBackup') ?? 'null') as { meals: Meal[] } | null
+  assert.ok(
+    backup?.meals.some(item => item.clientId === draft.clientId),
+    '重置前要留一份本机备份'
+  )
+  clearAllConflicts()
 })
 
 test('store: plan completion, adjustments and regeneration persist as distinct versions', async () => {
@@ -472,13 +522,14 @@ test('换账号不会把上一个账号的档案写进当前账号', async () =>
   store.init()
   await bootstrapSync()
 
-  assert.equal(store.userProfile, null, '换账号后不展示上一个账号的档案')
+  // 用布尔比较而不是 assert.equal(x, null)：后者的断言签名会把 store.userProfile 收窄成 null。
+  assert.equal(store.userProfile === null, true, '换账号后不展示上一个账号的档案')
   await syncNow()
   assert.equal(mock.state.profile, null, '不能把上一个账号的档案上传到当前账号')
 
   store.updateProfile({ age: 30, nickname: 'B 的档案' })
   await syncNow()
-  assert.equal(mock.state.profile?.nickname, 'B 的档案', 'B 自己的档案照常同步')
+  assert.equal(serverProfile()?.nickname, 'B 的档案', 'B 自己的档案照常同步')
   assert.equal(store.userProfile?.id, syncState.user!.id)
 })
 
@@ -514,7 +565,11 @@ test('冲突记录可以另存为新记录重新上传', async () => {
     exerciseName: '硬拉',
     type: '其他',
     completionStatus: 'completed',
-    actualDuration: 10
+    actualDuration: 10,
+    rpe: null,
+    discomfort: false,
+    cameraUsed: false,
+    manualCorrections: 0
   })
   const oldClientId = local.clientId!
   addConflict('session', oldClientId, '测试冲突')

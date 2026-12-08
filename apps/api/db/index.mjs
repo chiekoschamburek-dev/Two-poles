@@ -33,9 +33,20 @@ export function openDatabase(path = ':memory:') {
       if (!hasEvidence()) db.exec('ALTER TABLE motion_analyses ADD COLUMN evidence TEXT')
     })
   }
+  const hasColumn = (table, column) => db.prepare(`PRAGMA table_info(${table})`).all().some(item => item.name === column)
+  const ensureColumn = (table, column, ddl) => {
+    if (hasColumn(table, column)) return
+    transaction(db, () => {
+      if (!hasColumn(table, column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${ddl}`)
+    })
+  }
   migrateRemoveMode(db)
   migrateProfileDisciplines(db)
   backfillDisciplines(db)
+  // 放在重建类迁移之后：重建用的是 PROFILES_COLUMNS，新列已经包含在里面；
+  // 这里只负责给没有重建过的旧库补列，避免重建时把刚补的列丢掉。
+  ensureColumn('profiles', 'client_updated_at', 'client_updated_at TEXT')
+  ensureColumn('privacy_settings', 'client_updated_at', 'client_updated_at TEXT')
   migrateMotionActionCheck(db)
   migrateMotionViewCheck(db)
   dropUnusedTablesOnce(db)

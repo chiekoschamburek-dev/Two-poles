@@ -19,12 +19,12 @@
             :src="src"
             :alt="isOriginal ? `${label || '饮食记录'}的原图` : `${label || '饮食记录'}的缩略图`"
           />
-          <p v-else class="empty">这张记录没有可查看的照片。</p>
+          <p v-else class="empty">
+            {{ missingOriginal ? '原图只保存在拍摄设备上，这台设备没有副本。' : '这张记录没有可查看的照片。' }}
+          </p>
         </div>
         <footer class="photo-foot">
-          <span class="caption">
-            {{ loading ? '正在读取…' : isOriginal ? '本机原图 · 仅存于这台设备' : '本机缩略图（原图未保存）' }}
-          </span>
+          <span class="caption">{{ caption }}</span>
           <BaseButton variant="secondary" size="sm" @click="close">关闭</BaseButton>
         </footer>
       </div>
@@ -33,7 +33,7 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import BaseButton from '@/components/common/BaseButton.vue'
 import { getMealPhoto } from '@/services/mealPhotos'
 import { lockBodyScroll, unlockBodyScroll } from '@/services/scrollLock'
@@ -48,7 +48,15 @@ const emit = defineEmits<{ (e: 'close'): void }>()
 
 const src = ref('')
 const isOriginal = ref(false)
+/** 记录带了 photoId，但本机 IndexedDB 里没有这张原图：通常是另一台设备拍的。 */
+const missingOriginal = ref(false)
 const loading = ref(false)
+const caption = computed(() => {
+  if (loading.value) return '正在读取…'
+  if (isOriginal.value) return '本机原图 · 仅存于这台设备'
+  if (missingOriginal.value) return '原图不在这台设备，显示缩略图'
+  return '本机缩略图（原图未保存）'
+})
 let objectUrl = ''
 let loadSeq = 0
 let scrollLock: symbol | null = null
@@ -83,6 +91,7 @@ async function load() {
   release()
   src.value = ''
   isOriginal.value = false
+  missingOriginal.value = false
   loading.value = true
   const seq = ++loadSeq
   if (props.photoId) {
@@ -93,9 +102,12 @@ async function load() {
         objectUrl = URL.createObjectURL(blob)
         src.value = objectUrl
         isOriginal.value = true
+      } else {
+        missingOriginal.value = true
       }
     } catch {
-      /* 原图读不出来时退回缩略图 */
+      // 读不出来（无 IndexedDB、权限或损坏）与“这台设备没有原图”对用户是同一件事。
+      missingOriginal.value = true
     }
   }
   if (seq !== loadSeq) return
@@ -113,6 +125,7 @@ watch(
       loadSeq++
       release()
       src.value = ''
+      missingOriginal.value = false
       loading.value = false
       return
     }

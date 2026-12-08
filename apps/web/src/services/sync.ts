@@ -502,9 +502,10 @@ export async function flushOutbox() {
           setDataVersion(nextVersion)
           writeDataVersion(userId, nextVersion)
         }
+        // 与 syncNow 里的纪元分支同序：先清旧冲突，再重置生成本轮的新冲突。
+        clearAllConflicts()
         handlers?.resetLocalData?.()
         clearOutboxFor(userId)
-        clearAllConflicts()
         syncState.lastSyncAt = ''
         syncState.lastRemoteProfileAt = ''
         syncState.lastRemotePrivacyAt = ''
@@ -604,21 +605,26 @@ export async function syncNow(): Promise<void> {
     try {
       const userId = syncState.user!.id
       let firstSync = !syncState.lastSyncAt
-      let snapshot = await remoteSync.pull(syncState.lastSyncAt || undefined)
+      // 必须在 pull 之前取本地纪元：request() 会把响应头 X-Data-Version 写回同一变量，
+      // pull 之后再读就永远等于远端值，下面这条保护会变成死代码。
+      const localVersion = getDataVersion()
+      let snapshot = await remoteSync.pullAll(syncState.lastSyncAt || undefined)
       const remoteVersion = typeof snapshot.dataVersion === 'number' ? snapshot.dataVersion : null
-      if (remoteVersion !== null && remoteVersion > getDataVersion()) {
+      if (remoteVersion !== null && remoteVersion > localVersion) {
         // 服务端数据纪元变大：账号数据在其它设备被清除了。
         // 先清掉当前账号的本机副本和清除前排队的旧写入，再用全量快照重建。
+        // 先清掉旧冲突，再重置：重置会把本机未上传记录转成新冲突，
+        // 顺序反了会把这些刚保留的记录一起清掉。
+        clearAllConflicts()
         handlers?.resetLocalData?.()
         clearOutboxFor(userId)
-        clearAllConflicts()
         setDataVersion(remoteVersion)
         writeDataVersion(userId, remoteVersion)
         syncState.lastSyncAt = ''
         syncState.lastRemoteProfileAt = ''
         syncState.lastRemotePrivacyAt = ''
         firstSync = true
-        snapshot = await remoteSync.pull()
+        snapshot = await remoteSync.pullAll()
       }
       if (snapshot.profile) syncState.lastRemoteProfileAt = snapshot.profile.updatedAt ?? ''
       if (snapshot.privacy) syncState.lastRemotePrivacyAt = snapshot.privacy.updatedAt ?? ''

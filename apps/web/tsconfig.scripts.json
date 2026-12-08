@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "composite": false,
+    "noEmit": true,
+    "types": ["node"]
+  },
+  "include": ["scripts/sync.test.ts", "scripts/motion-eval/replay.ts", "scripts/motion-eval/trace.ts"]
+}

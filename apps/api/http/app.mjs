@@ -103,7 +103,7 @@ const jsonText = (value) => JSON.stringify(value ?? null)
 function planBaseVersion(req, body) {
   const value = req.headers['if-match']
   if (typeof value !== 'string') fail('precondition_required', 428, '计划写入需要 If-Match 版本号')
-  const match = /^(?:"([1-9]\d*)"|([1-9]\d*))$/.exec(value)
+  const match = /^(?:"(\d+)"|(\d+))$/.exec(value)
   assert(match, 'If-Match 必须是有效的计划版本号')
   const version = Number(match[1] ?? match[2])
   assert(Number.isSafeInteger(version), '计划版本号无效')
@@ -197,13 +197,14 @@ function profileJson(row) {
     cycleFocus: row.cycle_focus ?? undefined,
     personalBests: jsonParse(row.personal_bests_json, []),
     gymRecords: jsonParse(row.gym_records_json, []),
-    updatedAt: row.updated_at
+    // 对外暴露客户端时钟：前端的 lastRemoteProfileAt / 待上传判断都按同一口径比较。
+    updatedAt: row.client_updated_at ?? row.updated_at
   }
 }
 
 function privacyJson(row) {
   if (!row) return { ...DEFAULT_PRIVACY }
-  return { ...DEFAULT_PRIVACY, ...jsonParse(row.json, {}), updatedAt: row.updated_at }
+  return { ...DEFAULT_PRIVACY, ...jsonParse(row.json, {}), updatedAt: row.client_updated_at ?? row.updated_at }
 }
 
 function sessionJson(row) {
@@ -445,8 +446,10 @@ function findPlan(db, userId, id) {
   `).get(userId, id, id)
 }
 
-function writeProfile(db, userId, raw, current) {
+function writeProfile(db, userId, raw, current, currentClientAt) {
   const now = nowIso()
+  // LWW 只认客户端时钟：没有 updatedAt 的旧客户端才退回上次的客户端时间。
+  const clientUpdatedAt = isIso(raw.updatedAt) ? raw.updatedAt : (currentClientAt ?? now)
   const profile = {
     ...(current ?? {}),
     ...raw
@@ -487,8 +490,8 @@ function writeProfile(db, userId, raw, current) {
       available_venues_json, restrictions_json, height, weight,
       discipline, disciplines_json, cycle_phase, cycle_start, cycle_end, goal_type, target_event,
       target_event_date, target_result, cycle_focus, personal_bests_json,
-      gym_records_json, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      gym_records_json, client_updated_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(user_id) DO UPDATE SET
       nickname = excluded.nickname,
       avatar_data_url = excluded.avatar_data_url,
@@ -513,6 +516,7 @@ function writeProfile(db, userId, raw, current) {
       cycle_focus = excluded.cycle_focus,
       personal_bests_json = excluded.personal_bests_json,
       gym_records_json = excluded.gym_records_json,
+      client_updated_at = excluded.client_updated_at,
       updated_at = excluded.updated_at
   `).run(
     userId,
@@ -540,6 +544,7 @@ function writeProfile(db, userId, raw, current) {
     stringOrNull(profile.cycleFocus, 200),
     jsonText(personalBests),
     jsonText(gymRecords),
+    clientUpdatedAt,
     now
   )
   return db.prepare('SELECT * FROM profiles WHERE user_id = ?').get(userId)
@@ -745,13 +750,19 @@ function wipeUser(db, userId, deleteUser) {
   })
 }
 
+const TOMBSTONE_RETENTION_DAYS = Number(process.env.TOMBSTONE_RETENTION_DAYS ?? 90)
+
 const RETENTION_DAYS = {
   revokedRefreshToken: 7,
   idempotency: 30,
   audit: 180,
   exportJob: 30,
   anonymousUser: 30,
-  llmUsage: 30
+  llmUsage: 30,
+  // 软删行保留期：短于离线设备可能持续的时间就会让旧副本复活，默认 90 天。
+  tombstone: Number.isFinite(TOMBSTONE_RETENTION_DAYS) && TOMBSTONE_RETENTION_DAYS >= 1
+    ? Math.floor(TOMBSTONE_RETENTION_DAYS)
+    : 90
 }
 
 /**
@@ -772,6 +783,16 @@ export function pruneHistory(db, now = Date.now()) {
       .run(daysAgo(RETENTION_DAYS.exportJob)).changes),
     llmUsage: Number(db.prepare('DELETE FROM llm_usage WHERE day < ?')
       .run(daysAgo(RETENTION_DAYS.llmUsage).slice(0, 10)).changes),
+    // 软删行过期后硬删：墓碑只用于让离线设备知道“这条被删了”，
+    // 保留期外还留着只会让首次同步和历史备份无限增长。
+    sessions: Number(db.prepare('DELETE FROM training_sessions WHERE deleted_at IS NOT NULL AND deleted_at < ?')
+      .run(daysAgo(RETENTION_DAYS.tombstone)).changes),
+    meals: Number(db.prepare('DELETE FROM meal_records WHERE deleted_at IS NOT NULL AND deleted_at < ?')
+      .run(daysAgo(RETENTION_DAYS.tombstone)).changes),
+    analyses: Number(db.prepare('DELETE FROM motion_analyses WHERE deleted_at IS NOT NULL AND deleted_at < ?')
+      .run(daysAgo(RETENTION_DAYS.tombstone)).changes),
+    plans: Number(db.prepare('DELETE FROM plans WHERE deleted_at IS NOT NULL AND deleted_at < ?')
+      .run(daysAgo(RETENTION_DAYS.tombstone)).changes),
     users: 0
   }
   // 只清理“没有任何数据”的匿名设备账号：/auth/device 每次调用都会建号，

@@ -58,6 +58,7 @@ import { startSupplementScheduler } from '@/composables/useSupplementReminders'
 import { initDietFeedback, stopDietFeedback } from '@/composables/useDietFeedback'
 import { initAssistantProactive, stopAssistantProactive } from '@/composables/useAssistantProactive'
 import { resetBodyScroll } from '@/services/scrollLock'
+import { pruneMealPhotos } from '@/services/mealPhotos'
 import { checkAppUpdate, markUpdateNotified, shouldNotifyUpdate } from '@/services/appUpdate'
 import { syncState } from '@/services/sync'
 
@@ -158,6 +159,11 @@ async function noticeAppUpdate() {
 
 onMounted(() => {
   store.init()
+  // 原图只存在 IndexedDB：删除失败或服务端删除同步下来时可能留下孤儿 blob，
+  // 启动后按当前记录扫一遍。失败不影响主流程。
+  void pruneMealPhotos(new Set(store.mealPhotoIds)).catch(error => {
+    console.warn('[meal-photo] 清理本机原图失败', error)
+  })
   // 放在 store.init() 之后：弹窗里的卡片能读到持久化的内容
   initWellnessDock()
   void noticeAppUpdate()

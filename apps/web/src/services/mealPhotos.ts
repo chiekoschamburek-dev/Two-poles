@@ -84,3 +84,39 @@ export async function clearMealPhotos(): Promise<void> {
     db.close()
   }
 }
+
+export async function listMealPhotoIds(): Promise<string[]> {
+  if (!hasIndexedDb()) return []
+  const db = await openDb()
+  try {
+    const keys = await run<IDBValidKey[]>(db, 'readonly', store => store.getAllKeys())
+    return keys.map(String)
+  } finally {
+    db.close()
+  }
+}
+
+/**
+ * 清理没有被任何餐食引用的原图。删除请求失败、服务端删除同步下来、或记录写到一半中断时，
+ * blob 会留在 IndexedDB 里只进不出；启动时按当前记录扫一遍，把孤儿收掉。
+ */
+export async function pruneMealPhotos(keep: ReadonlySet<string>): Promise<number> {
+  if (!hasIndexedDb()) return 0
+  const ids = await listMealPhotoIds()
+  const orphans = ids.filter(id => !keep.has(id))
+  if (!orphans.length) return 0
+  const db = await openDb()
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite')
+      const store = tx.objectStore(STORE_NAME)
+      for (const id of orphans) store.delete(id)
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error || new Error('清理本机照片失败'))
+      tx.onabort = () => reject(tx.error || new Error('清理本机照片被中止'))
+    })
+  } finally {
+    db.close()
+  }
+  return orphans.length
+}

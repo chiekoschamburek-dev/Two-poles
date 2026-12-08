@@ -34,6 +34,15 @@ export interface SyncMeta {
   userId: string
 }
 
+/** 纪元跳变时本机未上传记录的紧急备份；记录本身会转为冲突继续留在主数据里。 */
+export interface ResetBackup {
+  at: string
+  userId: string
+  sessions: TrainingSession[]
+  meals: Meal[]
+  analyses: MotionAnalysis[]
+}
+
 const LEGACY_KEY = 'twopoles_state'
 /** 模式分类取消前的切换历史 key；迁移与清数据时顺手删掉 */
 const LEGACY_MODE_LOG_KEY = 'twopoles.v1.modeLog'
@@ -53,7 +62,9 @@ const KEYS = {
   syncOwner: 'twopoles.v1.syncOwner',
   dataVersions: 'twopoles.v1.dataVersions',
   outbox: 'twopoles.v1.outbox',
-  conflicts: 'twopoles.v1.conflicts'
+  conflicts: 'twopoles.v1.conflicts',
+  /** 账号数据纪元跳变前，本机未上传记录的快照；只在紧急恢复时读 */
+  resetBackup: 'twopoles.v1.resetBackup'
 } as const
 
 export const STORAGE_KEYS = KEYS
@@ -269,11 +280,39 @@ export function saveStoredState(state: StoredState, options: { removeLegacy?: bo
     [KEYS.adjustmentResolutions, state.adjustmentResolutions ?? {}],
     [KEYS.analyses, state.analyses ?? []]
   ]
+  const store = storage()
+  // 先留一份原值：localStorage 没有事务，写到一半配额不足会留下“训练记录进去了、
+  // 分析记录没进去”的半套数据。失败时按原值回滚，读侧就不会看到互相矛盾的分类。
+  const previous = new Map<string, string | null>()
+  if (store) for (const [key] of writes) previous.set(key, store.getItem(key))
   for (const [key, value] of writes) {
     if (!writeJson(key, value)) failed.push(key)
   }
+  if (failed.length && store) {
+    for (const [key, raw] of previous) {
+      try {
+        if (raw === null) store.removeItem(key)
+        else store.setItem(key, raw)
+      } catch {
+        /* 回滚也失败时保留失败清单，调用方会提示用户先导出再清理 */
+      }
+    }
+  }
   if (!failed.length && options.removeLegacy !== false) removeKey(LEGACY_KEY)
   return failed
+}
+
+/** 本机占用概览：字符数近似字节，用于设置页提示配额压力（不参与业务判断）。 */
+export function storageUsage(): { used: number; keys: number } {
+  const store = storage()
+  if (!store) return { used: 0, keys: 0 }
+  let used = 0
+  for (let index = 0; index < store.length; index += 1) {
+    const key = store.key(index)
+    if (!key) continue
+    used += key.length + (store.getItem(key)?.length ?? 0)
+  }
+  return { used, keys: store.length }
 }
 
 export function clearStoredState() {
@@ -301,6 +340,18 @@ export function readSyncMeta(): SyncMeta | null {
 
 export function writeSyncMeta(meta: SyncMeta): boolean {
   return writeJson(KEYS.syncMeta, meta)
+}
+
+/**
+ * 纪元跳变前保存本机未上传记录。主流程会把这些记录转成冲突继续留在列表里，
+ * 这份快照只用于用户误点「忽略」或后续逻辑出错时的恢复。
+ */
+export function writeResetBackup(backup: ResetBackup): boolean {
+  return writeJson(KEYS.resetBackup, backup)
+}
+
+export function readResetBackup(): ResetBackup | null {
+  return readJson<ResetBackup | null>(KEYS.resetBackup, null)
 }
 
 export function clearSyncMeta() {

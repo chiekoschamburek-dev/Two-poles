@@ -57,7 +57,8 @@ import {
   normalizeAdjustmentResolutions,
   saveStoredState,
   clearSyncMeta,
-  writeSyncOwner
+  writeSyncOwner,
+  writeResetBackup
 } from '@/services/storage'
 import {
   addConflict,
@@ -283,6 +284,9 @@ export const useAppStore = defineStore('app', () => {
   const plans = computed(() => allPlans.value.filter(item => !belongsToOtherAccount(item)))
   const planHistory = computed(() => allPlanHistory.value.filter(item => !belongsToOtherAccount(item)))
 
+  /** 本机所有账号的餐食照片 id：清理孤儿原图时不能只看当前账号，否则会误删另一个账号的图。 */
+  const mealPhotoIds = computed(() => allMeals.value.map(item => item.photoId).filter((id): id is string => !!id))
+
   /** 换账号后本机仍留着的另一个账号的记录：不上传，但要让用户看得见、可显式并入 */
   const foreignRecordCount = computed(() => {
     if (!syncState.user) return 0
@@ -374,6 +378,8 @@ export const useAppStore = defineStore('app', () => {
       for (const item of allSessions.value)
         if (!item.userId || item.userId === 'demo-user' || item.userId === previousId) item.userId = remote.id
       for (const item of allMeals.value)
+        if (!item.userId || item.userId === 'demo-user' || item.userId === previousId) item.userId = remote.id
+      for (const item of allAnalyses.value)
         if (!item.userId || item.userId === 'demo-user' || item.userId === previousId) item.userId = remote.id
       for (const item of [...allPlans.value, ...allPlanHistory.value])
         if (!item.userId || item.userId === 'demo-user' || item.userId === previousId) item.userId = remote.id
@@ -669,7 +675,8 @@ export const useAppStore = defineStore('app', () => {
       markPlanSynced,
       markAnalysisSynced,
       markAdjustmentResolved,
-      markConflict
+      markConflict,
+      resetLocalData: resetLocalDataForCurrentAccount
     })
   }
 
@@ -715,17 +722,42 @@ export const useAppStore = defineStore('app', () => {
   /**
    * 服务端数据纪元变大：账号数据已在另一台设备被清除。
    * 只清当前账号（以及没有归属的旧记录），其它账号留在本机的数据不动。
+   *
+   * 已同步的副本跟着服务端一起清掉；本机还没上传成功的记录不能静默删除，
+   * 先写一份紧急备份，再转成冲突留在列表里，由用户决定导出还是另存重传。
    */
   function resetLocalDataForCurrentAccount() {
     const me = syncState.user?.id
     if (!me) return
     const isForeign = (item: { userId?: string }) => !!item.userId && item.userId !== 'demo-user' && item.userId !== me
-    const removedMeals = allMeals.value.filter(item => !isForeign(item))
-    const removedAnalyses = allAnalyses.value.filter(item => !isForeign(item))
+    const isLocalOnly = (item: { _sync?: string }) => item._sync !== 'synced'
+    const keptSessions = allSessions.value.filter(item => !isForeign(item) && isLocalOnly(item))
+    const keptMeals = allMeals.value.filter(item => !isForeign(item) && isLocalOnly(item))
+    const keptAnalyses = allAnalyses.value.filter(item => !isForeign(item) && isLocalOnly(item))
+    const keptPlans = [...allPlans.value, ...allPlanHistory.value].filter(item => !isForeign(item) && isLocalOnly(item))
+    const preserved = keptSessions.length + keptMeals.length + keptAnalyses.length + keptPlans.length
+    if (preserved) {
+      writeResetBackup({
+        at: new Date().toISOString(),
+        userId: me,
+        sessions: keptSessions,
+        meals: keptMeals,
+        analyses: keptAnalyses
+      })
+      const keyOf = (item: { clientId?: string; id: string }) => item.clientId ?? item.id
+      const message = '账号数据已在其它设备清除，这条未上传记录已保留为冲突'
+      for (const item of keptSessions) addConflict('session', keyOf(item), message)
+      for (const item of keptMeals) addConflict('meal', keyOf(item), message)
+      for (const item of keptAnalyses) addConflict('analysis', keyOf(item), message)
+      for (const item of keptPlans) addConflict('plan', keyOf(item), message)
+    }
+    const removedMeals = allMeals.value.filter(item => !isForeign(item) && !isLocalOnly(item))
+    const removedAnalyses = allAnalyses.value.filter(item => !isForeign(item) && !isLocalOnly(item))
     for (const meal of removedMeals) {
       if (!meal.photoId) continue
-      void deleteMealPhoto(meal.photoId).catch(() => {
-        /* 清理失败不影响主数据重置 */
+      void deleteMealPhoto(meal.photoId).catch(error => {
+        // 删除失败不再静默：启动时的孤儿扫描会兜底，但日志要留下线索。
+        console.warn('[meal-photo] 删除原图失败，等待下次启动清理', error)
       })
     }
     for (const analysis of removedAnalyses) {
@@ -737,11 +769,12 @@ export const useAppStore = defineStore('app', () => {
         /* 清理失败不影响主数据重置 */
       })
     }
-    allSessions.value = allSessions.value.filter(isForeign)
-    allMeals.value = allMeals.value.filter(isForeign)
-    allAnalyses.value = allAnalyses.value.filter(isForeign)
-    allPlans.value = allPlans.value.filter(isForeign)
-    allPlanHistory.value = allPlanHistory.value.filter(isForeign)
+    const keep = (item: { userId?: string; _sync?: string }) => isForeign(item) || isLocalOnly(item)
+    allSessions.value = allSessions.value.filter(keep)
+    allMeals.value = allMeals.value.filter(keep)
+    allAnalyses.value = allAnalyses.value.filter(keep)
+    allPlans.value = allPlans.value.filter(keep)
+    allPlanHistory.value = allPlanHistory.value.filter(keep)
     if (allProfile.value && !isForeign({ userId: allProfile.value.id })) allProfile.value = null
     privacy.value = {
       cameraEnabled: true,
@@ -764,10 +797,12 @@ export const useAppStore = defineStore('app', () => {
     lastDraftRequest = undefined
     persistState()
     showToast({
-      type: 'info',
-      title: '本机副本已重置',
-      message: '账号数据已在其它设备清除，已重新拉取服务端数据。',
-      duration: 5000
+      type: preserved ? 'warning' : 'info',
+      title: preserved ? '本机副本已重置，未上传记录已保留' : '本机副本已重置',
+      message: preserved
+        ? `账号数据已在其它设备清除。${preserved} 条未上传记录已转为冲突，可在设置页导出或另存重传。`
+        : '账号数据已在其它设备清除，已重新拉取服务端数据。',
+      duration: 7000
     })
   }
 
@@ -1817,8 +1852,9 @@ export const useAppStore = defineStore('app', () => {
       return
     }
     if (meal?.photoId)
-      void deleteMealPhoto(meal.photoId).catch(() => {
-        /* 清不掉原图不影响删除记录 */
+      void deleteMealPhoto(meal.photoId).catch(error => {
+        // 记录已经删了，原图删不掉时留给启动扫描；至少留下日志，不再完全无声。
+        console.warn('[meal-photo] 删除原图失败，等待下次启动清理', error)
       })
     allMeals.value = allMeals.value.filter(m => m.id !== mealId)
     persistState()
@@ -1968,6 +2004,7 @@ export const useAppStore = defineStore('app', () => {
     userProfile,
     sessions,
     meals,
+    mealPhotoIds,
     analyses,
     privacy,
     speech,

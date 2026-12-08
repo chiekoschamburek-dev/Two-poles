@@ -44,10 +44,16 @@ export function createAccountRoutes(api) {
       if (method === 'PUT') {
         const currentRow = db.prepare('SELECT * FROM profiles WHERE user_id = ?').get(user.id)
         const patch = body.profile && typeof body.profile === 'object' ? body.profile : body
-        if (currentRow && isIso(patch.updatedAt) && patch.updatedAt < currentRow.updated_at) {
-          return sendJson(res, 200, { profile: profileJson(currentRow) })
+        // 只在客户端时钟内比较：currentRow.updated_at 是服务器写入时间，拿手机时间去比它必然受时钟偏差影响。
+        const currentClientAt = currentRow?.client_updated_at ?? currentRow?.updated_at
+        if (currentRow && currentClientAt && isIso(patch.updatedAt) && patch.updatedAt < currentClientAt) {
+          return sendJson(res, 409, {
+            code: 'conflict',
+            message: '档案已在其它设备更新',
+            detail: { latest: profileJson(currentRow) }
+          })
         }
-        const row = writeProfile(db, user.id, patch, profileJson(currentRow))
+        const row = writeProfile(db, user.id, patch, profileJson(currentRow), currentRow?.client_updated_at)
         audit(db, user.id, 'profile.update', 'profile', user.id)
         return sendJson(res, 200, { profile: profileJson(row) })
       }
@@ -59,10 +65,16 @@ export function createAccountRoutes(api) {
         return sendJson(res, 200, { privacy: privacyJson(row) })
       }
       if (method === 'PUT') {
-        const current = privacyJson(db.prepare('SELECT * FROM privacy_settings WHERE user_id = ?').get(user.id))
+        const currentRow = db.prepare('SELECT * FROM privacy_settings WHERE user_id = ?').get(user.id)
+        const current = privacyJson(currentRow)
         const patch = body.privacy && typeof body.privacy === 'object' ? body.privacy : body
-        if (current.updatedAt && isIso(patch.updatedAt) && patch.updatedAt < current.updatedAt) {
-          return sendJson(res, 200, { privacy: current })
+        const currentClientAt = currentRow?.client_updated_at ?? currentRow?.updated_at
+        if (currentRow && currentClientAt && isIso(patch.updatedAt) && patch.updatedAt < currentClientAt) {
+          return sendJson(res, 409, {
+            code: 'conflict',
+            message: '隐私设置已在其它设备更新',
+            detail: { latest: current }
+          })
         }
         const merged = { ...current, ...patch }
         if (merged.exportFormat !== 'csv') merged.exportFormat = 'json'
@@ -70,11 +82,13 @@ export function createAccountRoutes(api) {
         merged.showEnergyEstimate = !!merged.showEnergyEstimate
         merged.saveFoodPhotoLocally = !!merged.saveFoodPhotoLocally
         const updatedAt = nowIso()
+        const clientUpdatedAt = isIso(patch.updatedAt) ? patch.updatedAt : (currentRow?.client_updated_at ?? updatedAt)
         db.prepare(`
-          INSERT INTO privacy_settings (user_id, json, updated_at) VALUES (?, ?, ?)
-          ON CONFLICT(user_id) DO UPDATE SET json = excluded.json, updated_at = excluded.updated_at
-        `).run(user.id, JSON.stringify(merged), updatedAt)
-        return sendJson(res, 200, { privacy: { ...merged, updatedAt } })
+          INSERT INTO privacy_settings (user_id, json, updated_at, client_updated_at) VALUES (?, ?, ?, ?)
+          ON CONFLICT(user_id) DO UPDATE SET json = excluded.json, updated_at = excluded.updated_at,
+            client_updated_at = excluded.client_updated_at
+        `).run(user.id, JSON.stringify(merged), updatedAt, clientUpdatedAt)
+        return sendJson(res, 200, { privacy: { ...merged, updatedAt: clientUpdatedAt } })
       }
     }
 

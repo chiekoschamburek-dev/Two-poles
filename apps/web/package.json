@@ -14,6 +14,7 @@
     "cap:prepare": "node scripts/prepare-capacitor-dist.mjs",
     "preview": "vite preview",
     "typecheck": "vue-tsc --noEmit",
+    "typecheck:scripts": "tsc -p tsconfig.scripts.json --noEmit",
     "lint": "eslint . && stylelint \"src/**/*.{vue,css}\"",
     "lint:js": "eslint .",
     "lint:css": "stylelint \"src/**/*.{vue,css}\"",

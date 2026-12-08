@@ -744,6 +744,14 @@ test('plan version writes honor If-Match and simultaneous accepts cannot both wi
   assert.equal(next.status, 201)
   const stale = await request('/plans', { method: 'POST', ifMatch: '"2"', body: { ...nextPlan, clientId: 'stale-plan-v4', version: 4 } })
   assert.equal(stale.status, 409)
+  // If-Match: "0" 是合法的“还没有计划”基底，必须是 409 冲突而不是 400 语法错误。
+  const zeroBase = await request('/plans', {
+    method: 'POST',
+    ifMatch: '"0"',
+    body: { ...nextPlan, clientId: 'zero-base-plan', version: 1 }
+  })
+  assert.equal(zeroBase.status, 409)
+  assert.equal(zeroBase.body.code, 'conflict')
   const createAdjustment = () => request(`/plans/${next.body.plan.id}/adjustments`, {
     method: 'POST', ifMatch: '"3"', body: { baseVersion: 3, changes: [] }
   })
@@ -755,15 +763,37 @@ test('plan version writes honor If-Match and simultaneous accepts cannot both wi
   assert.equal((await request(`/plans/current?week=${weekStart}`)).body.plan.version, 4)
 })
 
+test('客户端时钟落后服务器时，档案写入仍然生效', async () => {
+  // 用独立设备账号，避免受主账号已写入的客户端时间影响。
+  const other = await request('/auth/device', { method: 'POST', token: '', cookie: '' })
+  const token = other.body.accessToken
+  // 2001 年远早于服务器当前时间；旧实现拿它和服务器 updated_at 比，会返回 200 但什么都不写。
+  const behind = '2001-02-03T04:05:06.000Z'
+  const put = await request('/profile', { method: 'PUT', token, body: { age: 41, updatedAt: behind } })
+  assert.equal(put.status, 200)
+  assert.equal(put.body.profile.age, 41, '客户端时钟落后也必须真的写入')
+  assert.equal(put.body.profile.updatedAt, behind, '回显客户端时钟，前端才能同口径比较')
+
+  const older = await request('/profile', {
+    method: 'PUT',
+    token,
+    body: { age: 42, updatedAt: '2001-02-03T04:05:05.000Z' }
+  })
+  assert.equal(older.status, 409)
+  assert.equal(older.body.code, 'conflict')
+})
+
 test('older profile and privacy writes cannot replace newer values', async () => {
   const previous = await request('/profile')
   const stale = await request('/profile', { method: 'PUT', body: { age: 50, updatedAt: '2000-01-01T00:00:00.000Z' } })
-  assert.equal(stale.body.profile.age, previous.body.profile.age)
+  assert.equal(stale.status, 409, '旧时间戳必须拒绝，不能 200 回旧值')
+  assert.equal(stale.body.detail.latest.age, previous.body.profile.age)
   const privacy = await request('/settings/privacy')
   const stalePrivacy = await request('/settings/privacy', { method: 'PUT', body: {
     cameraEnabled: !privacy.body.privacy.cameraEnabled, updatedAt: '2000-01-01T00:00:00.000Z'
   } })
-  assert.equal(stalePrivacy.body.privacy.cameraEnabled, privacy.body.privacy.cameraEnabled)
+  assert.equal(stalePrivacy.status, 409)
+  assert.equal(stalePrivacy.body.detail.latest.cameraEnabled, privacy.body.privacy.cameraEnabled)
 })
 
 test('personal resources and export downloads are isolated by account', async () => {
@@ -1240,6 +1270,71 @@ test('生产环境缺少真实 AUTH_SECRET 时拒绝启动', async () => {
     if (previousSecret === undefined) delete process.env.AUTH_SECRET
     else process.env.AUTH_SECRET = previousSecret
   }
+})
+
+test('sync 首次全量支持分页，且不把历史墓碑塞给新设备', async () => {
+  const paged = await request('/auth/device', { method: 'POST', token: '', cookie: '' })
+  const pagedToken = paged.body.accessToken
+  for (let index = 0; index < 3; index += 1) {
+    const created = await request('/sessions', {
+      method: 'POST',
+      token: pagedToken,
+      body: {
+        clientId: `page-${index}`,
+        date: weekStart,
+        exerciseName: `分页动作 ${index}`,
+        completionStatus: 'completed'
+      }
+    })
+    assert.equal(created.status, 201)
+  }
+  const first = await request('/sync?limit=2&offset=0', { token: pagedToken })
+  assert.equal(first.body.sessions.length, 2)
+  assert.equal(first.body.hasMore.sessions, true)
+  const second = await request('/sync?limit=2&offset=2', { token: pagedToken })
+  assert.equal(second.body.sessions.length, 1)
+  assert.equal(second.body.hasMore.sessions, false)
+  const pageIds = new Set([...first.body.sessions, ...second.body.sessions].map((item) => item.clientId))
+  assert.equal(pageIds.size, 3, '分页不能重复或漏记录')
+
+  // 另一个账号先制造墓碑，再走首次同步：删除记录不该出现在全量响应里。
+  const tomb = await request('/auth/device', { method: 'POST', token: '', cookie: '' })
+  const tombToken = tomb.body.accessToken
+  const keep = await request('/sessions', {
+    method: 'POST',
+    token: tombToken,
+    body: { clientId: 'keep-session', date: weekStart, exerciseName: '保留的记录', completionStatus: 'completed' }
+  })
+  const drop = await request('/sessions', {
+    method: 'POST',
+    token: tombToken,
+    body: { clientId: 'drop-session', date: weekStart, exerciseName: '删掉的记录', completionStatus: 'completed' }
+  })
+  assert.equal(keep.status, 201)
+  assert.equal(drop.status, 201)
+  const removed = await request(`/sessions/${drop.body.session.id}`, { method: 'DELETE', token: tombToken })
+  assert.ok([200, 204].includes(removed.status))
+  const fresh = await request('/sync', { token: tombToken })
+  assert.equal(fresh.body.sessions.length, 1)
+  assert.deepEqual(fresh.body.deleted, { sessions: [], meals: [], plans: [], analyses: [] })
+})
+
+test('墓碑超过保留期会被硬删，避免历史快照无限增长', async () => {
+  const account = await request('/auth/device', { method: 'POST', token: '', cookie: '' })
+  const token = account.body.accessToken
+  const created = await request('/sessions', {
+    method: 'POST',
+    token,
+    body: { clientId: 'prune-session', date: weekStart, exerciseName: '待清理记录', completionStatus: 'completed' }
+  })
+  assert.equal(created.status, 201)
+  await request(`/sessions/${created.body.session.id}`, { method: 'DELETE', token })
+  const old = new Date(Date.now() - 200 * 86_400_000).toISOString()
+  api.db.prepare('UPDATE training_sessions SET deleted_at = ? WHERE id = ?').run(old, created.body.session.id)
+  const counts = pruneHistory(api.db)
+  assert.ok(counts.sessions >= 1)
+  const row = api.db.prepare('SELECT COUNT(*) AS n FROM training_sessions WHERE id = ?').get(created.body.session.id)
+  assert.equal(row.n, 0)
 })
 
 test.after(async () => {
