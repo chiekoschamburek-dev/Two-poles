@@ -570,6 +570,28 @@ export interface AdjustmentResolutionEntry {
  */
 export type AdjustmentResolutions = Record<string, AdjustmentResolutionEntry>
 
+// === Body metrics ===
+
+/**
+ * 一次体重/体成分记录。日期是主键语义（同一天只保留一条，再次录入即覆盖），
+ * 档案里的 weight 只是“当前体重”镜像，历史以这里为准。
+ */
+export interface WeighIn {
+  id: string
+  userId: string
+  /** 测量日期，YYYY-MM-DD */
+  date: string
+  weightKg: number
+  /** 体脂率 %，选填 */
+  bodyFatPct?: number
+  note?: string
+  createdAt: string
+  clientId?: string
+  serverId?: string
+  updatedAt?: string
+  _sync?: SyncState
+}
+
 // === Training & Sessions ===
 
 export interface TrainingSession {

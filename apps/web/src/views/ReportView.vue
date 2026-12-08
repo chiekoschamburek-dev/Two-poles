@@ -30,6 +30,7 @@
     <RollingWeeksReport v-else-if="active === 'four-weeks'" />
     <MonthReport v-else-if="active === 'month'" :key="monthTarget ?? 'current'" :initial-month="monthTarget" />
     <LongTermReport v-else-if="active === 'long-term'" @open-month="openMonth" />
+    <BodyReport v-else-if="active === 'body'" />
   </div>
 </template>
 
@@ -41,15 +42,17 @@ import WeekReport from './WeekReport.vue'
 import RollingWeeksReport from './RollingWeeksReport.vue'
 import MonthReport from './MonthReport.vue'
 import LongTermReport from './LongTermReport.vue'
+import BodyReport from '@/components/reports/BodyReport.vue'
 
-type ReportWindow = 'week' | 'four-weeks' | 'month' | 'long-term'
+type ReportWindow = 'week' | 'four-weeks' | 'month' | 'long-term' | 'body'
 
-const WINDOWS: readonly ReportWindow[] = ['week', 'four-weeks', 'month', 'long-term']
+const WINDOWS: readonly ReportWindow[] = ['week', 'four-weeks', 'month', 'long-term', 'body']
 const tabs: { id: ReportWindow; label: string }[] = [
   { id: 'week', label: '本周' },
   { id: 'four-weeks', label: '近四周' },
   { id: 'month', label: '本月' },
-  { id: 'long-term', label: '长期' }
+  { id: 'long-term', label: '长期' },
+  { id: 'body', label: '体重' }
 ]
 
 const route = useRoute()

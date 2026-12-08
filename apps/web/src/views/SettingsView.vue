@@ -833,6 +833,7 @@ const payload = computed(() => ({
   planHistory: store.planHistory,
   // 关键帧只在本机 IndexedDB，导出只带结构化结果
   analyses: store.analyses,
+  weighIns: store.weighIns,
   unitGrams: store.unitGrams
 }))
 const sizeKb = computed(() => Math.max(1, Math.round(new Blob([JSON.stringify(payload.value)]).size / 1024)))

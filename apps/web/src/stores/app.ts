@@ -15,6 +15,7 @@ import type {
   Toast,
   TrainingSession,
   SessionFeedback,
+  WeighIn,
   PrivacySettings,
   SpeechSettings,
   PlanItem,
@@ -103,6 +104,7 @@ export const useAppStore = defineStore('app', () => {
   const allSessions = ref<TrainingSession[]>([])
   const allMeals = ref<Meal[]>([])
   const allAnalyses = ref<MotionAnalysis[]>([])
+  const allWeighIns = ref<WeighIn[]>([])
   const privacy = ref<PrivacySettings>({
     cameraEnabled: true,
     exportFormat: 'json',
@@ -182,6 +184,7 @@ export const useAppStore = defineStore('app', () => {
     allSessions.value = Array.isArray(data.sessions) ? data.sessions : []
     allMeals.value = Array.isArray(data.meals) ? data.meals : []
     allAnalyses.value = Array.isArray(data.analyses) ? data.analyses : []
+    allWeighIns.value = Array.isArray(data.weighIns) ? data.weighIns : []
     if (data.privacy) privacy.value = { ...privacy.value, ...data.privacy }
     if (data.speech && typeof data.speech.enabled === 'boolean') {
       speech.value = {
@@ -232,6 +235,7 @@ export const useAppStore = defineStore('app', () => {
       sessions: allSessions.value,
       meals: allMeals.value,
       analyses: allAnalyses.value,
+      weighIns: allWeighIns.value,
       privacy: privacy.value,
       speech: speech.value,
       collapsed: collapsedCards.value,
@@ -281,6 +285,13 @@ export const useAppStore = defineStore('app', () => {
   const sessions = computed(() => allSessions.value.filter(item => !belongsToOtherAccount(item)))
   const meals = computed(() => allMeals.value.filter(item => !belongsToOtherAccount(item)))
   const analyses = computed(() => allAnalyses.value.filter(item => !belongsToOtherAccount(item)))
+  /** 体重按日期倒序；同一天只有一条（录入时覆盖），趋势与列表都读这一份。 */
+  const weighIns = computed(() =>
+    allWeighIns.value
+      .filter(item => !belongsToOtherAccount(item))
+      .slice()
+      .sort((a, b) => b.date.localeCompare(a.date))
+  )
   const plans = computed(() => allPlans.value.filter(item => !belongsToOtherAccount(item)))
   const planHistory = computed(() => allPlanHistory.value.filter(item => !belongsToOtherAccount(item)))
 
@@ -293,7 +304,8 @@ export const useAppStore = defineStore('app', () => {
     return (
       allSessions.value.filter(item => belongsToOtherAccount(item)).length +
       allMeals.value.filter(item => belongsToOtherAccount(item)).length +
-      allAnalyses.value.filter(item => belongsToOtherAccount(item)).length
+      allAnalyses.value.filter(item => belongsToOtherAccount(item)).length +
+      allWeighIns.value.filter(item => belongsToOtherAccount(item)).length
     )
   })
 
@@ -1940,6 +1952,63 @@ export const useAppStore = defineStore('app', () => {
     return collapsedCards.value.includes(id)
   }
 
+  /**
+   * 体重/体成分：同一天再次录入视为修正，覆盖旧值而不是叠加。
+   * 档案里的 weight 只是镜像，历史一律以这里的记录为准。
+   */
+  function addWeighIn(input: {
+    date: string
+    weightKg: number
+    bodyFatPct?: number | null
+    note?: string
+  }): WeighIn | null {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) return null
+    const weightKg = Math.round(input.weightKg * 10) / 10
+    if (!Number.isFinite(weightKg) || weightKg < 20 || weightKg > 400) {
+      showToast({ type: 'error', title: '体重超出范围', message: '请填 20–400 kg 之间的数值', duration: 4000 })
+      return null
+    }
+    const bodyFatPct =
+      input.bodyFatPct == null || !Number.isFinite(input.bodyFatPct)
+        ? undefined
+        : Math.round(input.bodyFatPct * 10) / 10
+    if (bodyFatPct !== undefined && (bodyFatPct < 3 || bodyFatPct > 70)) {
+      showToast({ type: 'error', title: '体脂率超出范围', message: '请填 3–70% 之间的数值，或留空', duration: 4000 })
+      return null
+    }
+    const now = new Date().toISOString()
+    const note = input.note?.trim() || undefined
+    const existing = allWeighIns.value.find(item => !belongsToOtherAccount(item) && item.date === input.date)
+    if (existing) {
+      existing.weightKg = weightKg
+      existing.bodyFatPct = bodyFatPct
+      existing.note = note
+      existing.updatedAt = now
+      persistState()
+      return existing
+    }
+    const entry: WeighIn = {
+      id: newId(),
+      userId: currentUserId(),
+      date: input.date,
+      weightKg,
+      bodyFatPct,
+      note,
+      createdAt: now,
+      clientId: newId()
+    }
+    allWeighIns.value.push(entry)
+    persistState()
+    return entry
+  }
+
+  function removeWeighIn(id: string) {
+    const index = allWeighIns.value.findIndex(item => item.id === id)
+    if (index < 0) return
+    allWeighIns.value.splice(index, 1)
+    persistState()
+  }
+
   function addAnalysis(record: MotionAnalysis) {
     record.clientId = record.clientId ?? record.id
     record._sync = 'pending'
@@ -1982,6 +2051,7 @@ export const useAppStore = defineStore('app', () => {
     allSessions.value = []
     allMeals.value = []
     allAnalyses.value = []
+    allWeighIns.value = []
     allPlans.value = []
     allPlanHistory.value = []
     privacy.value = {
@@ -2031,6 +2101,7 @@ export const useAppStore = defineStore('app', () => {
     meals,
     mealPhotoIds,
     analyses,
+    weighIns,
     privacy,
     speech,
     toasts,
@@ -2078,6 +2149,8 @@ export const useAppStore = defineStore('app', () => {
     toggleCard,
     isCardCollapsed,
     addAnalysis,
+    addWeighIn,
+    removeWeighIn,
     removeAnalysis,
     linkAnalysisToSession,
     queueAnalysisSync,

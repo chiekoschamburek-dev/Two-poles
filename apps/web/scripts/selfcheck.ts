@@ -155,6 +155,8 @@ import { rulesFor } from '@/services/motionRules'
 import { PLANK_TRUNK_DEG } from '@/services/motion-engine/recognition/family'
 import { capFpsToSource, estimateFrameRate, snapFrameRate } from '@/services/motion-engine/pipeline/frameRate'
 import { isoWeekNumber } from '@/utils/time'
+import { latestWeight, recentPoints, weightChange, weightPoints } from '@/services/bodyMetrics'
+import type { WeighIn } from '@/types/domain'
 import {
   MOTION_TEMPLATES,
   findingsTemplates,
@@ -7432,6 +7434,26 @@ ok(
     isoWeekNumber(new Date(2025, 11, 29)) === 1 &&
     isoWeekNumber(new Date(2026, 11, 31)) === 53
 )
+
+// 体重序列：只和“N 天前确实存在的那条”比，不能拿第一次记录当 0。
+const weigh = (date: string, weightKg: number): WeighIn => ({
+  id: date,
+  userId: 'u',
+  date,
+  weightKg,
+  createdAt: `${date}T08:00:00.000Z`
+})
+const weightEntries = [weigh('2026-01-31', 69), weigh('2026-01-01', 70)]
+ok(
+  '体重按日期升序',
+  weightPoints(weightEntries)
+    .map(point => point.date)
+    .join(',') === '2026-01-01,2026-01-31'
+)
+ok('最新体重取日期最大的一条', latestWeight(weightEntries)?.weightKg === 69)
+ok('30 天变化只与更早的记录比', weightChange(weightEntries, 30) === -1)
+ok('没有更早记录时变化为 null', weightChange([weigh('2026-01-31', 69)], 30) === null)
+ok('最近 90 天窗口按最新记录回推', recentPoints([...weightEntries, weigh('2025-10-01', 72)], 90).length === 2)
 
 console.log(`\n通过 ${passed} 项，失败 ${failed} 项`)
 if (failed) process.exitCode = 1
