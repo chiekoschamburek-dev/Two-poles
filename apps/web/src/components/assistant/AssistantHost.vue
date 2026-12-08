@@ -121,6 +121,9 @@
               <Paperclip :size="19" aria-hidden="true" />
             </button>
             <label><input v-model="includeData" type="checkbox" :disabled="busy" /> 参考我的记录</label>
+            <BaseButton v-if="photo && !busy" type="button" variant="secondary" size="sm" @click="openCapture"
+              >记这一餐</BaseButton
+            >
             <BaseButton v-if="busy" type="button" variant="secondary" size="sm" @click="cancel">停止</BaseButton>
             <BaseButton v-else type="submit" size="sm" :icon="ArrowUp" :disabled="!canSend">发送</BaseButton>
           </div>
@@ -132,7 +135,7 @@
     <!-- 主动提醒小卡片：默认不弹，只有规则引擎发现值得说的事才出现 -->
     <Transition name="assistant-bubble">
       <aside
-        v-if="!open && !wellnessModalOpen && bubble"
+        v-if="!open && !wellnessModalOpen && !captureOpen && bubble"
         class="assistant-bubble"
         role="region"
         aria-label="两仪助手主动提醒"
@@ -156,7 +159,7 @@
 
     <!-- 手机/平板没有左侧图标脊，用悬浮按钮进入助手 -->
     <button
-      v-if="!open && !wellnessModalOpen"
+      v-if="!open && !wellnessModalOpen && !captureOpen"
       id="assistant-fab"
       type="button"
       class="assistant-fab"
@@ -169,6 +172,15 @@
       <Bot :size="22" aria-hidden="true" />
       <span v-if="unread" class="fab-badge" aria-hidden="true">{{ unread > 9 ? '9+' : unread }}</span>
     </button>
+
+    <FoodCaptureDialog
+      :open="captureOpen"
+      :date="captureDate"
+      initial-view="capture"
+      :initial-image="captureImage"
+      @close="captureOpen = false"
+      @saved="onMealSaved"
+    />
   </Teleport>
 </template>
 
@@ -177,6 +189,7 @@ import { ArrowUp, Bot, ChevronDown, Image, Paperclip, Sparkles, SquarePen, X } f
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BaseButton from '@/components/common/BaseButton.vue'
+import FoodCaptureDialog from '@/components/meals/FoodCaptureDialog.vue'
 import { useSupplementReminders } from '@/composables/useSupplementReminders'
 import { useAssistantProactive, type ProactiveLink } from '@/composables/useAssistantProactive'
 import { useWellnessDock } from '@/composables/useWellnessDock'
@@ -184,7 +197,9 @@ import { askAssistant, type AssistantContext } from '@/services/assistant'
 import { canUseLlm, usingDefault, type LlmMessage } from '@/services/llm'
 import { syncState } from '@/services/sync'
 import { useAppStore } from '@/stores/app'
+import type { Meal } from '@/types/domain'
 import { prepareModelImage } from '@/utils/modelImage'
+import { toISODate } from '@/utils/time'
 
 const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ (e: 'close'): void; (e: 'open'): void }>()
@@ -407,6 +422,32 @@ function scrollToLatest(force = false) {
     const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 140
     if (force || nearBottom) el.scrollTop = el.scrollHeight
   })
+}
+
+const captureOpen = ref(false)
+const captureDate = ref('')
+const captureImage = computed(() => (photo.value ? { dataUrl: photo.value.url } : null))
+
+/** 把附件交给饮食识别弹窗：同意、候选、确认、落库都复用现成流程 */
+function openCapture() {
+  if (!photo.value) return
+  captureDate.value = toISODate(new Date())
+  captureOpen.value = true
+  // 助手面板的 z-index 高于弹窗 backdrop，先收起，避免盖住识别界面
+  emit('close')
+}
+
+function onMealSaved(meal: Meal) {
+  captureOpen.value = false
+  photo.value = null
+  messages.value.push({
+    id: ++messageId,
+    role: 'assistant',
+    text: `已记入 ${meal.time} 的饮食记录（${meal.items.length} 项），可在「饮食」页继续修改。`,
+    at: Date.now(),
+    owner: owner.value
+  })
+  scrollToLatest(true)
 }
 
 /** 同一目的地只留一个按钮：三条饮食结论不必出现三个「看饮食」 */

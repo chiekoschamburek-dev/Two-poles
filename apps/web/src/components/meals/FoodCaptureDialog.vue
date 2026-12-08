@@ -66,6 +66,14 @@
                 </div>
               </div>
 
+              <div v-if="pendingImage" class="pending">
+                <img :src="pendingImage" alt="待识别的食物照片" class="pending-img" />
+                <div class="pending-actions">
+                  <BaseButton size="lg" :disabled="blocked" @click="analyzePending">识别这张照片</BaseButton>
+                  <button type="button" class="text-btn" @click="clearPending">换一张</button>
+                </div>
+              </div>
+
               <div v-else-if="mode" class="capture-actions">
                 <BaseButton size="lg" :icon="Camera" :disabled="blocked" @click="startCamera">拍照</BaseButton>
                 <BaseButton variant="secondary" size="lg" :icon="Image" :disabled="blocked" @click="pickFile"
@@ -73,7 +81,7 @@
                 >
               </div>
 
-              <p v-if="mode === 'cloud' && !consent" class="fine center">勾选上面的说明后才能拍照或选图。</p>
+              <p v-if="mode === 'cloud' && !consent" class="fine center">勾选上面的说明后才能识别。</p>
 
               <p v-if="cameraError" class="alert" role="alert">
                 {{ cameraError }}
@@ -379,6 +387,8 @@ const props = defineProps<{
   initialView: 'capture' | 'manual'
   /** 从"早餐 / 午餐 / 晚餐"某一格点进来时指定餐次；不传则按当前时间推断 */
   initialMealType?: MealType | null
+  /** 外部已经准备好的一张图（例如助手附件）：打开后先展示，确认同意后直接识别 */
+  initialImage?: { dataUrl: string } | null
 }>()
 
 const emit = defineEmits<{
@@ -393,6 +403,8 @@ const view = ref<View>('capture')
 const statusLoading = ref(false)
 const mode = ref<RecognitionProvider | null>(null)
 const consent = ref(false)
+/** 外部传入、等待确认后识别的图片（助手附件）；为空时走拍照/选图 */
+const pendingImage = ref('')
 const cameraActive = ref(false)
 const cameraError = ref('')
 const analysisError = ref('')
@@ -515,6 +527,7 @@ function cleanup() {
   stopCamera()
   // 关闭即释放这次识别的照片与结果，不在内存里继续留着
   prepared.value = ''
+  pendingImage.value = ''
   originalPhoto.value = null
   items.value = []
   recognized.value = null
@@ -543,6 +556,7 @@ function reset() {
   formError.value = ''
   saving.value = false
   recognized.value = null
+  pendingImage.value = props.initialView === 'manual' ? '' : (props.initialImage?.dataUrl ?? '')
   const at = new Date()
   mealTime.value = clockTime(at)
   mealType.value = props.initialMealType ?? inferMealType(at)
@@ -691,6 +705,16 @@ function pickFile() {
   fileEl.value?.click()
 }
 
+/** 识别外部带进来的那张图（已由助手压缩成 data URL） */
+function analyzePending() {
+  if (blocked.value || !pendingImage.value) return
+  void analyze(pendingImage.value)
+}
+
+function clearPending() {
+  pendingImage.value = ''
+}
+
 async function onFile(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
@@ -699,6 +723,7 @@ async function onFile(event: Event) {
   const session = ++runId
   originalPhoto.value = file
   prepared.value = ''
+  pendingImage.value = ''
   analysisError.value = ''
   warnings.value = []
   recognized.value = null
@@ -1182,6 +1207,22 @@ async function save() {
 .capture-actions :deep(button) {
   flex: 1;
   min-width: 160px;
+}
+.pending {
+  display: grid;
+  gap: 10px;
+}
+.pending-img {
+  width: 100%;
+  max-height: 240px;
+  object-fit: contain;
+  border-radius: var(--radius-lg);
+  background: var(--surface-field);
+}
+.pending-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 .camera {
   display: grid;
