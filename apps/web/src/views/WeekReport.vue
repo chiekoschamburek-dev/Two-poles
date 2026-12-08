@@ -73,6 +73,12 @@
           >
         </div>
         <p class="axis-note">出现次数按记录条目累计，不代表分量或营养摄入量。</p>
+        <div v-if="weekIntake.estimated" class="intake">
+          <span class="micro">本周估算摄入</span>
+          <strong class="intake-num">{{ weekIntakeRange.low }}–{{ weekIntakeRange.high }}</strong>
+          <span class="intake-unit">kcal</span>
+          <p class="intake-note">{{ intakeNoteText }}</p>
+        </div>
       </BaseCard>
     </div>
 
@@ -154,6 +160,7 @@ import type { TrainingSession, WeeklyReport } from '@/types/domain'
 import { FOOD_CATEGORIES } from '@/services/mealRules'
 import { WEEK_LABELS, buildWeeklyReport, loadOf, plannedDatesOf, weekDates, weekStart } from '@/services/weekRules'
 import { isoWeekNumber, toISODate } from '@/utils/time'
+import { displayRange, intakeNote, summarizeIntake } from '@/services/nutritionSummary'
 import { useToday } from '@/composables/useToday'
 import { syncState } from '@/services/sync'
 import { weekly as fetchWeeklyReport } from '@/services/api/reports'
@@ -224,6 +231,16 @@ watch(
   { immediate: true }
 )
 
+/** 本周摄入区间：只统计能算的条目，算不全就说明，不当成总热量 */
+const weekIntake = computed(() => {
+  const iso = days.value.map(toISODate)
+  return summarizeIntake(
+    store.meals.filter(meal => iso.includes(meal.date)),
+    store.unitGrams
+  )
+})
+const weekIntakeRange = computed(() => displayRange(weekIntake.value))
+const intakeNoteText = computed(() => intakeNote(weekIntake.value))
 const report = computed<ReportView>(() => {
   if (remoteReport.value) return remoteReport.value
   // 计划日取计划条目：与 /reports/weekly 同口径，联网与离线不会给出两个覆盖率
@@ -584,6 +601,37 @@ function goToday() {
 .axis-note {
   margin: auto 0 0;
   padding: 10px 20px 13px;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--color-text-muted);
+}
+
+/* 摄入区间：数字是主角，说明文字留在下面，避免被当成"本周总热量" */
+.intake {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0 20px 14px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--color-neutral-soft);
+}
+.intake-num {
+  font-family: var(--font-num);
+  font-size: 22px;
+  line-height: 1;
+  letter-spacing: var(--tracking-tight);
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+.intake-unit {
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+.intake-note {
+  flex-basis: 100%;
+  margin: 6px 0 0;
   font-size: 11px;
   line-height: 1.6;
   color: var(--color-text-muted);

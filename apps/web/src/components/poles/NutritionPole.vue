@@ -22,6 +22,10 @@
           · 还缺 {{ dayFacts.missing.length }} 类</template
         ><template v-else> · 八类都出现过</template>
       </p>
+      <p v-if="todayIntake.estimated" class="lead-energy">
+        估算 <em>{{ todayIntakeRange.low }}–{{ todayIntakeRange.high }}</em
+        ><span class="unit">kcal</span><small v-if="todayIntake.incomplete">· 不完整</small>
+      </p>
     </template>
 
     <template #actions>
@@ -263,6 +267,8 @@ import { useAppStore } from '@/stores/app'
 import type { DayFacts } from '@/services/bridgeRules'
 import { FOOD_CATEGORIES, MEAL_SLOTS, mealTypeLabel, summarizeDay } from '@/services/mealRules'
 import { buildWeeklyReport, WEEK_LABELS, weekDates, weekStart, allPlannedDates } from '@/services/weekRules'
+import { useToday } from '@/composables/useToday'
+import { displayRange, summarizeIntake } from '@/services/nutritionSummary'
 import { shortDate, toISODate } from '@/utils/time'
 import { hydrateMealThumbs } from '@/services/mealThumbs'
 import type { Meal, MealType } from '@/types/domain'
@@ -290,8 +296,7 @@ watch(
   },
   { immediate: true }
 )
-const now = new Date()
-const today = toISODate(now)
+const { now, today } = useToday()
 const tab = ref<View>('today')
 
 const tabs = [
@@ -300,21 +305,30 @@ const tabs = [
   { id: 'log', label: '记录' }
 ]
 
-const summary = computed(() => summarizeDay(store.meals, today))
+const summary = computed(() => summarizeDay(store.meals, today.value))
 const dayFacts = computed(() => ({
-  recordedSlots: new Set(store.meals.filter(m => m.date === today && m.mealType !== 'snack').map(m => m.mealType)).size,
+  recordedSlots: new Set(store.meals.filter(m => m.date === today.value && m.mealType !== 'snack').map(m => m.mealType))
+    .size,
   coverage: summary.value.coverage,
   missing: summary.value.missing,
   snackCount: summary.value.snackCount
 }))
+/** 今日摄入区间：只统计能算的条目，算不全就标明不完整 */
+const todayIntake = computed(() =>
+  summarizeIntake(
+    store.meals.filter(m => m.date === today.value),
+    store.unitGrams
+  )
+)
+const todayIntakeRange = computed(() => displayRange(todayIntake.value))
 const records = computed(() =>
   store.meals
-    .filter(m => m.date === today)
+    .filter(m => m.date === today.value)
     .slice()
     .sort((a, b) => a.time.localeCompare(b.time) || a.createdAt.localeCompare(b.createdAt))
 )
 
-const kicker = computed(() => `${shortDate(now)} · ${store.userProfile?.cyclePhase ? '周期营养' : '饮食结构'}`)
+const kicker = computed(() => `${shortDate(now.value)} · ${store.userProfile?.cyclePhase ? '周期营养' : '饮食结构'}`)
 
 const mealChip = computed(() => `${dayFacts.value.recordedSlots} / 3 餐`)
 const mealChipTone = computed<'' | 'ok' | 'part'>(() => {
@@ -346,18 +360,18 @@ const coverageRows = computed(() =>
 )
 
 const weekReport = computed(() =>
-  buildWeeklyReport(store.sessions, store.meals, now, {
+  buildWeeklyReport(store.sessions, store.meals, now.value, {
     plannedDates: allPlannedDates([...store.planHistory, ...store.plans])
   })
 )
 const weekCells = computed(() =>
-  weekDates(weekStart(now)).map(d => {
+  weekDates(weekStart(now.value)).map(d => {
     const iso = toISODate(d)
     const dayMeals = store.meals.filter(m => m.date === iso)
     return {
       iso,
       day: d.getDate(),
-      isToday: iso === today,
+      isToday: iso === today.value,
       meals: dayMeals.length
     }
   })
@@ -436,6 +450,27 @@ function weekLabel(iso: string) {
 .panel {
   display: grid;
   gap: 10px;
+}
+/* 摄入区间：数字用等宽体，与“已记录 N/3 餐”同一行时也不会跳 */
+.lead-energy {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+.lead-energy em {
+  font-family: var(--font-num);
+  font-style: normal;
+  font-size: 16px;
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+.lead-energy small {
+  font-size: 11px;
+  color: var(--color-caution);
 }
 .block {
   min-width: 0;

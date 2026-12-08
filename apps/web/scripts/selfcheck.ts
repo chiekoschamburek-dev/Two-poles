@@ -157,7 +157,8 @@ import { capFpsToSource, estimateFrameRate, snapFrameRate } from '@/services/mot
 import { isoWeekNumber } from '@/utils/time'
 import { latestWeight, recentPoints, weightChange, weightPoints } from '@/services/bodyMetrics'
 import { mergeBackup, parseBackup } from '@/services/backup'
-import type { WeighIn } from '@/types/domain'
+import { displayRange, intakeNote, summarizeIntake, summarizeMeal } from '@/services/nutritionSummary'
+import type { Meal, WeighIn } from '@/types/domain'
 import {
   MOTION_TEMPLATES,
   findingsTemplates,
@@ -7532,6 +7533,56 @@ const replacedBackup = mergeBackup(
   'replace'
 )
 ok('整体替换保留备份内容', replacedBackup.incoming.sessions.length === 1 && replacedBackup.incoming.profile?.age === 30)
+
+// 摄入汇总：没份量/未收录/单位不可换算都不计入，且必须标“不完整”，不能当 0。
+const intakeMeal = (items: { foodName: string; portionSize?: number; portionUnit?: string }[]): Meal => ({
+  id: 'm1',
+  userId: 'u',
+  date: '2026-03-01',
+  mealType: 'lunch',
+  time: '12:00',
+  completeness: 'partial',
+  analyzed: false,
+  createdAt: '2026-03-01T12:00:00.000Z',
+  items: items.map((item, index) => ({
+    id: `i${index}`,
+    mealId: 'm1',
+    foodId: '',
+    category: '谷薯类',
+    confirmed: true,
+    ...item
+  }))
+})
+const rice = summarizeMeal(intakeMeal([{ foodName: '米饭', portionSize: 2, portionUnit: '碗' }]))
+ok('按份量折算热量区间', rice.estimated === 1 && rice.low > 0 && rice.high > rice.low)
+ok('份量齐全时不算不完整', rice.incomplete === false && intakeNote(rice).includes('折算'))
+const noPortion = summarizeMeal(intakeMeal([{ foodName: '米饭' }]))
+ok('缺份量不计入且标不完整', noPortion.estimated === 0 && noPortion.missingPortion === 1 && noPortion.incomplete)
+ok('没有可估算条目时说明原因', intakeNote(noPortion).includes('都无法估算'))
+const unknownFood = summarizeMeal(intakeMeal([{ foodName: '不存在的菜', portionSize: 1, portionUnit: '份' }]))
+ok('未收录的条目不参与估算', unknownFood.estimated === 0 && unknownFood.unestimated === 1)
+const badUnit = summarizeMeal(intakeMeal([{ foodName: '米饭', portionSize: 1, portionUnit: '勺' }]))
+ok('单位不可换算时不计入', badUnit.estimated === 0 && badUnit.unestimated === 1)
+const mixedIntake = summarizeMeal(
+  intakeMeal([
+    { foodName: '米饭', portionSize: 1, portionUnit: '碗' },
+    { foodName: '米饭', portionSize: 1, portionUnit: '勺' }
+  ])
+)
+ok(
+  '部分条目算出来时整体标不完整',
+  mixedIntake.estimated === 1 && mixedIntake.incomplete && intakeNote(mixedIntake).includes('不是当天总热量')
+)
+ok('空记录不当成 0', summarizeIntake([]).empty && intakeNote(summarizeIntake([])).includes('未记录不等于没吃'))
+ok(
+  '展示区间取整到 10',
+  displayRange({ ...rice, low: 123, high: 456 }).low === 120 && displayRange({ ...rice, high: 456 }).high === 460
+)
+const oneBowl = summarizeMeal(intakeMeal([{ foodName: '米饭', portionSize: 1, portionUnit: '碗' }]))
+const customGrams = summarizeIntake([intakeMeal([{ foodName: '米饭', portionSize: 1, portionUnit: '碗' }])], {
+  '米饭|碗': 300
+})
+ok('本机单位换算会改变估算', customGrams.high > oneBowl.high)
 
 console.log(`\n通过 ${passed} 项，失败 ${failed} 项`)
 if (failed) process.exitCode = 1
