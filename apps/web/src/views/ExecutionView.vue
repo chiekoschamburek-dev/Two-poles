@@ -197,10 +197,10 @@
           <button
             type="button"
             class="chip calib-chip"
-            :disabled="calibrating || !counter || finished || status !== 'playing'"
-            @click="runCalibrate"
+            :disabled="!counter || finished || status !== 'playing'"
+            @click="calibrating ? cancelCalibrate() : runCalibrate()"
           >
-            {{ calibrating ? '校准中…' : counter ? '校准机位' : live ? '无计数规则' : '摄像头未开启' }}
+            {{ calibrating ? '取消校准' : counter ? '校准机位' : live ? '无计数规则' : '摄像头未开启' }}
           </button>
         </div>
         <div class="manual-count-buttons">
@@ -406,10 +406,10 @@
                 </div>
                 <button
                   class="cam-calib"
-                  :disabled="calibrating || !counter || finished || status !== 'playing'"
-                  @click="runCalibrate"
+                  :disabled="!counter || finished || status !== 'playing'"
+                  @click="calibrating ? cancelCalibrate() : runCalibrate()"
                 >
-                  {{ calibrating ? '校准中…' : counter ? '校准机位' : '该动作无计数规则' }}
+                  {{ calibrating ? '取消校准' : counter ? '校准机位' : '该动作无计数规则' }}
                 </button>
               </template>
             </div>
@@ -574,7 +574,7 @@ import { useAppStore } from '@/stores/app'
 import { usePoseCamera, type PoseSample } from '@/composables/usePoseCamera'
 import { useRepCounter } from '@/composables/useRepCounter'
 import { useMotionSession } from '@/composables/useMotionSession'
-import { configForName } from '@/services/motionConfig'
+import { configForName, DEFAULT_CALIBRATION } from '@/services/motionConfig'
 import { useSpeech } from '@/composables/useSpeech'
 import { useStepCounter } from '@/composables/useStepCounter'
 import { useWakeLock } from '@/composables/useWakeLock'
@@ -737,6 +737,10 @@ function jointSample(sample: PoseSample | null) {
   return { angle: sample.elbowAngle, visibility: sample.elbowVisibility, side: sample.elbowSide }
 }
 const calibrating = ref(false)
+/** 摄像头进入计次动作后，首次检测到全身关键点前暂不开表、不报错为「遮挡」 */
+const awaitingFraming = ref(false)
+let calibrationRunId = 0
+let calibrationCancelled = false
 /** session-RPE 量表含 0 档：0 表示几乎不费力 */
 const RPE_SCALE = Array.from({ length: 11 }, (_, i) => i)
 const cameraRule = computed(() =>
@@ -767,36 +771,64 @@ function buildCounter() {
   if (!c) return null
   cameraCountOffset = reps.value
   countingSide = null
-  c.reset('已就绪：先校准机位，或直接在起始姿势下开始')
+  c.reset('已就绪：请退后至全身入镜，保持起始姿势即可自动计数（校准机位可选）')
   return c
 }
 
+function cancelCalibrate(quiet = false) {
+  if (!calibrating.value) return
+  calibrationCancelled = true
+  calibrating.value = false
+  const text = awaitingFraming.value
+    ? '请退后至全身入镜，保持起始姿势即可自动开始'
+    : '已取消校准，保持起始姿势即可自动计数'
+  counter.value?.interrupt(text)
+  if (!quiet) message.value = text
+}
+
 async function runCalibrate() {
+  if (calibrating.value) return
+  const runId = ++calibrationRunId
+  calibrationCancelled = false
   calibrating.value = true
+  speak('请退后至全身入镜，保持起始姿势')
   try {
     await calibratePose()
   } finally {
-    calibrating.value = false
+    if (runId === calibrationRunId) calibrating.value = false
   }
 }
 
 async function calibratePose() {
   const c = counter.value
   if (!c || !live.value) return
-  const ok = await c.calibrate(() => {
-    const sample = pose.sample.value
-    const joint = jointSample(sample)
-    return joint.angle === null || !sample
-      ? null
-      : { angle: joint.angle, visibility: joint.visibility, timestamp: sample.timestamp }
-  })
-  if (c !== counter.value) return
+  const ok = await c.calibrate(
+    () => {
+      const sample = pose.sample.value
+      const joint = jointSample(sample)
+      return joint.angle === null || !sample
+        ? null
+        : { angle: joint.angle, visibility: joint.visibility, timestamp: sample.timestamp }
+    },
+    DEFAULT_CALIBRATION.windowMs,
+    {
+      waitTimeoutMs: DEFAULT_CALIBRATION.waitTimeoutMs,
+      settleMs: DEFAULT_CALIBRATION.readySettleMs
+    }
+  )
+  if (calibrationCancelled || c !== counter.value) return
+  if (ok) {
+    clearAwaitingFraming()
+    speak('校准完成')
+  } else {
+    speak('校准未完成')
+  }
   store.showToast({
     type: ok ? 'success' : 'warning',
     title: ok ? '机位已校准' : '校准未完成',
     message: ok
       ? `阈值按你的起始姿势（${c.calibratedNeutral.value}°）设定，不是通用标准姿势判定`
-      : '请让侧面全身完整入镜、光线稳定后重试',
+      : (c.gate.value ?? '请让侧面全身完整入镜、光线稳定后重试'),
     duration: 3500
   })
 }
@@ -824,6 +856,16 @@ const clockStop = (clock: WallClock, now: number = Date.now()) => {
 const clockReset = (clock: WallClock) => {
   clock.accum = 0
   clock.anchor = 0
+}
+function beginActiveClocks() {
+  if (status.value !== 'playing' || paused.value) return
+  clockStart(sessionClock)
+  clockStart(setClock)
+}
+function clearAwaitingFraming() {
+  if (!awaitingFraming.value) return
+  awaitingFraming.value = false
+  beginActiveClocks()
 }
 
 /** 整次跟练已用时长：playing 与 resting 都走 */
@@ -894,6 +936,8 @@ function useCameraCounting() {
 
 function stopCamera() {
   if (!camRequested.value) return
+  cancelCalibrate(true)
+  awaitingFraming.value = false
   camRequested.value = false
   pose.stop()
   pose.errorMessage.value = ''
@@ -1065,7 +1109,7 @@ const durationLabel = computed(() => {
 })
 const jointLabel = computed(() => (camJoint.value === 'knee' ? '膝角' : camJoint.value === 'hip' ? '髋角' : '肘角'))
 
-const stageMessage = computed(() => message.value)
+const stageMessage = computed(() => (calibrating.value ? (counter.value?.gate.value ?? '校准中…') : message.value))
 const shownConfidence = computed(() => (live.value ? displayAngles.value.visibility : confidence.value))
 const confidenceLevel = computed(() => getConfidenceLevel(shownConfidence.value))
 const confidenceClass = computed(() => confidenceLevel.value.level)
@@ -1135,11 +1179,13 @@ const countingHint = computed(() => {
       : '该动作暂无摄像头自动计数规则，请每完成一次点 +1。'
   if (camErrored.value) return '摄像头不可用，次数不会自动增加；请重试或切换手动计数。'
   if (!live.value) return '正在等待摄像头与姿态模型，准备好前不会自动增加次数。'
-  if (calibrating.value) return '机位校准中，已有次数保留，计数暂停。'
+  if (calibrating.value) return counter.value?.gate.value ?? '机位校准中，已有次数保留，计数暂停。'
+  if (awaitingFraming.value) return '请退后至全身入镜，保持起始姿势即可自动开始计数（校准机位可选）。'
   return counter.value?.gate.value ?? '摄像头计数中：起始姿势 → 动作末端 → 返回起始姿势，记为一次。'
 })
 
 function useManualCounting() {
+  clearAwaitingFraming()
   countMode.value = 'manual'
   counter.value?.interrupt()
   message.value = '每完成一次动作，点 +1 记一次'
@@ -1147,6 +1193,7 @@ function useManualCounting() {
 
 function changeManualCount(delta: number) {
   if (!canCount.value) return
+  clearAwaitingFraming()
   const next = Math.max(0, Math.min(exercise.value.repsPerSet, reps.value + delta))
   if (next === reps.value) return
   if (countMode.value === 'camera') manualCorrections.value++
@@ -1176,6 +1223,14 @@ watch(
       : c.feed(sampleJoint.angle, sampleJoint.visibility, sample.timestamp).counted
     const sessionFindings = session.value?.findings.value ?? []
     liveFinding.value = sessionFindings.length ? sessionFindings[sessionFindings.length - 1] : null
+    if (awaitingFraming.value) {
+      if (c.phase.value === 'occluded') {
+        phase.value = 'ready'
+        message.value = '请退后至全身入镜，保持起始姿势即可自动开始'
+        return
+      }
+      clearAwaitingFraming()
+    }
     // 不在这里写响应式值：UI 由 syncPoseDisplay 按 4 Hz 统一落盘，
     // 否则每次推理（15–30 Hz）都会触发一次整页重渲染
     lastJointVisibility = sampleJoint.visibility
@@ -1329,6 +1384,7 @@ function finishSet() {
 
 function startNextSet() {
   disarmSkip()
+  awaitingFraming.value = false
   clockStop(restClock)
   clockReset(restClock)
   clockReset(setClock)
@@ -1445,6 +1501,7 @@ function toggleEdit() {
 
 function applyCorrection() {
   if (!Number.isFinite(editValue.value) || !canCount.value) return
+  clearAwaitingFraming()
   const next = Math.round(Math.max(0, Math.min(editValue.value, exercise.value.repsPerSet)))
   if (next !== reps.value) manualCorrections.value++
   reps.value = next
@@ -1467,9 +1524,14 @@ function togglePause() {
     clockStop(setClock)
     clockStop(restClock)
   } else {
-    clockStart(sessionClock)
-    if (status.value === 'playing') clockStart(setClock)
-    else if (status.value === 'resting') clockStart(restClock)
+    if (status.value === 'playing') {
+      if (!awaitingFraming.value) beginActiveClocks()
+    } else if (status.value === 'resting') {
+      clockStart(sessionClock)
+      clockStart(restClock)
+    } else {
+      clockStart(sessionClock)
+    }
   }
   counter.value?.interrupt(paused.value ? '已暂停计数' : '请回到起始姿势后继续')
   message.value = paused.value ? '已暂停' : '继续训练'
@@ -1556,8 +1618,6 @@ function restart() {
   clockReset(sessionClock)
   clockReset(setClock)
   clockReset(restClock)
-  clockStart(sessionClock)
-  clockStart(setClock)
   displayAngles.value = { knee: null, hip: null, elbow: null, visibility: 0 }
   lastJointVisibility = 0
   confidenceSum = 0
@@ -1569,6 +1629,9 @@ function restart() {
   cameraUsed.value = live.value
   countMode.value = live.value && cameraRule.value ? 'camera' : 'manual'
   calibrating.value = false
+  const waitCameraFraming = live.value && isRepsMode.value && !!cameraRule.value && countMode.value === 'camera'
+  awaitingFraming.value = waitCameraFraming
+  if (!waitCameraFraming) beginActiveClocks()
   restLeft.value = Math.ceil(exercise.value.restDuration / 1000)
   restFiveSaid = false
   holdFiveSaid = false
@@ -1579,8 +1642,13 @@ function restart() {
   stepCounter.stop(false)
   disarmSkip()
   // 摄像头是独立开关：切动作/重开不关摄像头，只按新动作重建计数规则
-  if (live.value) buildCounter()
-  else {
+  if (live.value) {
+    buildCounter()
+    if (waitCameraFraming) {
+      phase.value = 'ready'
+      message.value = '请退后至全身入镜，保持起始姿势即可自动开始'
+    }
+  } else {
     counter.value?.interrupt()
     counter.value = null
   }
@@ -1639,6 +1707,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   document.removeEventListener('visibilitychange', onDocumentVisibilityChange)
+  cancelCalibrate(true)
   counter.value?.interrupt()
   stopTicker()
   cancelAnimationFrame(tweenRaf)

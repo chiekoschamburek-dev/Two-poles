@@ -22,6 +22,10 @@ export interface RepTiming {
 
 export interface CalibrationConfig {
   windowMs: number
+  /** 点击校准后最多等待用户退后入镜的时长（ms） */
+  waitTimeoutMs: number
+  /** 检测到有效关键点并持续稳定该时长（ms）后，再开始正式采样 */
+  readySettleMs: number
   pollMs: number
   minSamples: number
   /** 校准姿势离行程末端太近时拒绝，取 max(bottomGuardDeg, hysteresis × hysteresisGuardFactor) */
@@ -56,6 +60,8 @@ export interface MotionExerciseConfig {
 
 const DEFAULT_CALIBRATION: CalibrationConfig = {
   windowMs: 900,
+  waitTimeoutMs: 12000,
+  readySettleMs: 600,
   pollMs: 60,
   minSamples: 4,
   bottomGuardDeg: 20,

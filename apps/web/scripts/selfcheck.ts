@@ -2648,6 +2648,32 @@ const stalledCalibration = await pauseCounter.counter.calibrate(
 ok('冻结画面不能靠重复采样通过机位校准', !stalledCalibration)
 const failedStart = await pauseCounter.counter.calibrate(() => ({ angle: 55, visibility: 0.95 }), 300)
 ok('在动作末端校准不会生成失效阈值', !failedStart && pauseCounter.counter.calibratedNeutral.value === 165)
+let delayedPoll = 0
+const delayedCalibration = await pauseCounter.counter.calibrate(
+  () => {
+    delayedPoll++
+    if (delayedPoll <= 3) return delayedPoll === 2 ? { angle: 162, visibility: 0.1, timestamp: delayedPoll } : null
+    return { angle: 162, visibility: 0.95, timestamp: delayedPoll }
+  },
+  300,
+  { waitTimeoutMs: 700, settleMs: 120 }
+)
+ok('点击校准后先退后入镜仍可完成机位校准', delayedCalibration && pauseCounter.counter.calibratedNeutral.value === 162)
+const timedOutCalibration = await pauseCounter.counter.calibrate(() => null, 300, {
+  waitTimeoutMs: 200,
+  settleMs: 60
+})
+ok('等待入镜超时不会覆盖已有校准中性位', !timedOutCalibration && pauseCounter.counter.calibratedNeutral.value === 162)
+const cancelTimer = setTimeout(() => pauseCounter.counter.interrupt('已取消校准'), 80)
+const cancelledCalibration = await pauseCounter.counter.calibrate(() => null, 300, {
+  waitTimeoutMs: 1200,
+  settleMs: 120
+})
+clearTimeout(cancelTimer)
+ok(
+  '等待入镜期间取消校准会立即退出并保留计数',
+  !cancelledCalibration && pauseCounter.counter.count.value === calibratedCount
+)
 const visibleRight = body({
   11: { x: 0.4, y: 0.2, visibility: 0.2 },
   13: { x: 0.4, y: 0.4, visibility: 0.2 },
