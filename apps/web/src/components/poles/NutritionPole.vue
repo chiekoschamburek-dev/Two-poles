@@ -22,7 +22,6 @@
           · 还缺 {{ dayFacts.missing.length }} 类</template
         ><template v-else> · 八类都出现过</template>
       </p>
-      <p v-else>拍一张或手动补录；只记录结构与类别，不评价吃法。</p>
     </template>
 
     <template #actions>

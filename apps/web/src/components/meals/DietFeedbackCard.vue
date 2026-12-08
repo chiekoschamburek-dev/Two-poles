@@ -35,10 +35,6 @@
           </div>
         </li>
       </ul>
-      <p class="df-fine">
-        只按当天已记条目的类别结构提示，不判断份量与营养素，也不作营养建议；当天正餐记不满
-        {{ summaryMinMeals }} 餐不给全天结论。规则版本 {{ DIET_RULE_VERSION }}。
-      </p>
     </div>
   </BaseCard>
 </template>
@@ -54,15 +50,13 @@ import { Apple, ChevronDown, Cookie, Egg, Salad, Wheat } from 'lucide-vue-next'
 import BaseCard from '@/components/common/BaseCard.vue'
 import { useAppStore } from '@/stores/app'
 import { useDietFeedback } from '@/composables/useDietFeedback'
-import { DIET_RULE_VERSION, DIET_THRESHOLDS, type DietRuleId } from '@/services/dietFeedbackRules'
+import type { DietRuleId } from '@/services/dietFeedbackRules'
 import { meetsImmediateGate } from '@/services/dietFeedbackRules'
 
 const CARD_ID = 'diet-feedback'
 
 const store = useAppStore()
 const { items, facts, settings, dismissToday } = useDietFeedback()
-
-const summaryMinMeals = DIET_THRESHOLDS.summaryMinMeals
 
 const collapsed = computed(() => store.isCardCollapsed(CARD_ID))
 /** 功能关掉或还没记到门槛就不渲染：不占位，也不给「一片空白」的疑惑 */
@@ -231,12 +225,5 @@ function onDismiss() {
 .df-basis {
   font-size: 12px;
   color: var(--color-text-muted);
-}
-.df-fine {
-  font-size: 11px;
-  color: var(--color-text-muted);
-  margin: 14px 0 0;
-  padding-top: 10px;
-  border-top: 1px solid var(--color-divider);
 }
 </style>

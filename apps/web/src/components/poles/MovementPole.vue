@@ -22,7 +22,7 @@
         {{ timeline.length }} 段 · {{ venueLabel }} · {{ equipLabel
         }}<template v-if="restrictLabel"> · 避开{{ restrictLabel }}</template>
       </p>
-      <p v-else>{{ notice.gateNote || '不安排训练，也不影响后续；有活动就记录一笔。' }}</p>
+      <p v-else-if="notice.gateNote">{{ notice.gateNote }}</p>
     </template>
 
     <template #actions>
@@ -71,7 +71,7 @@
           <span class="empty-ic"><Moon :size="17" /></span>
           <div>
             <strong>{{ notice.gateNote ? '这次没有自动推荐' : '今天没有安排训练' }}</strong>
-            <p>{{ notice.gateNote || '这一天不安排训练，也不影响后续计划。想动一动就随手记一笔。' }}</p>
+            <p v-if="notice.gateNote">{{ notice.gateNote }}</p>
           </div>
         </div>
 

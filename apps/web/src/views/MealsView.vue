@@ -226,9 +226,6 @@
           </h2>
         </div>
       </div>
-      <p class="tl-note">
-        把已记录的餐次与训练按时间排在一起，只作个人复盘；不判断进食时机是否合适，也不给竞技营养结论。
-      </p>
       <ul class="tl">
         <li v-for="e in timeline" :key="e.key" :class="e.kind">
           <span class="tl-time">{{ e.time }}</span>
@@ -1411,12 +1408,6 @@ function onEditSave(meal: Meal, value: { time: string; items: MealDraft[] }) {
   margin-top: 3px;
   line-height: 1.6;
 }
-.tl-note {
-  font-size: 12px;
-  color: var(--color-text-muted);
-  margin: 6px 18px 0;
-  line-height: 1.65;
-}
 
 @media (max-width: 1099px) {
   .coverage-band {
@@ -1500,9 +1491,6 @@ function onEditSave(meal: Meal, value: { time: string; items: MealDraft[] }) {
   }
   .tl {
     padding: 10px 14px 14px;
-  }
-  .tl-note {
-    margin: 6px 14px 0;
   }
 }
 </style>

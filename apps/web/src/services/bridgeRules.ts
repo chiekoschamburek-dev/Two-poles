@@ -84,7 +84,6 @@ export interface BridgeSignal {
 export const BRIDGE_LIMITS = [
   '运动与饮食只做同期对照：同一天出现不代表因果。',
   '未记录不等于没发生：餐食没记不代表没吃，训练没记不代表没练。',
-  '类别覆盖不等于营养摄入：不判断份量、烹调方式与油盐糖。',
   '负荷只在有 RPE 与时长时计算；缺一项就留空，不按 0 补齐。',
   '这里没有营养处方，也不会根据训练记录建议加量或减量。'
 ]
@@ -239,7 +238,7 @@ export function buildBridgeSignals(day: DayFacts, week: WeekFacts): BridgeSignal
       tone: 'nutrition',
       kind: 'week',
       title: `本周 ${week.sessionDays} 天有训练记录，餐食一次还没记`,
-      detail: '这周的两仪目前只有运动一极；餐食记录只统计类别，不评价吃法。',
+      detail: '这周的两仪目前只有运动一极。',
       action: { label: '去记一餐', target: 'nutrition' }
     })
   } else if (week.mealDays > 0 && week.sessionDays === 0) {
