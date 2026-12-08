@@ -65,7 +65,9 @@ function run<T>(db: IDBDatabase, mode: IDBTransactionMode, fn: (store: IDBObject
     const tx = db.transaction(STORE_NAME, mode)
     const request = fn(tx.objectStore(STORE_NAME))
     let value: T
-    request.onsuccess = () => { value = request.result }
+    request.onsuccess = () => {
+      value = request.result
+    }
     request.onerror = () => reject(request.error)
     tx.oncomplete = () => resolve(value)
     tx.onabort = () => reject(tx.error)
@@ -97,14 +99,22 @@ export function buildSeriesRecord(input: {
   kinematics?: MotionKinematics
 }): MotionSeriesRecord {
   const order = [
-    ['shoulder', 'left'], ['shoulder', 'right'],
-    ['elbow', 'left'], ['elbow', 'right'],
-    ['wrist', 'left'], ['wrist', 'right'],
-    ['hip', 'left'], ['hip', 'right'],
-    ['knee', 'left'], ['knee', 'right'],
-    ['ankle', 'left'], ['ankle', 'right'],
-    ['heel', 'left'], ['heel', 'right'],
-    ['toe', 'left'], ['toe', 'right']
+    ['shoulder', 'left'],
+    ['shoulder', 'right'],
+    ['elbow', 'left'],
+    ['elbow', 'right'],
+    ['wrist', 'left'],
+    ['wrist', 'right'],
+    ['hip', 'left'],
+    ['hip', 'right'],
+    ['knee', 'left'],
+    ['knee', 'right'],
+    ['ankle', 'left'],
+    ['ankle', 'right'],
+    ['heel', 'left'],
+    ['heel', 'right'],
+    ['toe', 'left'],
+    ['toe', 'right']
   ] as const
   return {
     key: input.key,
@@ -121,9 +131,7 @@ export function buildSeriesRecord(input: {
       points: order.map(([joint, side]) => {
         const group = frame.points[joint]
         const point = group ? group[side] : null
-        return point
-          ? { x: round4(point.x), y: round4(point.y), v: round4(point.visibility) }
-          : { x: 0, y: 0, v: 0 }
+        return point ? { x: round4(point.x), y: round4(point.y), v: round4(point.visibility) } : { x: 0, y: 0, v: 0 }
       })
     })),
     reps: input.reps,
@@ -173,10 +181,11 @@ async function pruneMotionSeries(db: IDBDatabase): Promise<void> {
   if (rows.length <= SERIES_RETENTION_COUNT) {
     const cutoff = Date.now() - SERIES_RETENTION_DAYS * 86400_000
     const stale = rows.filter(row => Date.parse(row.savedAt) < cutoff).map(row => row.key)
-    if (stale.length) await run(db, 'readwrite', store => {
-      for (const key of stale) store.delete(key)
-      return store.count()
-    })
+    if (stale.length)
+      await run(db, 'readwrite', store => {
+        for (const key of stale) store.delete(key)
+        return store.count()
+      })
     return
   }
   const sorted = [...rows].sort((a, b) => Date.parse(b.savedAt) - Date.parse(a.savedAt))

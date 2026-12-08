@@ -12,6 +12,7 @@
 import type { MotionFrame, MotionPoint } from '@/services/motionAnalysis'
 import { angleAtExact, trunkAngleAt, jointScore } from '@/composables/poseMath'
 import { savitzkyGolay, KINEMATICS_CONFIG } from '@/services/motionKinematics'
+import { measurableElbowPoints } from './elbow'
 import { assessPoseQuality } from '@/services/motion-engine/pose/quality'
 import type { MotionFeatureFrame, MotionFeatureSeries } from '@/services/motion-engine/core/types'
 import { MOTION_FEATURE_VERSION } from '@/services/motion-engine/core/versions'
@@ -41,22 +42,26 @@ interface AngleSample {
 function jointAngleExact(frame: MotionFrame, joint: Joint): AngleSample {
   const read = (side: Side): { angle: number | null; score: number; visibility: number; side: Side } => {
     const shoulder = frame.points.shoulder[side]
-    const elbow = frame.points.elbow?.[side] ?? null
-    const wrist = frame.points.wrist?.[side] ?? null
     const hip = frame.points.hip[side]
     const knee = frame.points.knee[side]
     const ankle = frame.points.ankle[side]
-    const points = joint === 'knee'
-      ? (hip && knee && ankle ? [hip, knee, ankle] : null)
-      : joint === 'hip'
-        ? (shoulder && hip && knee ? [shoulder, hip, knee] : null)
-        : (shoulder && elbow && wrist ? [shoulder, elbow, wrist] : null)
+    const points =
+      joint === 'knee'
+        ? hip && knee && ankle
+          ? [hip, knee, ankle]
+          : null
+        : joint === 'hip'
+          ? shoulder && hip && knee
+            ? [shoulder, hip, knee]
+            : null
+          : measurableElbowPoints(frame, side)
     if (!points) return { angle: null, score: 0, visibility: 0, side }
     const angle = angleAtExact(points[0], points[1], points[2], frame.aspect)
     return {
       angle,
       score: angle === null ? 0 : jointScore(points[1]),
-      visibility: angle === null ? 0 : Math.min(...points.map(point => finite(point.visibility) ? point.visibility : 0)),
+      visibility:
+        angle === null ? 0 : Math.min(...points.map(point => (finite(point.visibility) ? point.visibility : 0))),
       side
     }
   }
@@ -177,7 +182,9 @@ export function buildMotionFeatureSeries(frames: MotionFrame[], fps: number): Mo
 
   const sortedTorso = [...torsoLengths].sort((a, b) => a - b)
   const torsoMedian = sortedTorso.length
-    ? (sortedTorso.length % 2 ? sortedTorso[Math.floor(sortedTorso.length / 2)] : (sortedTorso[sortedTorso.length / 2 - 1] + sortedTorso[sortedTorso.length / 2]) / 2)
+    ? sortedTorso.length % 2
+      ? sortedTorso[Math.floor(sortedTorso.length / 2)]
+      : (sortedTorso[sortedTorso.length / 2 - 1] + sortedTorso[sortedTorso.length / 2]) / 2
     : null
   const durationSec = frames.length > 1 ? Math.max(0, (frames[frames.length - 1].timeMs - frames[0].timeMs) / 1000) : 0
 
@@ -210,7 +217,10 @@ export function sliceFeatureSeries(series: MotionFeatureSeries, startMs: number,
 }
 
 /** 便捷读取：角度序列（缺测为 null） */
-export function angleSequence(series: MotionFeatureSeries, joint: 'knee' | 'hip' | 'elbow' | 'trunk'): (number | null)[] {
+export function angleSequence(
+  series: MotionFeatureSeries,
+  joint: 'knee' | 'hip' | 'elbow' | 'trunk'
+): (number | null)[] {
   return series.frames.map(frame => {
     if (joint === 'knee') return frame.kneeAngle
     if (joint === 'hip') return frame.hipAngle

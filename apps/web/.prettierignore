@@ -1,0 +1,22 @@
+# 构建产物与生成文件：格式化它们没有意义，且会污染 diff
+dist/
+dist-lite/
+node_modules/
+android/
+public/
+eval/
+
+# esbuild 打包产物（selfcheck / eval 脚本每次运行都重新生成，1MB 级）
+.selfcheck.mjs
+.eval-*.mjs
+.sync-test.mjs
+
+# 按字节 sha256 入库的夹具与基线：绝对不能被格式化工具改写
+# （fixtures/manifest.json 逐文件校验 sha256，重排 JSON 空白就会让门禁误判"被篡改"）
+scripts/motion-eval/fixtures/
+scripts/motion-eval/baseline/
+scripts/motion-eval/truth/
+scripts/motion-eval/upload-fixtures/
+
+# 依赖锁文件
+package-lock.json

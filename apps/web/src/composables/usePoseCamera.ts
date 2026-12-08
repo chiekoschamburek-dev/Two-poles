@@ -136,8 +136,8 @@ export function usePoseCamera() {
       const { landmarks: landmarks_, metrics } = await currentEngine.detect(bitmap, ts)
       if (seq !== startSeq || currentEngine !== engine) return
       applyMetrics(metrics)
-      sample.value = { ...metrics, timestamp: ts }
       landmarks.value = landmarks_
+      sample.value = { ...metrics, timestamp: ts }
       draw(landmarks_)
       delegate.value = currentEngine.state.delegate
       runsIn.value = currentEngine.state.runsIn
@@ -242,8 +242,14 @@ export function usePoseCamera() {
         cleanup()
         reject(new Error('摄像头没有返回画面，请检查设备是否被占用'))
       }, 8000)
-      const done = () => { cleanup(); resolve() }
-      const fail = () => { cleanup(); reject(new Error('摄像头画面无法播放')) }
+      const done = () => {
+        cleanup()
+        resolve()
+      }
+      const fail = () => {
+        cleanup()
+        reject(new Error('摄像头画面无法播放'))
+      }
       const cleanup = () => {
         window.clearTimeout(timer)
         videoEl.removeEventListener('loadedmetadata', done)
@@ -297,12 +303,16 @@ export function usePoseCamera() {
       }
       stream = media
       for (const track of media.getVideoTracks()) {
-        track.addEventListener('ended', () => {
-          if (seq !== startSeq) return
-          status.value = 'error'
-          errorMessage.value = '摄像头已断开。可重试连接或改用计时。'
-          stop()
-        }, { once: true })
+        track.addEventListener(
+          'ended',
+          () => {
+            if (seq !== startSeq) return
+            status.value = 'error'
+            errorMessage.value = '摄像头已断开。可重试连接或改用计时。'
+            stop()
+          },
+          { once: true }
+        )
       }
       video = videoEl
       canvas = canvasEl

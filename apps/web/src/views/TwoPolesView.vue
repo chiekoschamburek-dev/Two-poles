@@ -20,87 +20,86 @@
     </template>
 
     <template v-else>
-    <header class="poles-head">
-      <div class="poles-title">
-        <PoleMark pole="both" :size="30" />
-        <div>
-          <span class="micro">TwoPoles · 双极工作台</span>
-          <h1>今日两仪</h1>
+      <header class="poles-head">
+        <div class="poles-title">
+          <PoleMark pole="both" :size="30" />
+          <div>
+            <span class="micro">两仪 · 双极工作台</span>
+            <h1>今日两仪</h1>
+          </div>
         </div>
-      </div>
-      <p class="poles-note">左侧运动、右侧饮食；底部是两边的同期对照。</p>
-      <div class="poles-meta">
-        <span class="wk">第 {{ weekNo }} 周 · {{ dateLabel }}</span>
-        <RouterLink to="/report" class="report-link">记录报告 <ArrowRight :size="13" /></RouterLink>
-      </div>
-    </header>
+        <div class="poles-meta">
+          <span class="wk">第 {{ weekNo }} 周 · {{ dateLabel }}</span>
+          <RouterLink to="/report" class="report-link">记录报告 <ArrowRight :size="13" /></RouterLink>
+        </div>
+      </header>
 
-    <div class="deck" :class="{ 'deck-mobile': isDeck }">
-      <section
-        ref="movementSheet"
-        class="sheet sheet-movement"
-        :class="{ front: active === 'movement', back: active !== 'movement', linked: linked === 'movement' }"
-        :inert="isDeck && active !== 'movement'"
-        :aria-hidden="isDeck && active !== 'movement' ? 'true' : undefined"
-        aria-label="运动"
-        tabindex="-1"
-      >
-        <MovementPole
-          :nutrition="todayFacts"
-          @focus-other="focusPole('nutrition')"
-          @open-bridge="bridgeOpen = true"
-        />
-      </section>
+      <div class="deck" :class="{ 'deck-mobile': isDeck }">
+        <section
+          ref="movementSheet"
+          class="sheet sheet-movement"
+          :class="{ front: active === 'movement', back: active !== 'movement', linked: linked === 'movement' }"
+          :inert="isDeck && active !== 'movement'"
+          :aria-hidden="isDeck && active !== 'movement' ? 'true' : undefined"
+          aria-label="运动"
+          tabindex="-1"
+        >
+          <MovementPole
+            :nutrition="todayFacts"
+            @focus-other="focusPole('nutrition')"
+            @open-bridge="bridgeOpen = true"
+          />
+        </section>
 
-      <section
-        ref="nutritionSheet"
-        class="sheet sheet-nutrition"
-        :class="{ front: active === 'nutrition', back: active !== 'nutrition', linked: linked === 'nutrition' }"
-        :inert="isDeck && active !== 'nutrition'"
-        :aria-hidden="isDeck && active !== 'nutrition' ? 'true' : undefined"
-        aria-label="饮食"
-        tabindex="-1"
-      >
-        <NutritionPole
-          :movement="todayFacts"
-          :movement-week-days="weekFacts.sessionDays"
-          @focus-other="focusPole('movement')"
-          @open-bridge="bridgeOpen = true"
-        />
-      </section>
+        <section
+          ref="nutritionSheet"
+          class="sheet sheet-nutrition"
+          :class="{ front: active === 'nutrition', back: active !== 'nutrition', linked: linked === 'nutrition' }"
+          :inert="isDeck && active !== 'nutrition'"
+          :aria-hidden="isDeck && active !== 'nutrition' ? 'true' : undefined"
+          aria-label="饮食"
+          tabindex="-1"
+        >
+          <NutritionPole
+            :movement="todayFacts"
+            :movement-week-days="weekFacts.sessionDays"
+            @focus-other="focusPole('movement')"
+            @open-bridge="bridgeOpen = true"
+          />
+        </section>
 
-      <button
-        v-if="isDeck"
-        type="button"
-        class="peek"
-        :aria-label="`切换到${otherTitle}：${peekLine}。${peekNote}`"
-        @click="toggle"
-      >
-        <Transition name="peek-fade" mode="out-in">
-          <span :key="otherPole" class="peek-inner">
-            <PoleMark :pole="otherPole" :size="26" />
-            <span class="peek-copy">
-              <span class="micro">另一极 · {{ otherTitle }}</span>
-              <strong>{{ peekLine }}</strong>
-              <small>{{ peekNote }}</small>
+        <button
+          v-if="isDeck"
+          type="button"
+          class="peek"
+          :aria-label="`切换到${otherTitle}：${peekLine}。${peekNote}`"
+          @click="toggle"
+        >
+          <Transition name="peek-fade" mode="out-in">
+            <span :key="otherPole" class="peek-inner">
+              <PoleMark :pole="otherPole" :size="26" />
+              <span class="peek-copy">
+                <span class="micro">另一极 · {{ otherTitle }}</span>
+                <strong>{{ peekLine }}</strong>
+                <small>{{ peekNote }}</small>
+              </span>
+              <span class="peek-swap">
+                <ChevronsUpDown :size="15" aria-hidden="true" />
+                <span>切换</span>
+              </span>
             </span>
-            <span class="peek-swap">
-              <ChevronsUpDown :size="15" aria-hidden="true" />
-              <span>切换</span>
-            </span>
-          </span>
-        </Transition>
-      </button>
-    </div>
+          </Transition>
+        </button>
+      </div>
 
-    <BridgeBand
-      v-if="!isDeck"
-      :day="todayFacts"
-      :week="weekFacts"
-      :signals="signals"
-      @open="bridgeOpen = true"
-      @action="onSignal"
-    />
+      <BridgeBand
+        v-if="!isDeck"
+        :day="todayFacts"
+        :week="weekFacts"
+        :signals="signals"
+        @open="bridgeOpen = true"
+        @action="onSignal"
+      />
     </template>
 
     <BridgeDialog
@@ -232,13 +231,8 @@ function onSignal(target: BridgeTarget) {
     else focusPole(target)
     return
   }
-  const path = target === 'plan'
-    ? '/plan'
-    : target === 'meals'
-      ? '/meals'
-      : target === 'execution'
-        ? '/execution'
-        : '/report'
+  const path =
+    target === 'plan' ? '/plan' : target === 'meals' ? '/meals' : target === 'execution' ? '/execution' : '/report'
   router.push(path)
 }
 
@@ -246,16 +240,15 @@ const { modalOpen: wellnessModalOpen, cardOpen: wellnessCardOpen } = useWellness
 let swipeLocked = false
 
 usePoleSwipe({
-  enabled: () => isPhone.value
-    && !!phonePole.value
-    && !bridgeOpen.value
-    && !wellnessModalOpen.value
-    && !wellnessCardOpen.value,
+  enabled: () =>
+    isPhone.value && !!phonePole.value && !bridgeOpen.value && !wellnessModalOpen.value && !wellnessCardOpen.value,
   onSwipe: () => {
     if (!phonePole.value || swipeLocked) return
     swipeLocked = true
     goPole(phonePole.value === 'movement' ? 'nutrition' : 'movement')
-    window.setTimeout(() => { swipeLocked = false }, 360)
+    window.setTimeout(() => {
+      swipeLocked = false
+    }, 360)
   }
 })
 
@@ -319,17 +312,10 @@ onBeforeUnmount(() => {
   margin: 2px 0 0;
   font-size: 26px;
   line-height: 1.1;
-  letter-spacing: -0.03em;
-}
-.poles-note {
-  flex: 1;
-  min-width: 0;
-  margin: 0 0 3px;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--color-text-muted);
+  letter-spacing: var(--tracking-display);
 }
 .poles-meta {
+  margin-left: auto;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -338,8 +324,8 @@ onBeforeUnmount(() => {
 }
 .wk {
   font-family: var(--font-num);
-  font-size: 10px;
-  letter-spacing: 0.08em;
+  font-size: 11px;
+  letter-spacing: var(--tracking-eyebrow);
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -353,10 +339,12 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-sm);
   border: 1px solid var(--hair-strong);
   color: var(--color-text-secondary);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
-  transition: border-color var(--motion-fast), color var(--motion-fast);
+  transition:
+    border-color var(--motion-fast),
+    color var(--motion-fast);
 }
 .report-link:hover {
   border-color: var(--color-ink);
@@ -388,7 +376,9 @@ onBeforeUnmount(() => {
   --pole-color: var(--pole-nutrition);
 }
 .sheet.linked {
-  box-shadow: 0 0 0 2px var(--pole-color), var(--shadow-lg);
+  box-shadow:
+    0 0 0 2px var(--pole-color),
+    var(--shadow-lg);
 }
 /* 用内描边而不是外描边：手机端前后卡片贴在一起，外描边会被裁切 */
 .sheet:focus-visible {
@@ -419,15 +409,17 @@ onBeforeUnmount(() => {
     top: 0;
     height: calc(100% - var(--peek) - 6px);
     overflow: hidden;
-    transition: transform var(--motion-slow) var(--easing-ease-out), box-shadow var(--motion-base);
+    transition:
+      transform var(--motion-slow) var(--easing-ease-out),
+      box-shadow var(--motion-base);
     will-change: transform;
   }
   .sheet.front {
-    z-index: 2;
+    z-index: var(--z-local-raised);
     transform: translateY(0);
   }
   .sheet.back {
-    z-index: 1;
+    z-index: var(--z-local-base);
     transform: translateY(calc(100% - var(--overlap)));
   }
   /* 手机端"另一极"的摘要由下方 peek 卡片承担，卡片里不再重复一条脚注 */
@@ -439,7 +431,7 @@ onBeforeUnmount(() => {
     left: 0;
     right: 0;
     bottom: 0;
-    z-index: 5;
+    z-index: var(--z-local-float);
     display: flex;
     height: var(--peek);
     align-items: center;
@@ -448,7 +440,7 @@ onBeforeUnmount(() => {
     background: var(--color-card);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-xl);
-    box-shadow: 0 -14px 30px -28px rgba(17, 22, 26, 0.55), var(--inner-light);
+    box-shadow: var(--shadow-float-up), var(--inner-light);
     overflow: hidden;
   }
   .peek-inner {
@@ -477,7 +469,7 @@ onBeforeUnmount(() => {
     white-space: nowrap;
   }
   .peek-copy small {
-    font-size: 10.5px;
+    font-size: 11px;
     line-height: 1.35;
     color: var(--color-text-muted);
     overflow: hidden;
@@ -494,14 +486,16 @@ onBeforeUnmount(() => {
     border-radius: var(--radius-sm);
     border: 1px solid var(--hair-strong);
     color: var(--color-text-secondary);
-    font-size: 10.5px;
+    font-size: 11px;
     font-weight: 600;
     white-space: nowrap;
   }
 }
 
 @media (max-width: 767px) {
-  .poles { gap: 0; }
+  .poles {
+    gap: 0;
+  }
   .phone-pole {
     flex: 1;
     min-height: 0;
@@ -521,7 +515,9 @@ onBeforeUnmount(() => {
 
 .peek-fade-enter-active,
 .peek-fade-leave-active {
-  transition: opacity var(--motion-fast) var(--easing-ease-out), transform var(--motion-fast) var(--easing-ease-out);
+  transition:
+    opacity var(--motion-fast) var(--easing-ease-out),
+    transform var(--motion-fast) var(--easing-ease-out);
 }
 .peek-fade-enter-from {
   opacity: 0;

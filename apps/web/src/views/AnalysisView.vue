@@ -1,82 +1,98 @@
 <template>
-  <div class="page">
-    <PageHeader
-      pole="movement"
-      title="动作分析"
-      kicker="ANALYSIS · 训练后复盘"
-      subtitle="从相册选视频，本机逐帧分析；输出问题清单与关键帧。"
-      flush
-    >
+  <div
+    class="analysis-page"
+    :data-analysis-step="step"
+    :data-video-prepared="duration > 0"
+    :data-detected-action="precheckResult?.action ?? undefined"
+    :data-action-confident="actionConfirmed"
+  >
+    <PageHeader pole="movement" title="动作分析" subtitle="从相册选视频，在本机查看动作测量、对比和原片回放。" flush>
       <template #actions>
         <span class="an-chip"><i aria-hidden="true"></i>端侧处理</span>
-        <StatusBadge v-if="step === 'result' && precheckResult" :variant="precheckResult.verdict === 'degraded' ? 'warning' : 'success'">
+        <StatusBadge
+          v-if="step === 'result' && precheckResult"
+          :variant="precheckResult.verdict === 'degraded' ? 'warning' : 'success'"
+        >
           {{ precheckResult.verdict === 'degraded' ? '低置信度结果' : '分析完成' }}
         </StatusBadge>
       </template>
-      <template #lead>逐帧看 <em>动作</em><span>，不评分</span></template>
     </PageHeader>
 
+    <MotionAnalysisProcess
+      v-if="processStages.length"
+      :stages="processStages"
+      :samples="processSamples"
+      :action="action"
+      :segments="processSegments"
+      :report="processReport"
+      :can-review="step === 'result' && !!resultTrace"
+      :gait-intervals="step === 'result' && comparison?.kind === 'gait' ? comparison.units : undefined"
+      @review="reviewProcessFrame"
+    />
+
     <template v-if="step === 'pick' || step === 'error'">
-      <section class="an-card">
-        <div class="an-card-head">
-          <h2>选择视频</h2>
-          <span>{{ explanationEnabled ? '视频本机处理 · 解读上传数值' : '本地 · 不上传' }}</span>
-        </div>
-
-        <div class="an-upload">
-          <span class="an-upload-ic"><Upload :size="15" /></span>
-          <div class="an-upload-copy">
-            <strong>{{ fileName || '从相册选择视频' }}</strong>
-            <span>mp4 / webm / mov · 1–60 秒 · ≤ 200MB · 动作自动识别</span>
+      <BaseCard>
+        <div class="video-picker">
+          <div class="video-preview">
+            <Video :size="42" aria-hidden="true" />
           </div>
-          <button class="an-pick" type="button" :disabled="busy" @click="pickFile">
-            {{ fileName ? '重新选择' : '选择视频' }}
-          </button>
-          <input
-            ref="fileInput"
-            class="sr-only"
-            type="file"
-            accept="video/mp4,video/webm,video/quicktime,.mov"
-            :disabled="busy"
-            @change="onFileChange"
-          />
+          <div class="pick-actions">
+            <div class="video-options">
+              <BaseButton :icon="Video" :disabled="busy" aria-describedby="video-constraints" @click="pickFile">
+                {{ fileName ? '重新选择' : '选择视频' }}
+              </BaseButton>
+              <input
+                ref="fileInput"
+                type="file"
+                hidden
+                accept="video/mp4,video/webm,video/quicktime,.mov"
+                :disabled="busy"
+                @change="onFileChange"
+              />
+            </div>
+            <p id="video-constraints" class="note">可上传当前浏览器能播放的 MP4、WebM 或 MOV。1–60 秒，最大 200 MB。</p>
+            <p v-if="fileName" class="note video-name">{{ fileName }}</p>
+            <div v-if="busy" class="an-progress">
+              <span>{{ statusText || '正在检查视频……' }}</span>
+              <progress class="bar" :value="phase === 'precheck' ? progress : undefined" aria-label="预检进度" />
+            </div>
+            <p v-if="errorMessage" class="error-line" role="alert">{{ errorMessage }}</p>
+            <div v-if="selectedFile && errorMessage" class="video-options">
+              <BaseButton variant="secondary" :disabled="busy" @click="retryFile">重试当前视频</BaseButton>
+              <BaseButton variant="ghost" :disabled="busy" @click="resetAll">清除</BaseButton>
+            </div>
+          </div>
         </div>
+      </BaseCard>
 
-        <div v-if="busy" class="an-progress" aria-live="polite">
-          <span>{{ statusText || '正在检查视频……' }}</span>
-          <div class="bar"><i :style="{ width: `${Math.round(progress * 100)}%` }"></i></div>
-        </div>
-        <p v-if="errorMessage" class="error-line" role="alert">{{ errorMessage }}</p>
-        <div v-if="selectedFile" class="an-inline-actions">
-          <BaseButton v-if="errorMessage" size="sm" variant="secondary" :disabled="busy" @click="retryFile">重试当前视频</BaseButton>
-          <BaseButton v-if="errorMessage" size="sm" variant="ghost" :disabled="busy" @click="resetAll">清除</BaseButton>
-        </div>
-
-        <div class="supported" aria-label="可分析动作">
-          <span class="supported-label">可分析动作</span>
-          <ul class="supported-list">
-            <li v-for="item in templates" :key="item.id">
-              <strong>{{ item.label }}</strong>
-              <small>{{ kindLabel(item.kind) }} · {{ viewsLabel(item.views) }} · {{ item.findingsReady ? '关注项' : '只测量' }}</small>
-            </li>
-          </ul>
-        </div>
+      <BaseCard class="panel">
+        <h2>可分析动作</h2>
+        <ul class="supported-list">
+          <li v-for="item in templates" :key="item.id">
+            <strong>{{ item.label }}</strong>
+            <small
+              >{{ kindLabel(item.kind) }} · {{ viewsLabel(item.views) }} ·
+              {{ item.findingsReady ? '关注项' : '只测量' }}</small
+            >
+          </li>
+        </ul>
 
         <details class="an-guide">
-          <summary>
-            <span>拍摄要求</span>
-            <small>固定手机、全身入镜；深蹲 / 硬拉 3–5 次，跑姿至少 5 个步态周期。</small>
-          </summary>
+          <summary>拍摄要求</summary>
           <ul>
             <li>手机固定，与髋同高，从正侧方或正前方拍全身（头顶到脚底）。</li>
             <li>深蹲、硬拉拍 3–5 次完整动作；跑姿至少 5 个步态周期，优先跑步机侧拍。</li>
             <li>距离 3–5 米，光线均匀，避免逆光和大面积遮挡。</li>
-            <li>分析只在本机进行；视频不会上传，也不会保存。{{ store.privacy.saveMotionSeriesLocally ? '已开启「保存动作数据」时，关节角度等测量数据会保存在本机。' : '' }}</li>
+            <li>
+              视频在本机处理，可按需导出关键点记录。{{
+                store.privacy.saveMotionSeriesLocally ? '已开启「保存动作数据」，关节角度等测量数据会保存在本机。' : ''
+              }}
+            </li>
           </ul>
         </details>
-      </section>
+      </BaseCard>
 
-      <section class="an-card">
+      <BaseCard class="panel">
         <div class="an-card-head">
           <h2>历史分析</h2>
           <span>{{ store.analyses.length ? `${store.analyses.length} 条` : '暂无记录' }}</span>
@@ -95,15 +111,9 @@
           </li>
         </ul>
         <p v-else class="an-empty">还没有分析记录。</p>
-      </section>
+      </BaseCard>
 
       <MotionTrendCard v-for="trend in motionTrends" :key="trend.action" :trend="trend" />
-
-      <section class="an-flow" aria-label="分析流程">
-        <div><span class="num">01</span><b>可分析性检查</b><small>全身入镜 / 视角 / 自动识别动作</small></div>
-        <div><span class="num">02</span><b>端侧逐帧识别</b><small>视频不上传，分析后丢弃</small></div>
-        <div><span class="num">03</span><b>问题清单</b><small>关键帧 · 阈值 · 出处</small></div>
-      </section>
     </template>
 
     <template v-else-if="step === 'prechecked' && precheckResult">
@@ -125,22 +135,41 @@
                   :class="{ on: actionConfirmed && action === item.id }"
                   :aria-pressed="actionConfirmed && action === item.id"
                   @click="chooseAction(item.id)"
-                >{{ item.label }}<small v-if="!item.findingsReady" class="chip-note">只测量</small></button>
+                >
+                  {{ item.label }}<small v-if="!item.findingsReady" class="chip-note">只测量</small>
+                </button>
               </span>
             </dd>
           </div>
-          <div><dt>视角</dt><dd>{{ viewLabel(precheckResult.view) }}</dd></div>
-          <div><dt>{{ countLabel }}</dt><dd>{{ countValue }}</dd></div>
-          <div><dt>时长</dt><dd>{{ duration.toFixed(1) }} 秒</dd></div>
-          <div v-if="analyzedRangeLabel"><dt>分析区间</dt><dd>{{ analyzedRangeLabel }}</dd></div>
+          <div>
+            <dt>视角</dt>
+            <dd>{{ viewLabel(precheckResult.view) }}</dd>
+          </div>
+          <div>
+            <dt>{{ countLabel }}</dt>
+            <dd>{{ countValue }}</dd>
+          </div>
+          <div>
+            <dt>时长</dt>
+            <dd>{{ duration.toFixed(1) }} 秒</dd>
+          </div>
+          <div v-if="analyzedRangeLabel">
+            <dt>分析区间</dt>
+            <dd>{{ analyzedRangeLabel }}</dd>
+          </div>
         </dl>
-        <p v-if="needsActionConfirmation" class="manual-warning" role="status">自动识别不确定：请选择一个动作；未选择前不会开始分析。</p>
+        <p v-if="needsActionConfirmation" class="manual-warning" role="status">
+          自动识别不确定：请选择一个动作；未选择前不会开始分析。
+        </p>
         <p v-if="!supportsFindings" class="muted">该动作目前只提供测量值，未配置文献阈值，不出关注项。</p>
         <ul v-if="precheckResult.verdict === 'degraded'" class="warn-list">
           <li v-for="reason in precheckResult.reasons" :key="reason">{{ reason }}</li>
         </ul>
         <div class="actions">
-          <BaseButton :disabled="!canStartAnalysis" @click="startAnalysis"><Play :size="16" />{{ canStartAnalysis ? '开始分析' : '先选择动作' }}</BaseButton>
+          <BaseButton :disabled="!canStartAnalysis" @click="startAnalysis()"
+            ><Play :size="16" />{{ canStartAnalysis ? '开始分析' : '先选择动作' }}</BaseButton
+          >
+          <BaseButton v-if="previousAnalysis" variant="ghost" @click="restorePreviousAnalysis">返回上次结果</BaseButton>
           <BaseButton variant="ghost" @click="resetAll">换一个视频</BaseButton>
         </div>
       </BaseCard>
@@ -150,7 +179,9 @@
       <h2>先确认拍摄视角</h2>
       <p class="muted">请按视频的实际拍摄方向选择视角。动作未确认时，也请选择视频中的动作。</p>
       <p v-if="precheckResult.suggestedView" class="muted">
-        看起来更接近{{ viewLabel(precheckResult.suggestedView) }}（只是建议，以实际机位为准）；选择后结果按低置信度标注。
+        看起来更接近{{
+          viewLabel(precheckResult.suggestedView)
+        }}（只是建议，以实际机位为准）；选择后结果按低置信度标注。
       </p>
       <div class="switch-group" role="group" aria-label="切换动作">
         <button
@@ -161,25 +192,40 @@
           :class="{ on: actionConfirmed && action === item.id }"
           :aria-pressed="actionConfirmed && action === item.id"
           @click="chooseAction(item.id)"
-        >{{ item.label }}</button>
+        >
+          {{ item.label }}
+        </button>
       </div>
       <div class="actions">
-        <BaseButton v-if="actionTemplate.views.includes('side')" variant="secondary" @click="chooseView('side')">按侧面分析</BaseButton>
-        <BaseButton v-if="actionTemplate.views.includes('front')" variant="secondary" @click="chooseView('front')">按正面分析</BaseButton>
-        <BaseButton v-if="actionTemplate.views.includes('oblique')" variant="secondary" @click="chooseView('oblique')">按斜侧分析</BaseButton>
+        <BaseButton v-if="actionTemplate.views.includes('side')" variant="secondary" @click="chooseView('side')"
+          >按侧面分析</BaseButton
+        >
+        <BaseButton v-if="actionTemplate.views.includes('front')" variant="secondary" @click="chooseView('front')"
+          >按正面分析</BaseButton
+        >
+        <BaseButton v-if="actionTemplate.views.includes('oblique')" variant="secondary" @click="chooseView('oblique')"
+          >按斜侧分析</BaseButton
+        >
       </div>
       <div class="actions">
+        <BaseButton v-if="previousAnalysis" variant="ghost" @click="restorePreviousAnalysis">返回上次结果</BaseButton>
         <BaseButton variant="ghost" @click="resetAll">换一个视频</BaseButton>
       </div>
     </BaseCard>
 
-    <BaseCard v-else-if="step === 'analyzing'" class="panel" aria-live="polite">
+    <BaseCard v-else-if="step === 'analyzing'" class="panel">
       <h2>{{ rechecking ? '正在重新检查' : '正在分析' }}</h2>
-      <p class="muted">{{ rechecking
-        ? '正在按所选动作重新采样视频，完成后才能开始分析……'
-        : (saving ? '正在保存关键帧……' : (statusText || '正在逐帧分析……')) }}</p>
-      <div class="bar big"><i :style="{ width: `${Math.round(progress * 100)}%` }"></i></div>
-      <div v-if="!saving" class="actions">
+      <p class="muted">
+        {{
+          rechecking
+            ? '正在按所选动作重新采样视频，完成后才能开始分析……'
+            : saving
+              ? '正在整理测量结果和对应画面……'
+              : statusText || '正在跟踪关节……'
+        }}
+      </p>
+      <progress class="bar big" :value="saving ? undefined : progress" aria-label="本轮分析进度" />
+      <div class="actions">
         <BaseButton variant="ghost" @click="stopAnalysis">取消</BaseButton>
       </div>
     </BaseCard>
@@ -198,6 +244,8 @@
         </ul>
       </details>
       <div class="actions">
+        <BaseButton v-if="previousAnalysis" variant="ghost" @click="restorePreviousAnalysis">返回上次结果</BaseButton>
+        <BaseButton variant="ghost" @click="downloadTrace(capturedTrace())">导出关键点记录</BaseButton>
         <BaseButton variant="secondary" @click="resetAll">重新选择视频</BaseButton>
       </div>
       <div class="actions">
@@ -210,32 +258,224 @@
           :class="{ on: action === item.id }"
           :disabled="action === item.id"
           @click="chooseAction(item.id)"
-        >{{ item.label }}</button>
+        >
+          {{ item.label }}
+        </button>
       </div>
     </BaseCard>
 
     <template v-else-if="step === 'result' && result && precheckResult">
-      <div class="result-head">
-        <div>
-          <span class="micro">RESULT</span>
-          <h2>{{ actionLabel }} · {{ viewLabel(precheckResult.view) }}视角</h2>
-          <p>{{ resultSummary }}</p>
-          <p v-if="analyzedRangeLabel" class="muted small">分析区间 {{ analyzedRangeLabel }}{{ analyzedRangeNote }}</p>
-          <p v-if="!supportsFindings && actionTemplate.note" class="muted small">{{ actionTemplate.note }}</p>
-        </div>
-      </div>
+      <BaseCard class="panel result-summary">
+        <h2>{{ actionConfirmed ? actionLabel : `疑似${actionLabel}` }}</h2>
+        <p v-if="resultViewLabel !== '未知'" class="muted">拍摄角度 {{ resultViewLabel }}</p>
+        <p>{{ resultSummary }}</p>
+        <p v-if="result.elbowMeasurementSide" class="muted">
+          弯举按画面中更清楚的{{ result.elbowMeasurementSide === 'left' ? '左臂' : '右臂' }}统计。
+        </p>
+        <p v-if="analyzedRangeLabel" class="muted">分析区间 {{ analyzedRangeLabel }}{{ analyzedRangeNote }}</p>
+        <p v-if="action === 'squat' && result.partialRepetitions?.length" class="muted">
+          另有 {{ result.partialRepetitions.length }} 段未完成或中断的动作。
+        </p>
+        <p v-if="!supportsFindings && actionTemplate.note" class="muted">{{ actionTemplate.note }}</p>
+        <dl v-if="cadence || result.runningPace?.status === 'measured'" class="summary running-summary">
+          <div v-if="cadence">
+            <dt>步频</dt>
+            <dd>
+              {{ cadence.value }} <small>{{ cadence.unit }}</small>
+            </dd>
+          </div>
+          <div v-if="result.runningPace?.status === 'measured'">
+            <dt>前后速度变化</dt>
+            <dd>{{ paceLabel }}</dd>
+            <p class="muted">{{ paceRange(result.runningPace.early) }}和{{ paceRange(result.runningPace.late) }}相比</p>
+          </div>
+        </dl>
+        <BaseButton
+          v-if="!actionConfirmed && actionTemplate.kind === 'gait'"
+          size="sm"
+          variant="secondary"
+          @click="chooseAction(action, true)"
+          >确认{{ actionLabel }}</BaseButton
+        >
+        <BaseButton
+          v-if="!actionConfirmed && actionTemplate.kind === 'gait'"
+          size="sm"
+          variant="ghost"
+          @click="chooseAction(action === 'running' ? 'walk' : 'running', true)"
+        >
+          {{ action === 'running' ? '改为步行' : '改为跑姿' }}
+        </BaseButton>
+        <details v-if="result.reps?.length" class="an-guide">
+          <summary>逐次测量与回放</summary>
+          <ol class="rep-measurements">
+            <li v-for="rep in result.reps" :key="rep.index">
+              <strong>第 {{ rep.index }} 次</strong>
+              <span v-if="rep.phases?.side || rep.measurementSide" class="muted">
+                测量侧 {{ (rep.phases?.side ?? rep.measurementSide) === 'left' ? '左侧' : '右侧' }}
+              </span>
+              <span v-if="rep.quality" class="muted"
+                >{{ primaryAngleLabel }}可测画面占 {{ Math.round(rep.quality.primaryCoverage * 100) }}%</span
+              >
+              <span v-if="rep.bottomPrimaryAngle != null" class="muted"
+                >{{ rep.phases ? '最低点膝角' : '最小' + primaryAngleLabel }} {{ rep.bottomPrimaryAngle }}°</span
+              >
+              <span v-if="rep.endPrimaryAngle != null" class="muted"
+                >回位{{ primaryAngleLabel }} {{ rep.endPrimaryAngle }}°</span
+              >
+              <span v-if="rep.phases && rep.eccentricMs != null" class="muted"
+                >下蹲 {{ (rep.eccentricMs / 1000).toFixed(2) }} 秒</span
+              >
+              <div
+                v-if="selectedFile && rep.primaryJoint"
+                class="rep-phase-actions"
+                role="group"
+                :aria-label="'第 ' + rep.index + ' 次动作阶段'"
+              >
+                <BaseButton
+                  v-for="point in repetitionPoints(rep)"
+                  :key="point.label"
+                  variant="ghost"
+                  size="sm"
+                  :disabled="point.timeMs === null"
+                  @click="reviewRepetition(rep, point)"
+                >
+                  {{ point.label }} {{ point.timeMs === null ? '未定位' : formatTime(point.timeMs) }}
+                </BaseButton>
+              </div>
+              <p v-if="rep.quality && (rep.quality.withheld.length || !rep.quality.timingObservable)" class="muted">
+                {{ rep.quality.hasSampleGap ? '采样有缺口，' : '' }}部分阶段或测量无法确认。
+              </p>
+            </li>
+          </ol>
+        </details>
+        <details v-if="fragmentReview.length" class="an-guide">
+          <summary>片段测量回放</summary>
+          <p v-if="result.repCount === 0" class="muted">
+            这段视频没有测到完整重复，仍可查看{{ primaryAngleLabel }}的变化。
+          </p>
+          <p v-else class="muted">逐次动作里关节看不清，这里可以回放视频中关节清楚的画面。</p>
+          <div class="rep-phase-actions" role="group" aria-label="片段测量画面">
+            <BaseButton
+              v-for="point in fragmentReview"
+              :key="point.timeMs"
+              variant="ghost"
+              size="sm"
+              @click="openReview(point)"
+            >
+              {{ point.label }} {{ formatTime(point.timeMs) }}
+            </BaseButton>
+          </div>
+        </details>
+        <details v-if="actionTemplate.kind === 'hold'" class="an-guide">
+          <summary>支撑过程回放</summary>
+          <div v-if="holdReview.length" class="rep-phase-actions" role="group" aria-label="支撑阶段">
+            <BaseButton
+              v-for="point in holdReview"
+              :key="point.label"
+              variant="ghost"
+              size="sm"
+              @click="openReview(point)"
+            >
+              {{ point.label }} {{ formatTime(point.timeMs) }}
+            </BaseButton>
+          </div>
+          <p v-else class="muted">这段视频里没有找到可测的连续支撑画面。</p>
+        </details>
+        <details v-if="actionTemplate.kind === 'gait'" class="an-guide">
+          <summary>落地过程回放</summary>
+          <p v-if="result.gaitReplay?.singleSide" class="muted">
+            侧拍自动固定测量{{
+              result.gaitReplay.singleSide.side === 'left' ? '左' : '右'
+            }}侧。看不清的关节和双侧差值留空。
+          </p>
+          <p v-if="cadence && result.gaitReplay?.method === 'periodicity'" class="muted">
+            步频结合双腿交替摆动的节奏估算。
+          </p>
+          <p v-else-if="cadence && result.gaitReplay?.method === 'strikes'" class="muted">
+            步频根据可见的落地次数和对应片段时长估算。
+          </p>
+          <div
+            v-if="gaitReview.length"
+            class="rep-phase-actions gait-replay-points"
+            role="group"
+            aria-label="估计落地画面"
+          >
+            <BaseButton
+              v-for="point in gaitReview"
+              :key="point.label + point.timeMs"
+              variant="ghost"
+              size="sm"
+              @click="openReview(point)"
+            >
+              {{ point.label }} {{ formatTime(point.timeMs) }}
+            </BaseButton>
+          </div>
+          <p v-else class="muted">这段视频里没有定位到可以回放的落地时刻。</p>
+        </details>
+      </BaseCard>
+
+      <MotionInterpretationPanel
+        :observations="motionObservations"
+        :can-replay="!!selectedFile"
+        @review="reviewComparison"
+      />
+
+      <MotionComparisonPanel
+        v-if="selectedFile && comparison"
+        :model="comparison"
+        :fps="result.fps"
+        :capture="captureKeyframes"
+        @review="reviewComparison"
+      />
+
+      <RunningPacePanel
+        v-if="result.runningPace"
+        :pace="result.runningPace"
+        :range="result.analyzedRange"
+        :can-replay="!!selectedFile"
+        @seek="reviewMotionTime"
+      />
+
+      <BaseCard v-if="reviewSource && reviewTarget" id="motion-review" class="panel" tabindex="-1">
+        <MotionReviewPlayer
+          :source="reviewSource"
+          :duration-seconds="duration"
+          :target="reviewTarget"
+          :sequence="reviewSequence"
+        />
+      </BaseCard>
+
+      <BaseCard v-if="measurementMetrics.length" class="panel">
+        <h2>动作测量</h2>
+        <MotionMetricCards :metrics="measurementMetrics" :action="action" />
+      </BaseCard>
+
+      <KinematicsPanel
+        v-if="hasKinematicsCard"
+        :kinematics="result.kinematics ?? null"
+        :angles="angleSamples"
+        :metrics="result.metrics"
+        :action="action"
+        :fps="result.fps"
+        :marker-times="markerTimes"
+        :can-replay="!!selectedFile"
+        @seek="reviewMotionTime"
+      />
+
+      <p v-if="hasKinematicsCard" class="curve-note">
+        {{ seriesSaved ? '角度与运动学数据已保存在本机，可在设置关闭。' : '角度与运动学曲线仅在本次会话中查看。' }}
+      </p>
 
       <BaseCard v-if="precheckResult.verdict === 'degraded'" class="panel warn-panel">
-        <strong>低置信度结果</strong>
+        <strong>部分测量受限</strong>
         <ul class="warn-list">
           <li v-for="reason in precheckResult.reasons" :key="reason">{{ reason }}</li>
         </ul>
       </BaseCard>
 
-      <BaseCard class="panel">
-        <h2>关注项</h2>
-        <p v-if="!supportsFindings" class="muted">该动作目前只提供测量值，未配置文献阈值，不出关注项。下面是对这次动作的客观测量。</p>
-        <p v-else-if="!officialFindings.length" class="muted">本次没有命中正式关注项。下面是对这次动作的客观测量。</p>
+      <BaseCard v-if="supportsFindings && actionConfirmed" class="panel">
+        <h2>{{ action === 'running' ? '跑姿观察' : '动作观察' }}</h2>
+        <p v-if="!officialFindings.length" class="muted">在这段视频可判断的部分，暂无需要特别留意的动作。</p>
         <article v-for="(finding, index) in officialFindings" :key="`${finding.ruleId}-${index}`" class="finding">
           <header>
             <strong>{{ finding.title }}</strong>
@@ -249,75 +489,96 @@
             alt="问题时刻的关键帧截图"
             loading="lazy"
           />
-          <dl>
-            <div><dt>实测</dt><dd>{{ formatMeasured(finding) }}</dd></div>
-            <div><dt>阈值</dt><dd>{{ finding.thresholdLabel }}</dd></div>
-            <div><dt>出处</dt><dd>{{ finding.sourceLabel }}</dd></div>
-            <div v-if="finding.confidence !== undefined">
-              <dt>置信</dt>
-              <dd>
-                <span class="conf" :class="{ low: finding.confidence < 0.5 }">
-                  {{ finding.confidence.toFixed(2) }}{{ finding.confidence < 0.5 ? ' · 仅供参考' : '' }}
-                </span>
-              </dd>
-            </div>
-          </dl>
+          <details class="guide">
+            <summary>测量依据</summary>
+            <dl>
+              <div>
+                <dt>实测</dt>
+                <dd>{{ formatMeasured(finding) }}</dd>
+              </div>
+              <div>
+                <dt>阈值</dt>
+                <dd>{{ finding.thresholdLabel }}</dd>
+              </div>
+              <div>
+                <dt>出处</dt>
+                <dd>{{ finding.sourceLabel }}</dd>
+              </div>
+              <div v-if="finding.confidence !== undefined">
+                <dt>置信</dt>
+                <dd>
+                  <span class="conf" :class="{ low: finding.confidence < 0.5 }">
+                    {{ finding.confidence.toFixed(2) }}{{ finding.confidence < 0.5 ? ' · 仅供参考' : '' }}
+                  </span>
+                </dd>
+              </div>
+            </dl>
+          </details>
         </article>
       </BaseCard>
 
-      <BaseCard v-if="referenceFindings.length" class="panel">
+      <BaseCard v-if="actionConfirmed && referenceFindings.length" class="panel">
         <h2>参考观察 <span class="muted small">证据偏弱，不计入问题数</span></h2>
         <article v-for="(finding, index) in referenceFindings" :key="`ref-${finding.ruleId}-${index}`" class="finding">
           <header>
             <strong>{{ finding.title }}</strong>
-            <span>置信 {{ (finding.confidence ?? 0).toFixed(2) }} · {{ formatTime(finding.timeMs) }}</span>
+            <span>{{ formatTime(finding.timeMs) }}</span>
           </header>
           <p>{{ finding.detail }}</p>
-          <dl>
-            <div><dt>实测</dt><dd>{{ formatMeasured(finding) }}</dd></div>
-            <div><dt>阈值</dt><dd>{{ finding.thresholdLabel }}</dd></div>
-            <div><dt>出处</dt><dd>{{ finding.sourceLabel }}</dd></div>
-          </dl>
+          <details class="guide">
+            <summary>测量依据</summary>
+            <dl>
+              <div>
+                <dt>实测</dt>
+                <dd>{{ formatMeasured(finding) }}</dd>
+              </div>
+              <div>
+                <dt>阈值</dt>
+                <dd>{{ finding.thresholdLabel }}</dd>
+              </div>
+              <div>
+                <dt>出处</dt>
+                <dd>{{ finding.sourceLabel }}</dd>
+              </div>
+            </dl>
+          </details>
         </article>
       </BaseCard>
 
-      <BaseCard v-if="skippedRules.length" class="panel">
-        <h2>未评估项</h2>
-        <p class="muted small">当前视角或测量可靠性不足，以下规则本次没有执行；基础测量仍然可用。</p>
-        <ul class="warn-list">
-          <li v-for="item in skippedRules" :key="item.ruleId">{{ skippedRuleLabel(item.ruleId) }}：{{ item.reason }}</li>
-        </ul>
-      </BaseCard>
-
-      <KinematicsPanel
-        v-if="hasKinematicsCard"
-        :kinematics="result.kinematics ?? null"
-        :angles="angleSamples"
-        :metrics="result.metrics"
-        :action="action"
-        :fps="result.fps"
-        :marker-times="markerTimes"
-        @seek="seekToFinding"
+      <RunningArmSwingPanel
+        v-if="action === 'running' && resultTrace?.analysis"
+        :sequence="resultTrace.analysis.sequence"
+        :single-side="result.gaitReplay?.singleSide"
+        :capture="captureKeyframes"
       />
-      <p v-if="hasKinematicsCard" class="curve-note">
-        {{ seriesSaved ? '角度与运动学数据已保存在本机，可在设置关闭。' : '角度与运动学曲线仅在本次会话内存中，未落盘。' }}
-      </p>
 
-      <BaseCard v-if="report" class="panel">
+      <BaseCard v-if="report && actionConfirmed" class="panel">
         <div class="explain-head">
-          <h2>解读</h2>
-          <button type="button" class="switch-chip" :class="{ on: explanationEnabled }" :aria-pressed="explanationEnabled" @click="toggleExplanation">
-            {{ explanationEnabled ? '已开启' : '开启模型解读' }}
+          <h2>AI 动作解读</h2>
+          <button
+            type="button"
+            class="switch-chip"
+            :class="{ on: explanationEnabled }"
+            :aria-pressed="explanationEnabled"
+            @click="toggleExplanation"
+          >
+            {{ explanationEnabled ? '已开启' : '开启 AI 解读' }}
           </button>
         </div>
         <p class="explain-note">
-          {{ explanationEnabled
-            ? '规则结论已判定完毕，模型只把测量结果换一种说法；开启后仅上传测量数值，不上传视频或画面。'
-            : '默认关闭。开启后会把测量数值（不含视频与画面）发到所配置的模型，用于把结论改写得更易读。' }}
+          {{
+            explanationEnabled
+              ? '规则结论已判定完毕，模型只把测量结果换一种说法；开启后仅上传测量数值，不上传视频或画面。'
+              : '默认关闭。开启后会把测量数值（不含视频与画面）发到所配置的模型，用于把结论改写得更易读。'
+          }}
         </p>
-        <p v-if="!report.lines.length" class="muted">{{ supportsFindings
-          ? '本次没有命中关注项，没有需要解读的结论。下面是客观测量值。'
-          : '该动作只提供测量值，没有关注项可解读。下面是客观测量值。' }}</p>
+        <p v-if="!report.lines.length" class="muted">
+          {{
+            supportsFindings
+              ? '本次没有命中关注项，没有需要解读的结论。下面是客观测量值。'
+              : '该动作只提供测量值，没有关注项可解读。下面是客观测量值。'
+          }}
+        </p>
         <p v-if="explaining" class="muted">正在生成解读……规则文案已可用。</p>
         <article v-for="line in report.lines" :key="line.id" class="explain-line">
           <strong>{{ line.title }}</strong>
@@ -327,18 +588,18 @@
         <p class="disclaimer">{{ report.disclaimer }}</p>
       </BaseCard>
 
-      <BaseCard v-if="nonKinematicsMetrics.length" class="panel">
-        <h2>测量值</h2>
-        <p v-if="!supportsFindings" class="muted small">这些数值没有阈值，不判断好坏；拍摄视角、遮挡与器械会直接影响读数。</p>
-        <dl class="metrics">
-          <div v-for="metric in nonKinematicsMetrics" :key="metric.id">
-            <dt>{{ metric.label }}</dt>
-            <dd>{{ metric.value }}<small v-if="metric.unit"> {{ metric.unit }}</small></dd>
-          </div>
-        </dl>
+      <BaseCard v-if="skippedRules.length" class="panel">
+        <details class="guide">
+          <summary>这段视频里没能判断的项目</summary>
+          <ul class="warn-list">
+            <li v-for="item in skippedRules" :key="item.ruleId">
+              {{ skippedRuleLabel(item.ruleId) }}：{{ item.reason }}
+            </li>
+          </ul>
+        </details>
       </BaseCard>
-      <p v-else class="curve-note">运动学指标见上方。</p>
 
+      <p v-if="errorMessage" class="error-line" role="alert">{{ errorMessage }}</p>
       <p class="disclaimer">{{ disclaimer }}</p>
       <div class="actions">
         <details class="rerun-picker">
@@ -352,9 +613,12 @@
               :class="{ on: action === item.id }"
               :disabled="action === item.id"
               @click="chooseAction(item.id, true)"
-            >{{ item.label }}</button>
+            >
+              {{ item.label }}
+            </button>
           </div>
         </details>
+        <BaseButton v-if="resultTrace" variant="ghost" @click="downloadTrace(resultTrace)">导出关键点记录</BaseButton>
         <BaseButton variant="secondary" @click="resetAll">换一个视频</BaseButton>
       </div>
     </template>
@@ -362,29 +626,48 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onUnmounted, ref } from 'vue'
-import { ChevronRight, Play, Upload, Video } from 'lucide-vue-next'
+import { computed, nextTick, onUnmounted, ref, shallowRef } from 'vue'
+import { ChevronRight, Play, Video } from 'lucide-vue-next'
 import BaseButton from '@/components/common/BaseButton.vue'
 import BaseCard from '@/components/common/BaseCard.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
-import StatusBadge from '@/components/common/StatusBadge.vue'
-import { useAppStore } from '@/stores/app'
 import { useVideoAnalysis, VideoAnalysisError } from '@/composables/useVideoAnalysis'
-import { MOTION_RULES_VERSION } from '@/services/motionRules'
-import { MOTION_ENGINE_VERSION } from '@/services/motion-engine/core/versions'
-import { compactEvidence } from '@/services/motion-engine/evidence/evidence'
-import { saveAnalysisKeyframe } from '@/services/analysisKeyframes'
+import type { MotionScanStage } from '@/composables/useMotionAnalysisProcess'
 import KinematicsPanel from '@/components/analysis/KinematicsPanel.vue'
+import MotionMetricCards from '@/components/analysis/MotionMetricCards.vue'
+import MotionAnalysisProcess from '@/components/analysis/MotionAnalysisProcess.vue'
+import MotionReviewPlayer from '@/components/analysis/MotionReviewPlayer.vue'
+import StatusBadge from '@/components/common/StatusBadge.vue'
 import MotionTrendCard from '@/components/reports/MotionTrendCard.vue'
-import { buildAllTrends } from '@/services/motionTrends'
+import { useAppStore } from '@/stores/app'
 import { useMotionExplanation } from '@/composables/useMotionExplanation'
-import { buildSeriesRecord, saveMotionSeries } from '@/services/motionSeries'
+import { saveAnalysisKeyframe, deleteAnalysisKeyframes } from '@/services/analysisKeyframes'
+import { buildSeriesRecord, saveMotionSeries, deleteMotionSeries } from '@/services/motionSeries'
+import { buildAllTrends } from '@/services/motionTrends'
 import { eventsFromFrames } from '@/services/motionEvents'
+import { compactEvidence } from '@/services/motion-engine/evidence/evidence'
+import { MOTION_ENGINE_VERSION } from '@/services/motion-engine/core/versions'
+import { MOTION_RULES_VERSION } from '@/services/motionRules'
+import { toISODate } from '@/utils/time'
+import RunningArmSwingPanel from '@/components/analysis/RunningArmSwingPanel.vue'
+import RunningPacePanel from '@/components/analysis/RunningPacePanel.vue'
+import MotionComparisonPanel from '@/components/analysis/MotionComparisonPanel.vue'
+import MotionInterpretationPanel from '@/components/analysis/MotionInterpretationPanel.vue'
 import { repRuleForTemplate, templateFor, visibleTemplates } from '@/services/motionTemplates'
 import { isKinematicsMetric } from '@/services/motionKinematics'
-import type { MotionAngleSample } from '@/types/domain'
+import type { MotionAngleSample, RepAnalysisRecord } from '@/types/domain'
+import {
+  measurementAt,
+  repetitionRange,
+  REPLAY_POINT_LABELS,
+  type MotionReviewTarget,
+  type ReplayMeasurement
+} from '@/services/motion-engine/evidence/measurementReplay'
+import { SQUAT_REVIEW_PHASES } from '@/services/motion-engine/evidence/squatComparison'
+import { motionComparison } from '@/services/motion-engine/evidence/motionComparison'
+import { interpretMotion } from '@/services/motion-engine/evidence/motionInterpretation'
+import type { MotionSequence, MotionTrace } from '@/services/motion-engine/pipeline/trace'
 import { newId } from '@/utils/id'
-import { toISODate } from '@/utils/time'
 import type {
   AnalysisAction,
   AnalysisView,
@@ -399,10 +682,38 @@ type Step = 'pick' | 'prechecked' | 'view-pick' | 'analyzing' | 'result' | 'reje
 const templates = visibleTemplates()
 const actionChoices = [...templates, templateFor('walk')]
 
-const disclaimer = '规则参考各关注项所列文献，阈值由本项目自行翻译，未经运动医学或体能专业人士审核；结果仅供复盘参考，不构成诊断或训练处方。'
+const disclaimer =
+  '规则参考各关注项所列文献，阈值由本项目自行翻译，未经运动医学或体能专业人士审核；结果仅供复盘参考，不构成诊断或训练处方。'
 
-const { phase, progress, statusText, duration, prepare, precheck, analyze, captureKeyframes, cancel, dispose, capturedFrames } = useVideoAnalysis()
+const {
+  phase,
+  progress,
+  statusText,
+  duration,
+  prepare,
+  precheck,
+  analyze,
+  captureKeyframes,
+  cancel,
+  dispose,
+  capturedFrames,
+  capturedTrace,
+  process
+} = useVideoAnalysis()
+const { stages: processStages, samples: processSamples, segments: processSegments, report: processReport } = process
+
 const store = useAppStore()
+const explanation = useMotionExplanation()
+const { report, explaining } = explanation
+const explanationEnabled = computed(() => explanation.settings.value.enabled)
+const motionTrends = computed(() => buildAllTrends(store.analyses, store.sessions))
+const savedRecordId = ref<string | null>(null)
+const seriesSaved = ref(false)
+
+function toggleExplanation() {
+  explanation.setEnabled(!explanationEnabled.value)
+  if (explanationEnabled.value) void explanation.explain()
+}
 
 const step = ref<Step>('pick')
 const action = ref<AnalysisAction>('squat')
@@ -416,55 +727,236 @@ const result = ref<MotionAnalysisResult | null>(null)
 const errorMessage = ref('')
 const fileInput = ref<HTMLInputElement | null>(null)
 const selectedFile = ref<File | null>(null)
+type ReviewPoint = { label: string; timeMs: number | null }
+const reviewSource = ref('')
+const reviewTarget = ref<MotionReviewTarget | null>(null)
+const reviewSequence = shallowRef<MotionSequence>()
 const saving = ref(false)
 const keyframeUrls = ref<Record<string, string>>({})
-/** 本次分析已保存的记录 id；重跑成功后替换它。 */
-const savedRecordId = ref<string | null>(null)
 /** 取消/换文件/改判都会递增；推理返回后据此判断这次运行是否已被作废 */
 let analysisRun = 0
 const angleSamples = ref<MotionAngleSample[]>([])
-const seriesSaved = ref(false)
-const explanation = useMotionExplanation()
-const motionTrends = computed(() => buildAllTrends(store.analyses, store.sessions))
+const resultTrace = shallowRef<MotionTrace | null>(null)
+const showSquatDepth = computed(() => {
+  const view = result.value?.viewEstimate
+  return resultTrace.value?.analysis?.view === 'side' && view?.category === 'side' && view.reliability >= 0.6
+})
+const comparison = computed(() => {
+  const analysis = resultTrace.value?.analysis
+  return result.value && analysis
+    ? motionComparison(analysis.action, analysis.sequence, result.value, showSquatDepth.value)
+    : null
+})
+const motionObservations = computed(() => {
+  const analysis = resultTrace.value?.analysis
+  return result.value && analysis
+    ? interpretMotion({
+        action: analysis.action,
+        view: analysis.view,
+        result: result.value,
+        comparison: comparison.value,
+        actionConfirmed: actionConfirmed.value
+      })
+    : []
+})
+let previousAnalysis: {
+  action: AnalysisAction
+  confirmed: boolean
+  precheck: MotionPrecheckResult
+  process: ReturnType<typeof process.snapshot>
+} | null = null
 
 const nonKinematicsMetrics = computed(() => (result.value?.metrics ?? []).filter(metric => !isKinematicsMetric(metric)))
+const cadence = computed(() =>
+  nonKinematicsMetrics.value.find(metric => metric.id === 'metric-cadence' && typeof metric.value === 'number')
+)
+const measurementMetrics = computed(() =>
+  nonKinematicsMetrics.value.filter(
+    metric =>
+      metric.id !== 'metric-rep-count' &&
+      (metric.id !== 'metric-cadence' || !cadence.value) &&
+      (metric.id !== 'metric-analyzed-range' || !result.value?.analyzedRange)
+  )
+)
+const paceLabel = computed(() => {
+  const pace = result.value?.runningPace
+  if (pace?.status !== 'measured') return '此片段无法估计'
+  const change = Math.round(pace.changePercent / 5) * 5
+  return Math.abs(change) < 10 ? '前后速度接近' : `后段约${change > 0 ? '快' : '慢'} ${Math.abs(change)}%`
+})
+const paceRange = (range: { startMs: number; endMs: number }) =>
+  `${(range.startMs / 1000).toFixed(1)}–${(range.endMs / 1000).toFixed(1)} 秒`
 /** 正式关注项 / 参考观察分开呈现：0.45–0.7 的弱证据不冒充问题数 */
 const officialFindings = computed(() => (result.value?.findings ?? []).filter(finding => finding.level !== 'reference'))
-const referenceFindings = computed(() => (result.value?.findings ?? []).filter(finding => finding.level === 'reference'))
+const referenceFindings = computed(() =>
+  (result.value?.findings ?? []).filter(finding => finding.level === 'reference')
+)
 const skippedRules = computed(() => result.value?.skippedRules ?? [])
 const skippedRuleLabel = (ruleId: string): string => {
   const titles: Record<string, string> = {
-    'SQ-SE-01': '下蹲深度', 'SQ-SE-02': '最低点膝角', 'SQ-SE-03': '躯干前倾', 'SQ-FR-01': '膝内扣',
-    'DL-SE-02': '锁定躯干', 'DL-SE-03': '锁定伸髋',
-    'RUN-SE-01': '跑步躯干前倾', 'RUN-SE-02': '触地膝角', 'RUN-FR-01': '触地膝内扣',
-    'SQ-CN-01': '组内幅度一致性', 'SQ-CN-02': '组内节奏一致性', 'DL-CN-01': '组内锁定一致性'
+    'SQ-SE-01': '下蹲深度',
+    'SQ-SE-02': '最低点膝角',
+    'SQ-SE-03': '躯干前倾',
+    'SQ-FR-01': '膝内扣',
+    'DL-SE-02': '锁定躯干',
+    'DL-SE-03': '锁定伸髋',
+    'RUN-SE-01': '跑步躯干前倾',
+    'RUN-SE-02': '触地膝角',
+    'RUN-FR-01': '触地膝内扣',
+    'SQ-CN-01': '组内幅度一致性',
+    'SQ-CN-02': '组内节奏一致性',
+    'DL-CN-01': '组内锁定一致性'
   }
   return titles[ruleId] ?? ruleId
 }
-const hasKinematicsCard = computed(() => actionTemplate.value.kinematics && (Boolean(result.value?.kinematics)
-  || angleSamples.value.length > 0
-  || (result.value?.metrics ?? []).some(isKinematicsMetric)))
-const markerTimes = computed(() => (result.value?.findings ?? [])
-  .map(finding => finding.timeMs)
-  .filter((time): time is number => time !== null))
-const report = explanation.report
-const explaining = explanation.explaining
-const explanationEnabled = computed(() => explanation.settings.value.enabled)
+const hasKinematicsCard = computed(
+  () =>
+    actionTemplate.value.kinematics &&
+    (Boolean(result.value?.kinematics) ||
+      angleSamples.value.length > 0 ||
+      (result.value?.metrics ?? []).some(isKinematicsMetric))
+)
+const markerTimes = computed(() =>
+  (result.value?.findings ?? []).map(finding => finding.timeMs).filter((time): time is number => time !== null)
+)
 
-function toggleExplanation() {
-  explanation.setEnabled(!explanationEnabled.value)
-  if (explanationEnabled.value) void explanation.explain()
-}
-
-function seekToFinding(timeMs: number) {
-  const match = (result.value?.findings ?? []).find(finding => finding.timeMs === timeMs)
-  if (match?.keyframeRef && keyframeUrls.value[match.keyframeRef]) {
-    window.open(keyframeUrls.value[match.keyframeRef], '_blank', 'noopener')
+function repetitionPoints(rep: RepAnalysisRecord): ReviewPoint[] {
+  const phases = rep.phases
+  if (phases) {
+    const points: ReviewPoint[] = SQUAT_REVIEW_PHASES.map(({ label, key }) => ({ label, timeMs: phases[key] }))
+    if (points.some(point => point.timeMs === null)) {
+      points.push({ label: '查看本次片段', timeMs: phases.startMs ?? rep.startMs })
+    }
+    return points
   }
+  const peakLabel =
+    rep.primaryJoint === 'elbow' ? '手肘弯得最多时' : rep.primaryJoint === 'hip' ? '髋部弯得最多时' : '膝盖弯得最多时'
+  return [
+    { label: '开始', timeMs: rep.startMs },
+    { label: peakLabel, timeMs: rep.bottomPrimaryAngle != null ? rep.bottomMs : null },
+    { label: '回位', timeMs: rep.endMs }
+  ]
 }
 
-const busy = computed(() => phase.value === 'precheck')
+function reviewRepetition(rep: RepAnalysisRecord, point: ReviewPoint) {
+  if (point.timeMs === null || !rep.primaryJoint) return
+  openReview({
+    timeMs: point.timeMs,
+    label: point.label,
+    repIndex: rep.index,
+    measurement: {
+      kind: 'joint',
+      joint: rep.primaryJoint,
+      side: rep.phases ? rep.phases.side : rep.measurementSide,
+      range: repetitionRange(rep)
+    }
+  })
+}
+
+async function reviewComparison(target: MotionReviewTarget) {
+  openReview(target)
+  await nextTick()
+  const player = document.getElementById('motion-review')
+  player?.focus({ preventScroll: true })
+  player?.scrollIntoView({ block: 'nearest' })
+}
+
+function reviewMotionTime(timeMs: number, label = '曲线对应画面') {
+  openReview({ timeMs, label })
+}
+
+async function reviewProcessFrame(
+  stage: MotionScanStage,
+  timeMs: number,
+  measurement: Exclude<ReplayMeasurement, { kind: 'strike' }>
+) {
+  const trace = resultTrace.value
+  if (!trace) return
+  const sequence =
+    stage === 'coarse' ? trace.coarse : stage === 'fine' ? trace.precheck.sequence : trace.analysis?.sequence
+  if (!sequence) return
+  openReview(
+    { timeMs, label: '核对取帧', measurement: { ...measurement, range: sequence.range }, showPose: true },
+    sequence
+  )
+  await nextTick()
+  const player = document.getElementById('motion-review')
+  player?.focus({ preventScroll: true })
+  player?.scrollIntoView({ block: 'start' })
+}
+
+function openReview(target: MotionReviewTarget, sequence = resultTrace.value?.analysis?.sequence) {
+  if (!selectedFile.value) return
+  if (!reviewSource.value) reviewSource.value = URL.createObjectURL(selectedFile.value)
+  reviewSequence.value = sequence
+  reviewTarget.value = target
+}
+
+function clearReviewVideo() {
+  if (reviewSource.value) URL.revokeObjectURL(reviewSource.value)
+  reviewSource.value = ''
+  reviewTarget.value = null
+  reviewSequence.value = undefined
+}
+
+const busy = computed(
+  () =>
+    phase.value === 'precheck' || processStages.value.some(stage => stage.id === 'read' && stage.status === 'active')
+)
 const actionTemplate = computed(() => templateFor(action.value))
+const primaryJoint = computed(() => actionTemplate.value.segmentation?.joint)
+const primaryAngleLabel = computed(() =>
+  primaryJoint.value ? REPLAY_POINT_LABELS[primaryJoint.value] + '角' : '关节角'
+)
+const fragmentReview = computed<MotionReviewTarget[]>(() => {
+  const frames = resultTrace.value?.analysis?.sequence.frames
+  const joint = primaryJoint.value
+  if (!result.value || !frames?.length || !joint) return []
+  if (result.value.reps?.some(rep => (rep.quality?.primaryCoverage ?? 0) > 0)) return []
+  const measurement: ReplayMeasurement = {
+    kind: 'joint',
+    joint,
+    side: joint === 'elbow' ? result.value.elbowMeasurementSide : undefined,
+    range: { startMs: frames[0].timeMs, endMs: frames[frames.length - 1].timeMs }
+  }
+  let min: { timeMs: number; angle: number } | undefined
+  let max: typeof min
+  for (const frame of frames) {
+    const angle = measurementAt(frame, measurement)?.angle
+    if (angle == null) continue
+    if (!min || angle < min.angle) min = { timeMs: frame.timeMs, angle }
+    if (!max || angle > max.angle) max = { timeMs: frame.timeMs, angle }
+  }
+  if (!min || !max) return []
+  if (min.angle === max.angle) return [{ timeMs: min.timeMs, label: '查看可测画面', measurement }]
+  return [
+    { timeMs: min.timeMs, label: primaryAngleLabel.value + '最小', measurement },
+    { timeMs: max.timeMs, label: primaryAngleLabel.value + '最大', measurement }
+  ].sort((a, b) => a.timeMs - b.timeMs)
+})
+const holdReview = computed<MotionReviewTarget[]>(() => {
+  const range = result.value?.holdRange
+  if (!range) return []
+  const measurement: ReplayMeasurement = { kind: 'hold', range }
+  if (range.startMs === range.endMs) return [{ timeMs: range.startMs, label: '可测支撑画面', measurement }]
+  return [
+    { timeMs: range.startMs, label: '开始保持', measurement },
+    ...(range.sampleTimeMs > range.startMs && range.sampleTimeMs < range.endMs
+      ? [{ timeMs: range.sampleTimeMs, label: '保持中', measurement }]
+      : []),
+    { timeMs: range.endMs, label: '结束保持', measurement }
+  ]
+})
+const gaitReview = computed<MotionReviewTarget[]>(() =>
+  (result.value?.gaitReplay?.strikes ?? []).map(strike => ({
+    timeMs: strike.timeMs,
+    label:
+      strike.contactTimeMs === null
+        ? (strike.side === 'left' ? '左' : '右') + '脚低点'
+        : (strike.side === 'left' ? '左' : '右') + '脚落地估计',
+    measurement: { kind: 'strike', strike }
+  }))
+)
 const actionLabel = computed(() => actionTemplate.value.label)
 const supportsFindings = computed(() => actionTemplate.value.findingsReady)
 const needsActionConfirmation = computed(() => !actionConfirmed.value)
@@ -481,14 +973,26 @@ const countValue = computed(() => {
   if (precheckResult.value.repCount !== null) return `${precheckResult.value.repCount} 次`
   return '—'
 })
-const viewLabel = (view: AnalysisView | null) => view === 'side' ? '侧面' : view === 'front' ? '正面' : view === 'oblique' ? '斜侧' : '未知'
+const viewLabel = (view: AnalysisView | null) =>
+  view === 'side' ? '侧面' : view === 'front' ? '正面' : view === 'oblique' ? '斜侧' : '未知'
 /** 换动作重跑时，只保留与具体动作无关的原因（可见度、手动视角等） */
 function carryOverReasons(reasons: string[]): string[] {
-  const actionMarkers = ['未识别到完整重复', '深蹲与硬拉', '步态周期不足', '跑步步态特征',
-    '静态保持区间不足', '动作特征不明确', '已按深蹲预检']
+  const actionMarkers = [
+    '未识别到完整重复',
+    '深蹲与硬拉',
+    '步态周期不足',
+    '跑步步态特征',
+    '静态保持区间不足',
+    '动作特征不明确',
+    '已按深蹲预检'
+  ]
   return reasons.filter(reason => !actionMarkers.some(marker => reason.includes(marker)))
 }
-const kindLabel = (kind: string) => kind === 'gait' ? '步态' : kind === 'hold' ? '静态保持' : '计次'
+const resultViewLabel = computed(() => {
+  const view = precheckResult.value?.view ?? null
+  return view === 'front' && actionTemplate.value.kind === 'gait' ? '正面或背面' : viewLabel(view)
+})
+const kindLabel = (kind: string) => (kind === 'gait' ? '步态' : kind === 'hold' ? '静态保持' : '计次')
 const viewsLabel = (views: AnalysisView[]) => views.map(view => viewLabel(view)).join(' / ')
 const resultSummary = computed(() => {
   if (!result.value) return '已完成分析'
@@ -532,29 +1036,42 @@ function chooseView(view: AnalysisView) {
 
 /**
  * 选动作：预检阶段重新预检，保证次数/步态/保持区间与所选模板一致；
- * 结果页换动作则按当前视角重跑，新结果保存后替换旧记录。
+ * 结果页换动作则保留当前结果，直到重跑成功。
  */
 async function chooseAction(next: AnalysisAction, rerun = false) {
   if (next === action.value && actionConfirmed.value) return
   const current = precheckResult.value
   const nextTemplate = templateFor(next)
   // 跑走共用同一份步态预检，确认时可以直接保留已有帧和计数。
-  if (!rerun && current && current.verdict !== 'rejected'
-    && actionTemplate.value.kind === 'gait' && nextTemplate.kind === 'gait') {
+  if (
+    !rerun &&
+    current &&
+    current.verdict !== 'rejected' &&
+    actionTemplate.value.kind === 'gait' &&
+    nextTemplate.kind === 'gait'
+  ) {
     action.value = next
     actionConfirmed.value = true
     const reasons = current.reasons.filter(reason => !reason.includes('请确认视频中是跑步还是步行'))
     precheckResult.value = {
-      ...current, action: next, actionConfident: true, reasons,
+      ...current,
+      action: next,
+      actionConfident: true,
+      reasons,
       verdict: current.view ? (reasons.length ? 'degraded' : 'ok') : 'view-unclear'
     }
     return
   }
-  // 不在这里删旧记录：改判/重跑可能被取消或失败，先删会把唯一一份结果丢掉。
-  // 新结果 persistResult 成功后再在 startAnalysis 里替换旧记录。
-  analysisRun++
-  revokeKeyframeUrls()
-  result.value = null
+  const run = ++analysisRun
+  if (rerun && current && result.value) {
+    previousAnalysis = {
+      action: action.value,
+      confirmed: actionConfirmed.value,
+      precheck: current,
+      process: process.snapshot()
+    }
+  }
+  errorMessage.value = ''
   action.value = next
   actionConfirmed.value = true
   if (!selectedFile.value || !precheckResult.value) return
@@ -587,20 +1104,17 @@ async function chooseAction(next: AnalysisAction, rerun = false) {
   rechecking.value = true
   step.value = 'analyzing'
   try {
-    precheckResult.value = await precheck(next)
+    const updated = await precheck(next)
+    if (run !== analysisRun) return
+    precheckResult.value = updated
     actionConfirmed.value = true
     const verdict = precheckResult.value.verdict
-    step.value = verdict === 'rejected'
-      ? 'rejected'
-      : verdict === 'view-unclear'
-        ? 'view-pick'
-        : 'prechecked'
+    step.value = verdict === 'rejected' ? 'rejected' : verdict === 'view-unclear' ? 'view-pick' : 'prechecked'
   } catch (error) {
-    if (isCancelled(error)) return
-    errorMessage.value = messageOf(error)
-    step.value = 'error'
+    if (run !== analysisRun) return
+    handleAnalysisError(error)
   } finally {
-    rechecking.value = false
+    if (run === analysisRun) rechecking.value = false
   }
 }
 
@@ -618,6 +1132,10 @@ function isCancelled(error: unknown): boolean {
 
 function resetState() {
   analysisRun++
+  clearReviewVideo()
+  revokeKeyframeUrls()
+  savedRecordId.value = null
+  seriesSaved.value = false
   step.value = 'pick'
   precheckResult.value = null
   result.value = null
@@ -627,7 +1145,9 @@ function resetState() {
   actionConfirmed.value = false
   rechecking.value = false
   saving.value = false
-  savedRecordId.value = null
+  previousAnalysis = null
+  angleSamples.value = []
+  resultTrace.value = null
 }
 
 function revokeKeyframeUrls() {
@@ -645,25 +1165,34 @@ function resetAll() {
 async function runFile(file: File) {
   dispose()
   resetState()
+  const run = analysisRun
   selectedFile.value = file
   fileName.value = file.name
   errorMessage.value = ''
   try {
     await prepare(file)
-    precheckResult.value = await precheck()
-    action.value = precheckResult.value.action ?? 'squat'
-    actionConfirmed.value = precheckResult.value.actionConfident
-    const verdict = precheckResult.value.verdict
-    step.value = verdict === 'rejected'
-      ? 'rejected'
-      : verdict === 'view-unclear'
-        ? 'view-pick'
-        : 'prechecked'
+    if (run !== analysisRun) return
+    const checked = await precheck()
+    if (run !== analysisRun) return
+    precheckResult.value = checked
+    action.value = checked.action ?? 'squat'
+    actionConfirmed.value = checked.actionConfident
+    const { verdict, view } = checked
+    step.value = verdict === 'rejected' ? 'rejected' : verdict === 'view-unclear' ? 'view-pick' : 'prechecked'
+    if (verdict === 'rejected') return
+    const gait = actionTemplate.value.kind === 'gait'
+    const tentativeGait = gait && (checked.gaitCycles ?? 0) > 0
+    if (view && (actionConfirmed.value || tentativeGait)) {
+      await startAnalysis({ view, allowTentative: tentativeGait })
+    } else if (gait && actionConfirmed.value && verdict === 'view-unclear') {
+      await startAnalysis({ view: 'oblique' })
+    }
   } catch (error) {
-    if (isCancelled(error)) return
+    if (run !== analysisRun || isCancelled(error)) return
+    process.stop()
     errorMessage.value = messageOf(error)
-    const fileError = error instanceof VideoAnalysisError
-      && ['invalid-type', 'too-large', 'too-long', 'too-short'].includes(error.code)
+    const fileError =
+      error instanceof VideoAnalysisError && ['invalid-type', 'too-large', 'too-long', 'too-short'].includes(error.code)
     step.value = fileError ? 'pick' : 'error'
   }
 }
@@ -680,34 +1209,62 @@ async function onFileChange(event: Event) {
   await runFile(file)
 }
 
-async function persistResult(analysisResult: MotionAnalysisResult, view: AnalysisView): Promise<MotionAnalysisResult> {
+async function persistResult(analysisResult: MotionAnalysisResult, view: AnalysisView, run: number, userId: string) {
+  const stillCurrent = () => run === analysisRun && userId === (store.userProfile?.id || 'demo-user')
   const id = newId()
-  const targetIndexes = analysisResult.findings
-    .map((finding, index) => ({ finding, index }))
-    .filter(({ finding }) => finding.timeMs !== null)
+  const confirmedFindings = actionConfirmed.value ? analysisResult.findings : []
+  const targetIndexes = confirmedFindings
+    .flatMap((finding, index) => (finding.timeMs === null ? [] : [index]))
     .slice(0, 8)
-    .map(({ index }) => index)
-  const blobs = await captureKeyframes(targetIndexes.map(index => analysisResult.findings[index].timeMs as number))
-  const saved = await Promise.all(targetIndexes.map(async (findingIndex, order) => {
-    const blob = blobs[order]
-    if (!blob) return false
-    const ref = `${id}-f${findingIndex}`
-    try {
-      await saveAnalysisKeyframe(ref, blob)
-      keyframeUrls.value[ref] = URL.createObjectURL(blob)
-      return true
-    } catch {
-      return false
-    }
-  }))
-  const findings = analysisResult.findings.map((finding, index) => {
-    const order = targetIndexes.indexOf(index)
-    const keyframeRef = order >= 0 && saved[order] ? `${id}-f${index}` : undefined
+  process.start('capture', targetIndexes.length ? `需要截取 ${targetIndexes.length} 张画面` : undefined)
+  const blobs = await captureKeyframes(targetIndexes.map(index => confirmedFindings[index].timeMs as number))
+  if (!stillCurrent()) return false
+
+  const kept = await Promise.all(
+    targetIndexes.map(async (findingIndex, order) => {
+      const blob = blobs[order]
+      if (!blob) return null
+      const ref = `${id}-f${findingIndex}`
+      try {
+        await saveAnalysisKeyframe(ref, blob)
+        return { findingIndex, ref, blob }
+      } catch {
+        return null
+      }
+    })
+  )
+  function discardKeyframes() {
+    void deleteAnalysisKeyframes(kept.flatMap(item => (item ? [item.ref] : []))).catch(() => {})
+  }
+  if (!stillCurrent()) {
+    discardKeyframes()
+    return false
+  }
+
+  reconcilePrecheck(analysisResult)
+  const localSeriesSaved = await persistSeries(id, analysisResult, view)
+  if (!stillCurrent()) {
+    discardKeyframes()
+    if (localSeriesSaved) void deleteMotionSeries([id]).catch(() => {})
+    return false
+  }
+
+  revokeKeyframeUrls()
+  const refs = new Map<number, string>()
+  for (const item of kept) {
+    if (!item) continue
+    refs.set(item.findingIndex, item.ref)
+    keyframeUrls.value[item.ref] = URL.createObjectURL(item.blob)
+  }
+  const findings = confirmedFindings.map((finding, index) => {
+    const keyframeRef = refs.get(index)
     return { ...finding, id: `${id}-f${index}`, ...(keyframeRef ? { keyframeRef } : {}) }
   })
+  const previousId = savedRecordId.value
+  const sessionId = store.analyses.find(record => record.id === previousId)?.sessionId
   const record: MotionAnalysis = {
     id,
-    userId: store.userProfile?.id || 'demo-user',
+    userId,
     date: toISODate(new Date()),
     action: action.value,
     exerciseName: actionLabel.value,
@@ -721,50 +1278,51 @@ async function persistResult(analysisResult: MotionAnalysisResult, view: Analysi
     usableRatio: Math.round(analysisResult.usableRatio * 100) / 100,
     ruleVersion: MOTION_RULES_VERSION,
     engineVersion: MOTION_ENGINE_VERSION,
+    ...(sessionId ? { sessionId } : {}),
     ...(analysisResult.skippedRules?.length ? { skippedRules: analysisResult.skippedRules } : {}),
     ...(analysisResult.analyzedRange ? { analyzedRange: analysisResult.analyzedRange } : {}),
-    ...(analysisResult.evidence
-      ? { evidence: compactEvidence(analysisResult.evidence as never) }
-      : {}),
+    ...(analysisResult.evidence ? { evidence: compactEvidence(analysisResult.evidence) } : {}),
     createdAt: new Date().toISOString(),
     _sync: 'pending'
   }
   store.addAnalysis(record)
+  if (previousId) store.removeAnalysis(previousId)
   savedRecordId.value = id
-  return { ...analysisResult, findings }
+  seriesSaved.value = localSeriesSaved
+  result.value = { ...analysisResult, findings }
+  process.finish(
+    targetIndexes.length ? `已截取 ${refs.size}/${targetIndexes.length} 张画面` : '本次没有需要截取画面的观察项'
+  )
+  return true
 }
 
-/** 只有用户显式开启「保存动作数据」才落盘；画面与视频始终不保存 */
-async function persistSeries(analysisResult: MotionAnalysisResult, view: AnalysisView) {
-  seriesSaved.value = false
-  if (!store.privacy.saveMotionSeriesLocally) return
-  const id = savedRecordId.value
-  if (!id) return
+async function persistSeries(id: string, analysisResult: MotionAnalysisResult, view: AnalysisView) {
+  if (!store.privacy.saveMotionSeriesLocally) return false
   const frames = capturedFrames()
   const fps = analysisResult.fps
-  if (!frames.length || !fps) return
+  if (!frames.length || !fps) return false
   const template = templateFor(action.value)
   const rule = repRuleForTemplate(template)
-  const events = rule && template.segmentation
-    ? eventsFromFrames(frames, rule, template.segmentation.joint).events
-    : []
+  const events = rule && template.segmentation ? eventsFromFrames(frames, rule, template.segmentation.joint).events : []
   try {
-    seriesSaved.value = await saveMotionSeries(buildSeriesRecord({
-      key: id,
-      savedAt: new Date().toISOString(),
-      fps,
-      action: action.value,
-      view,
-      ruleVersion: MOTION_RULES_VERSION,
-      usableRatio: analysisResult.usableRatio,
-      frames,
-      angles: analysisResult.angles ?? [],
-      reps: analysisResult.reps ?? [],
-      events,
-      ...(analysisResult.kinematics ? { kinematics: analysisResult.kinematics } : {})
-    }))
+    return await saveMotionSeries(
+      buildSeriesRecord({
+        key: id,
+        savedAt: new Date().toISOString(),
+        fps,
+        action: action.value,
+        view,
+        ruleVersion: MOTION_RULES_VERSION,
+        usableRatio: analysisResult.usableRatio,
+        frames,
+        angles: analysisResult.angles ?? [],
+        reps: analysisResult.reps ?? [],
+        events,
+        ...(analysisResult.kinematics ? { kinematics: analysisResult.kinematics } : {})
+      })
+    )
   } catch {
-    // 配额不足或隐私模式：曲线仍可用内存数据渲染，不影响分析结果
+    return false
   }
 }
 
@@ -773,7 +1331,15 @@ function reconcilePrecheck(analysisResult: MotionAnalysisResult) {
   const template = templateFor(action.value)
   let reasons = precheckResult.value.reasons
   if (template.kind === 'gait' && analysisResult.gaitCycles !== null) {
-    reasons = reasons.filter(reason => !reason.includes('步态周期不足'))
+    reasons = reasons.filter(
+      reason =>
+        !/步态周期不足|无法自动判定拍摄视角/.test(reason) &&
+        (!actionConfirmed.value || !reason.includes('请确认视频中是跑步还是步行'))
+    )
+    if (!actionConfirmed.value && !reasons.some(reason => reason.includes('请确认视频中是跑步还是步行'))) {
+      reasons.push('已检测到步态，请确认视频中是跑步还是步行。')
+    }
+    if (!precheckResult.value.view) reasons.push('拍摄角度不明确，已保留可测的步频和动作数据。')
     if (analysisResult.gaitCycles < 5) {
       reasons.push(`步态周期不足（识别到 ${analysisResult.gaitCycles} 个，至少 5 个），结果置信度低`)
     }
@@ -782,7 +1348,11 @@ function reconcilePrecheck(analysisResult: MotionAnalysisResult) {
     if (analysisResult.repCount === 0) {
       reasons.push('未识别到完整重复动作：请完整拍摄至少 1 次动作后重试')
     }
-  } else if (template.kind === 'hold' && analysisResult.holdSeconds !== null && analysisResult.holdSeconds !== undefined) {
+  } else if (
+    template.kind === 'hold' &&
+    analysisResult.holdSeconds !== null &&
+    analysisResult.holdSeconds !== undefined
+  ) {
     reasons = reasons.filter(reason => !reason.includes('静态保持区间不足'))
     if (analysisResult.holdSeconds < 3) {
       reasons.push('静态保持区间不足 3 秒：请拍摄完整的支撑过程后重试')
@@ -791,7 +1361,7 @@ function reconcilePrecheck(analysisResult: MotionAnalysisResult) {
   precheckResult.value = {
     ...precheckResult.value,
     action: action.value,
-    actionConfident: true,
+    actionConfident: actionConfirmed.value,
     gaitCycles: analysisResult.gaitCycles ?? precheckResult.value.gaitCycles,
     repCount: analysisResult.repCount ?? precheckResult.value.repCount,
     holdSeconds: analysisResult.holdSeconds ?? precheckResult.value.holdSeconds,
@@ -800,64 +1370,80 @@ function reconcilePrecheck(analysisResult: MotionAnalysisResult) {
   }
 }
 
-async function startAnalysis() {
-  const view = precheckResult.value?.view
-  if (!view || needsActionConfirmation.value) return
-  const runId = ++analysisRun
+async function startAnalysis(options: { view?: AnalysisView; allowTentative?: boolean } = {}) {
+  const view = options.view ?? precheckResult.value?.view
+  if (!view || (needsActionConfirmation.value && !options.allowTentative)) return
+  const run = ++analysisRun
   rechecking.value = false
   step.value = 'analyzing'
   errorMessage.value = ''
-  const previousRecordId = savedRecordId.value
+  const userId = store.userProfile?.id || 'demo-user'
   try {
     const analysisResult = await analyze(action.value, view)
-    // 最后一帧推理期间可能已经取消；analysis() 自己会抛 cancelled，
-    // 这里再兜一层运行序号，防止竞态下把已作废的结果写进去。
-    if (runId !== analysisRun) return
-    reconcilePrecheck(analysisResult)
-    angleSamples.value = analysisResult.angles ?? []
+    if (run !== analysisRun) return
     saving.value = true
-    result.value = await persistResult(analysisResult, view)
-    if (runId !== analysisRun) {
-      // 保存关键帧期间取消：新记录要撤回，旧记录保持不动。
-      const newRecordId = savedRecordId.value
-      if (newRecordId && newRecordId !== previousRecordId) store.removeAnalysis(newRecordId)
-      savedRecordId.value = previousRecordId
-      result.value = null
-      saving.value = false
+    if (!(await persistResult(analysisResult, view, run, userId))) {
+      if (run === analysisRun) stopAnalysis()
       return
     }
-    // 新记录已经落库，才替换旧记录；取消/失败时旧记录仍然保留。
-    if (previousRecordId && previousRecordId !== savedRecordId.value) {
-      store.removeAnalysis(previousRecordId)
-    }
-    await persistSeries(analysisResult, view)
-    saving.value = false
+    if (run !== analysisRun) return
+    angleSamples.value = analysisResult.angles ?? []
+    resultTrace.value = capturedTrace()
+    clearReviewVideo()
+    previousAnalysis = null
     step.value = 'result'
     explanation.prepare({
       action: action.value,
-      findings: result.value.findings,
-      metrics: result.value.metrics,
-      repCount: result.value.repCount,
-      gaitCycles: result.value.gaitCycles,
-      holdSeconds: result.value.holdSeconds ?? null
+      findings: actionConfirmed.value ? analysisResult.findings : [],
+      metrics: analysisResult.metrics,
+      repCount: analysisResult.repCount,
+      gaitCycles: analysisResult.gaitCycles,
+      holdSeconds: analysisResult.holdSeconds
     })
-    if (explanationEnabled.value) void explanation.explain()
+    if (actionConfirmed.value && explanationEnabled.value) void explanation.explain()
   } catch (error) {
-    saving.value = false
-    if (isCancelled(error)) {
-      step.value = 'prechecked'
-      return
-    }
-    errorMessage.value = messageOf(error)
-    step.value = 'error'
+    if (run !== analysisRun) return
+    handleAnalysisError(error)
+  } finally {
+    if (run === analysisRun) saving.value = false
   }
+}
+
+function restorePreviousAnalysis(): boolean {
+  if (!previousAnalysis) return false
+  action.value = previousAnalysis.action
+  precheckResult.value = previousAnalysis.precheck
+  actionConfirmed.value = previousAnalysis.confirmed
+  process.restore(previousAnalysis.process)
+  previousAnalysis = null
+  step.value = 'result'
+  return true
+}
+
+function handleAnalysisError(error: unknown) {
+  process.stop()
+  if (!isCancelled(error)) errorMessage.value = messageOf(error)
+  if (restorePreviousAnalysis()) return
+  step.value = isCancelled(error) ? (precheckResult.value?.view ? 'prechecked' : 'view-pick') : 'error'
 }
 
 function stopAnalysis() {
   analysisRun++
   rechecking.value = false
+  saving.value = false
   cancel()
-  step.value = precheckResult.value ? 'prechecked' : 'pick'
+  if (!restorePreviousAnalysis())
+    step.value = !precheckResult.value ? 'pick' : precheckResult.value.view ? 'prechecked' : 'view-pick'
+}
+
+function downloadTrace(trace: MotionTrace | null) {
+  if (!trace) return
+  const url = URL.createObjectURL(new Blob([JSON.stringify(trace)], { type: 'application/json' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'twopoles-motion-trace.json'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 function formatTime(ms: number | null): string {
@@ -873,14 +1459,489 @@ function formatMeasured(finding: MotionAnalysisFinding): string {
   return `${finding.measured}${finding.unit ? ` ${finding.unit}` : ''}`
 }
 
-onUnmounted(revokeKeyframeUrls)
+onUnmounted(() => {
+  analysisRun++
+  clearReviewVideo()
+  revokeKeyframeUrls()
+})
 </script>
 
 <style scoped>
-.page { max-width: var(--page-max-width); margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+.analysis-page {
+  display: grid;
+  gap: 12px;
+  max-width: var(--page-max-width);
+  margin-inline: auto;
+}
+.video-picker {
+  display: grid;
+  /* 空态预览框按卡片宽度取 30%，上限 420（4:3 即约 315 高）、下限 240：
+     以前 1.2fr 会随窗口一直放大，宽屏上变成一块近千像素的空粉板 */
+  grid-template-columns: clamp(240px, 30%, 420px) minmax(0, 1fr);
+  gap: 18px;
+  align-items: center;
+}
+.video-preview {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4/3;
+  border-radius: var(--radius-lg);
+  background: var(--pole-movement-soft);
+  color: var(--pole-movement-strong);
+}
+.pick-actions {
+  display: grid;
+  gap: 10px;
+  min-inline-size: 0;
+}
+.video-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.note {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+}
+.video-name {
+  overflow-wrap: anywhere;
+}
+.pick-actions .error-line {
+  margin: 0;
+}
+.an-progress {
+  display: grid;
+  gap: 6px;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+}
 
-/* 页头由 PageHeader 统一负责；这里只留本页特有的「端侧处理」小标 */
-.micro { display: block; font-family: var(--font-num); font-size: 8.5px; font-weight: 600; letter-spacing: .14em; color: var(--color-text-muted); }
+.switch-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-left: 8px;
+  vertical-align: middle;
+}
+.switch-chip {
+  padding: 3px 10px;
+  min-height: var(--target-size);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-card);
+  color: var(--color-text-secondary);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color var(--motion-fast),
+    background var(--motion-fast);
+}
+.switch-chip:hover {
+  border-color: var(--pole-movement-line);
+}
+.switch-chip.on {
+  border-color: var(--pole-movement-line);
+  background: var(--pole-movement-soft);
+  color: var(--pole-movement-strong);
+}
+.switch-chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.chip-note {
+  margin-left: 4px;
+  font-size: 9px;
+  color: var(--color-text-muted);
+}
+.supported-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.supported-list li {
+  display: grid;
+  gap: 2px;
+  padding: 7px 10px;
+  border-radius: var(--radius-md);
+  background: var(--color-neutral-soft);
+}
+.supported-list strong {
+  font-size: 14px;
+}
+.supported-list small {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+.manual-warning {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--color-caution-soft);
+  color: var(--color-caution);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.rerun-picker {
+  display: inline-block;
+}
+.rerun-picker summary {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+}
+.rerun-picker summary::-webkit-details-marker {
+  display: none;
+}
+.rerun-picker .switch-group {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 8px 0 0;
+}
+.bar {
+  display: block;
+  width: 100%;
+  height: 6px;
+  accent-color: var(--pole-movement-strong);
+}
+.bar.big {
+  height: 10px;
+  margin: 14px 0;
+}
+.error-line {
+  margin: 10px 0 0;
+  color: var(--color-danger);
+  font-size: 11px;
+  line-height: 1.6;
+}
+.error-list {
+  margin: 0 0 12px;
+  padding-left: 18px;
+  color: var(--color-danger);
+  font-size: 13px;
+  line-height: 1.8;
+}
+.an-guide {
+  margin-top: 12px;
+  border-top: 1px solid var(--color-divider);
+  font-size: 14px;
+  color: var(--color-text-secondary);
+}
+.an-guide summary {
+  min-block-size: 44px;
+  padding-block: 12px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.an-guide ul {
+  padding-inline-start: 18px;
+  list-style: disc;
+  line-height: 1.8;
+}
+
+.panel h2 {
+  margin: 0 0 12px;
+  font-size: 18px;
+}
+.muted {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1.7;
+}
+.guide {
+  margin-top: 14px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+.guide summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.guide ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  line-height: 1.8;
+  color: var(--color-text-muted);
+}
+.summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+  margin: 0 0 12px;
+}
+.summary div {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--color-neutral-soft);
+}
+.summary dt {
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+.summary dd {
+  margin: 3px 0 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+.warn-panel {
+  border-color: var(--color-caution);
+  background: var(--color-caution-soft);
+}
+.warn-list {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: var(--color-caution);
+  font-size: 13px;
+  line-height: 1.8;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+.result-summary p {
+  margin: 4px 0 0;
+}
+.rep-measurements {
+  display: grid;
+  gap: 8px;
+}
+.rep-measurements li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+}
+.rep-measurements li p {
+  flex-basis: 100%;
+  margin: 0;
+}
+.rep-phase-actions {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.gait-replay-points {
+  max-height: 158px;
+  overflow-y: auto;
+  padding: 2px;
+}
+.finding {
+  padding: 14px 0;
+  border-top: 1px solid var(--color-divider);
+}
+.finding:first-of-type {
+  border-top: none;
+  padding-top: 0;
+}
+.finding header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.finding header strong {
+  font-size: 14px;
+}
+.finding header span {
+  font-family: var(--font-num);
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+.finding p {
+  margin: 5px 0 8px;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  line-height: 1.7;
+}
+.finding dl {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+.finding dl div {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  gap: 8px;
+  font-size: 12px;
+}
+.finding dt {
+  color: var(--color-text-muted);
+}
+.finding dd {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+.disclaimer {
+  margin: 2px 2px 0;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--color-text-muted);
+}
+.keyframe {
+  display: block;
+  width: min(100%, 360px);
+  margin: 8px 0 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+}
+.conf {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--pole-movement-strong);
+}
+.conf.low {
+  color: var(--color-text-muted);
+  font-weight: 500;
+}
+.running-summary {
+  margin-block: 14px 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+.running-summary dd {
+  font-size: 18px;
+}
+.running-summary small {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+
+@media (max-width: 590px) {
+  .video-picker {
+    grid-template-columns: 1fr;
+  }
+}
+
+.an-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--color-divider);
+  margin-bottom: 10px;
+}
+.an-card-head h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: var(--tracking-tight);
+}
+.an-card-head > span {
+  font-family: var(--font-num);
+  font-size: 9px;
+  letter-spacing: var(--tracking-normal);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.an-history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.an-history li {
+  border-top: 1px solid var(--color-divider);
+}
+.an-history li:first-child {
+  border-top: 0;
+}
+.an-history-link {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 0;
+  color: inherit;
+  text-decoration: none;
+}
+.an-history-link:hover .an-h-main strong {
+  color: var(--pole-movement-strong);
+}
+.an-h-ic {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--pole-movement-line);
+  border-radius: var(--radius-base);
+  background: var(--pole-movement-soft);
+  color: var(--pole-movement-strong);
+}
+.an-h-main {
+  flex: 1;
+  min-width: 0;
+}
+.an-h-main strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+}
+.an-h-main small {
+  display: block;
+  margin-top: 1px;
+  font-size: 9px;
+  color: var(--color-text-muted);
+}
+.an-h-chev {
+  flex: none;
+  color: var(--color-text-muted);
+}
+.an-empty {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+.explain-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.explain-head h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.explain-note {
+  margin: 0 0 10px;
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--color-text-muted);
+}
+.explain-line {
+  padding: 10px 0;
+  border-top: 1px solid var(--color-divider);
+}
+.explain-line strong {
+  font-size: 13px;
+}
+.explain-line p {
+  margin: 4px 0 6px;
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--color-text-secondary);
+}
+.engine-tag {
+  display: inline-block;
+  padding: 1px 7px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  font-family: var(--font-num);
+  font-size: 9px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
 .an-chip {
   display: inline-flex;
   align-items: center;
@@ -897,140 +1958,10 @@ onUnmounted(revokeKeyframeUrls)
   color: var(--pole-movement-strong);
   white-space: nowrap;
 }
-.an-chip i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
-
-/* 选择动作、上传、历史 */
-.an-card {
-  padding: 13px 14px 14px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-xl);
-  background: var(--color-card);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9);
-}
-.an-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--color-divider); margin-bottom: 10px; }
-.an-card-head h2 { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: -.005em; }
-.an-card-head > span { font-family: var(--font-num); font-size: 8.5px; letter-spacing: .04em; color: var(--color-text-muted); white-space: nowrap; }
-.switch-group { display: inline-flex; gap: 5px; margin-left: 8px; vertical-align: middle; }
-.switch-chip {
-  padding: 3px 10px;
-  min-height: var(--target-size);
-  border: 1px solid var(--color-border);
-  border-radius: 999px;
-  background: var(--color-card);
-  color: var(--color-text-secondary);
-  font-family: inherit;
-  font-size: 10.5px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: border-color var(--motion-fast), background var(--motion-fast);
-}
-.switch-chip:hover { border-color: var(--pole-movement-line); }
-.switch-chip.on { border-color: var(--pole-movement-line); background: var(--pole-movement-soft); color: var(--pole-movement-strong); }
-.switch-chip:disabled { opacity: .45; cursor: not-allowed; }
-.chip-note { margin-left: 4px; font-size: 8px; color: var(--color-text-muted); }
-.supported { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--hair-soft); border-radius: var(--radius-md); background: var(--surface-field); }
-.supported-label { display: block; font-family: var(--font-num); font-size: 8.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--color-text-muted); margin-bottom: 6px; }
-.supported-list { display: flex; flex-wrap: wrap; gap: 6px 14px; list-style: none; margin: 0; padding: 0; }
-.supported-list li { display: flex; align-items: baseline; gap: 5px; min-width: 0; }
-.supported-list strong { font-size: 11px; color: var(--color-ink); font-weight: 600; }
-.supported-list small { font-size: 9px; color: var(--color-text-muted); }
-.manual-warning { margin: 8px 0 0; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--color-caution-soft); color: var(--color-caution); font-size: 11.5px; line-height: 1.7; }
-.rerun-picker { display: inline-block; }
-.rerun-picker summary { list-style: none; display: inline-flex; align-items: center; }
-.rerun-picker summary::-webkit-details-marker { display: none; }
-.rerun-picker .switch-group { display: flex; flex-wrap: wrap; margin: 8px 0 0; }
-.an-upload { display: flex; align-items: center; gap: 9px; margin-top: 8px; padding: 9px 10px; border: 1px dashed var(--hair-strong); border-radius: var(--radius-lg); background: var(--surface-field); }
-.an-upload-ic { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: var(--radius-base); background: var(--color-card); border: 1px solid var(--color-border); color: var(--pole-movement-strong); }
-.an-upload-copy { flex: 1; min-width: 0; }
-.an-upload-copy strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; font-weight: 600; }
-.an-upload-copy span { display: block; margin-top: 2px; font-size: 8.5px; color: var(--color-text-muted); }
-.an-pick { flex: none; min-height: var(--target-size); padding: 0 12px; border: 0; border-radius: var(--radius-base); background: var(--color-ink); color: var(--color-on-accent); font-family: inherit; font-size: 10px; font-weight: 600; cursor: pointer; }
-.an-pick:disabled { opacity: .55; cursor: default; }
-.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0; }
-.an-progress { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; font-size: 10px; color: var(--color-text-muted); }
-.bar { height: 6px; border-radius: 999px; background: var(--color-neutral-soft); overflow: hidden; box-shadow: inset 0 0 0 1px var(--color-border); }
-.bar.big { height: 10px; margin: 14px 0; }
-.bar i { display: block; height: 100%; background: var(--color-ink); transition: width var(--motion-fast); }
-.error-line { margin: 10px 0 0; color: var(--color-danger); font-size: 11px; line-height: 1.6; }
-.error-list { margin: 0 0 12px; padding-left: 18px; color: var(--color-danger); font-size: 12.5px; line-height: 1.8; }
-.an-inline-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 9px; }
-.an-guide { margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--color-divider); font-size: 10px; color: var(--color-text-secondary); }
-.an-guide summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; cursor: pointer; list-style: none; }
-.an-guide summary::-webkit-details-marker { display: none; }
-.an-guide summary span { font-weight: 600; color: var(--color-text-secondary); }
-.an-guide summary small { font-size: 8.5px; line-height: 1.5; color: var(--color-text-muted); }
-.an-guide ul { margin: 8px 0 0; padding-left: 16px; line-height: 1.8; color: var(--color-text-muted); }
-.an-history { list-style: none; margin: 0; padding: 0; }
-.an-history li { border-top: 1px solid var(--color-divider); }
-.an-history li:first-child { border-top: 0; }
-.an-history-link { display: flex; align-items: center; gap: 9px; padding: 8px 0; color: inherit; text-decoration: none; }
-.an-history-link:hover .an-h-main strong { color: var(--pole-movement-strong); }
-.an-h-ic { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border: 1px solid var(--pole-movement-line); border-radius: var(--radius-base); background: var(--pole-movement-soft); color: var(--pole-movement-strong); }
-.an-h-main { flex: 1; min-width: 0; }
-.an-h-main strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; font-weight: 600; }
-.an-h-main small { display: block; margin-top: 1px; font-size: 8.5px; color: var(--color-text-muted); }
-.an-h-chev { flex: none; color: var(--color-text-muted); }
-.an-empty { margin: 2px 0 0; font-size: 10px; color: var(--color-text-muted); }
-.an-flow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 10px 2px 2px; border-top: 1px dashed var(--color-border); }
-.an-flow > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.an-flow .num { font-family: var(--font-num); font-size: 8px; letter-spacing: .08em; color: var(--pole-movement-strong); }
-.an-flow b { font-size: 9.5px; font-weight: 600; color: var(--color-text-secondary); }
-.an-flow small { font-size: 8px; line-height: 1.5; color: var(--color-text-muted); }
-
-/* 处理中 / 结果 / 失败沿用同一张卡片语言 */
-.panel { padding: 15px 16px; border-radius: var(--radius-xl); }
-.panel h2 { margin: 0 0 12px; font-size: 16px; }
-.muted { margin: 0; color: var(--color-text-muted); font-size: 13px; line-height: 1.7; }
-.guide { margin-top: 14px; font-size: 12px; color: var(--color-text-secondary); }
-.guide summary { cursor: pointer; font-weight: 600; }
-.guide ul { margin: 8px 0 0; padding-left: 18px; line-height: 1.8; color: var(--color-text-muted); }
-.summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; margin: 0 0 12px; }
-.summary div { padding: 10px 12px; border-radius: var(--radius-md); background: var(--color-neutral-soft); }
-.summary dt { font-size: 11px; color: var(--color-text-muted); }
-.summary dd { margin: 3px 0 0; font-size: 15px; font-weight: 700; }
-.warn-panel { border-color: var(--color-caution); background: var(--color-caution-soft); }
-.warn-list { margin: 8px 0 0; padding-left: 18px; color: var(--color-caution); font-size: 12.5px; line-height: 1.8; }
-.actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
-.result-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 2px 2px 0; }
-.result-head h2 { margin: 4px 0 0; font-size: 20px; }
-.result-head p { margin: 4px 0 0; font-size: 12px; color: var(--color-text-muted); }
-.finding { padding: 14px 0; border-top: 1px solid var(--color-divider); }
-.finding:first-of-type { border-top: none; padding-top: 0; }
-.finding header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.finding header strong { font-size: 14px; }
-.finding header span { font-family: var(--font-num); font-size: 11px; color: var(--color-text-muted); }
-.finding p { margin: 5px 0 8px; font-size: 13px; color: var(--color-text-secondary); line-height: 1.7; }
-.finding dl { display: grid; gap: 4px; margin: 0; }
-.finding dl div { display: grid; grid-template-columns: 48px 1fr; gap: 8px; font-size: 12px; }
-.finding dt { color: var(--color-text-muted); }
-.finding dd { margin: 0; color: var(--color-text-secondary); }
-.metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0; }
-.metrics div { padding: 12px 14px; border-radius: var(--radius-md); background: var(--color-neutral-soft); }
-.metrics dt { font-size: 11.5px; color: var(--color-text-muted); }
-.metrics dd { margin: 4px 0 0; font-family: var(--font-num); font-size: 18px; font-weight: 700; }
-.metrics small { font-size: 11px; font-weight: 500; color: var(--color-text-muted); }
-.disclaimer { margin: 2px 2px 0; font-size: 11.5px; line-height: 1.7; color: var(--color-text-muted); }
-.keyframe { display: block; width: min(100%, 360px); margin: 8px 0 10px; border-radius: var(--radius-md); border: 1px solid var(--color-border); }
-.conf { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-weight: 600; color: var(--pole-movement-strong); }
-.conf.low { color: var(--color-text-muted); font-weight: 500; }
-.curve-note { font-size: 9.5px; color: var(--color-text-muted); margin-left: auto; }
-.explain-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
-.explain-head h2 { margin: 0; font-size: 16px; }
-.explain-note { margin: 0 0 10px; font-size: 11px; line-height: 1.7; color: var(--color-text-muted); }
-.explain-line { padding: 10px 0; border-top: 1px solid var(--color-divider); }
-.explain-line strong { font-size: 13px; }
-.explain-line p { margin: 4px 0 6px; font-size: 13px; line-height: 1.75; color: var(--color-text-secondary); }
-.engine-tag { display: inline-block; padding: 1px 7px; border: 1px solid var(--color-border); border-radius: 999px; font-family: var(--font-num); font-size: 8.5px; font-weight: 600; color: var(--color-text-muted); }
-
-@media (max-width: 767px) {
-  .page { gap: 10px; }
-  .an-card { padding: 12px 13px 13px; }
-  .an-actions { gap: 5px; }
-  .an-actions button { padding: 7px; }
-  .an-actions button span { font-size: 10px; }
-  .an-upload { align-items: flex-start; }
-  .an-pick { align-self: center; }
-  .panel { padding: 14px; }
-  .an-flow { gap: 7px; }
+.an-chip i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
 }
 </style>

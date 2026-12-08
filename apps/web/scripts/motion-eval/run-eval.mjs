@@ -7,6 +7,8 @@
 // 重采冻结夹具必须走 `--target preview --recapture`（worker/GPU）：dev 强制主线程 CPU，
 // 采到的 landmarks 会改变判定（easy-run 在 CPU 下被判 deadlift，GPU 下才是 running）。
 import { spawn } from 'node:child_process'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { Cdp, chromePath, waitForDebugger } from './cdp.mjs'
 import { evaluateGate, describeGateFailures } from './gate.mjs'
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync } from 'node:fs'
 import { resolve, basename, extname } from 'node:path'
@@ -32,7 +34,14 @@ const gate = args.includes('--gate')
 const recapture = args.includes('--recapture')
 /** dump 真实管线帧（composable 实际喂给识别/计数的帧），用于离线复盘 live 行为 */
 const dumpFrames = args.includes('--dump-frames')
-const baseUrl = flag('url', target === 'preview' ? 'http://127.0.0.1:4173' : target === 'android' ? 'https://two-poles.bupt-empty-classrom.top' : 'http://127.0.0.1:5173')
+const baseUrl = flag(
+  'url',
+  target === 'preview'
+    ? 'http://127.0.0.1:4173'
+    : target === 'android'
+      ? 'https://two-poles.bupt-empty-classrom.top'
+      : 'http://127.0.0.1:5173'
+)
 
 /** 候选素材：库存片机位/人物任意，只能逐片报告，不得聚合成单一准确率。 */
 const CANDIDATES = [
@@ -45,76 +54,24 @@ const CANDIDATES = [
   'apps/web/public/demo-videos/brisk-walk.mp4'
 ]
 
-function chromePath() {
-  const candidates = [
-    process.env.CHROME_PATH,
-    'C:/Program Files/Google/Chrome/Application/chrome.exe',
-    'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
-    '/usr/bin/google-chrome',
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
-  ].filter(Boolean)
-  return candidates.find(path => existsSync(path)) ?? null
-}
-
-const sleep = ms => new Promise(r => setTimeout(r, ms))
-
-async function waitForDebugger(timeoutMs = 30000) {
-  const start = Date.now()
-  while (Date.now() - start < timeoutMs) {
-    try {
-      const res = await fetch(`http://127.0.0.1:${PORT}/json/version`)
-      if (res.ok) return await res.json()
-    } catch { /* 还没起来 */ }
-    await sleep(300)
-  }
-  throw new Error(`Chrome 调试端口 ${PORT} 未就绪`)
-}
-
-class Cdp {
-  constructor(ws) { this.ws = ws; this.seq = 0; this.pending = new Map()
-    ws.addEventListener('message', event => {
-      const msg = JSON.parse(event.data)
-      const slot = this.pending.get(msg.id)
-      if (!slot) return
-      this.pending.delete(msg.id)
-      msg.error ? slot.reject(new Error(JSON.stringify(msg.error))) : slot.resolve(msg.result)
-    })
-  }
-  static async connect(url) {
-    const ws = new WebSocket(url)
-    await new Promise((resolve, reject) => { ws.addEventListener('open', resolve, { once: true }); ws.addEventListener('error', reject, { once: true }) })
-    return new Cdp(ws)
-  }
-  send(method, params = {}) {
-    const id = ++this.seq
-    return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject })
-      this.ws.send(JSON.stringify({ id, method, params }))
-      setTimeout(() => { if (this.pending.delete(id)) reject(new Error(`${method} 超时`)) }, 300000)
-    })
-  }
-  async evaluate(expression) {
-    const res = await this.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })
-    if (res.exceptionDetails) throw new Error(res.exceptionDetails.exception?.description ?? '页面求值失败')
-    return res.result.value
-  }
-  close() { this.ws.close() }
-}
-
 function loadTruth() {
   if (!existsSync(TRUTH_DIR)) return new Map()
-  return new Map(readdirSync(TRUTH_DIR).filter(f => f.endsWith('.json'))
-    .map(f => [f.replace(/\.json$/, ''), JSON.parse(readFileSync(resolve(TRUTH_DIR, f), 'utf8'))]))
+  return new Map(
+    readdirSync(TRUTH_DIR)
+      .filter(f => f.endsWith('.json'))
+      .map(f => [f.replace(/\.json$/, ''), JSON.parse(readFileSync(resolve(TRUTH_DIR, f), 'utf8'))])
+  )
 }
 
-const mean = values => values.length ? values.reduce((s, v) => s + v, 0) / values.length : null
+const mean = values => (values.length ? values.reduce((s, v) => s + v, 0) / values.length : null)
 const pctl = (values, p) => {
   if (!values.length) return null
   const sorted = [...values].sort((a, b) => a - b)
   return sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))]
 }
 /** 动作 id 统一：真值里可能写 sit_to_stand / run，模板 id 用 sit-to-stand / running。 */
-const canonicalAction = value => value === 'sit_to_stand' ? 'sit-to-stand' : value === 'run' ? 'running' : value ?? null
+const canonicalAction = value =>
+  value === 'sit_to_stand' ? 'sit-to-stand' : value === 'run' ? 'running' : (value ?? null)
 
 /** 逐片指标。无真值的维度一律返回 null 并标 untested，绝不编造。 */
 function scoreClip(clip, series, pipeline, truth) {
@@ -134,28 +91,45 @@ function scoreClip(clip, series, pipeline, truth) {
   const countMeasured = countKind === 'gait' ? cycles : counted
   const actionHit = truthAction === null ? null : truthAction === measuredAction
   const viewHit = truthView === null ? null : truthView === measuredView
-  const countHit = countTruth === null ? null
-    : countKind === 'gait'
-      ? Math.abs((countMeasured ?? -Infinity) - countTruth) <= countTolerance
-      : countTruth === countMeasured
+  const countHit =
+    countTruth === null
+      ? null
+      : countKind === 'gait'
+        ? Math.abs((countMeasured ?? -Infinity) - countTruth) <= countTolerance
+        : countTruth === countMeasured
 
-  const angleRows = (truth?.angleKeys ?? []).map(key => {
-    const row = series.frames.reduce((best, candidate) =>
-      Math.abs(candidate.timeMs - key.timeMs) < Math.abs((best?.timeMs ?? Infinity) - key.timeMs) ? candidate : best, null)
-    const measured = row ? (key.joint === 'hip' ? row.hipAngle : key.joint === 'trunk' ? row.trunkAngle : row.kneeAngle) : null
-    return { ...key, measured, error: measured === null ? null : Math.abs(measured - key.refAngleDeg) }
-  }).filter(row => row.error !== null)
+  const angleRows = (truth?.angleKeys ?? [])
+    .map(key => {
+      const row = series.frames.reduce(
+        (best, candidate) =>
+          Math.abs(candidate.timeMs - key.timeMs) < Math.abs((best?.timeMs ?? Infinity) - key.timeMs)
+            ? candidate
+            : best,
+        null
+      )
+      const measured = row
+        ? key.joint === 'hip'
+          ? row.hipAngle
+          : key.joint === 'trunk'
+            ? row.trunkAngle
+            : row.kneeAngle
+        : null
+      return { ...key, measured, error: measured === null ? null : Math.abs(measured - key.refAngleDeg) }
+    })
+    .filter(row => row.error !== null)
 
   const issueRows = (truth?.issues ?? []).map(item => {
-    const hit = (pipeline?.result?.findings ?? []).some(f => f.ruleId === item.ruleId
-      && (item.repIndex === undefined || f.detail?.includes(`第 ${item.repIndex} 次`)))
+    const hit = (pipeline?.result?.findings ?? []).some(
+      f => f.ruleId === item.ruleId && (item.repIndex === undefined || f.detail?.includes(`第 ${item.repIndex} 次`))
+    )
     return { ruleId: item.ruleId, expected: item.present, detected: hit }
   })
   const testedRules = new Set(issueRows.map(r => r.ruleId))
   const allRules = [...new Set((pipeline?.result?.findings ?? []).map(f => f.ruleId))]
 
   return {
-    clip, hasTruth: Boolean(truth),
+    clip,
+    hasTruth: Boolean(truth),
     annotationStatus: truth?.annotationStatus ?? 'pending',
     truth: {
       action: truthAction,
@@ -168,8 +142,10 @@ function scoreClip(clip, series, pipeline, truth) {
       gaitSubtype: truth?.gaitSubtype ?? null,
       partialRepetitions: truth?.partialRepetitions ?? []
     },
-    view: measuredView, viewConfidence: measuredViewConfidence,
-    action: measuredAction, actionConfident: pipeline?.precheck?.actionConfident ?? series.actionConfident,
+    view: measuredView,
+    viewConfidence: measuredViewConfidence,
+    action: measuredAction,
+    actionConfident: pipeline?.precheck?.actionConfident ?? series.actionConfident,
     captureAction: series.action,
     gate: { action: actionHit, view: viewHit, count: countHit },
     count: { kind: countKind, truth: countTruth, measured: countMeasured, tolerance: countTolerance },
@@ -190,29 +166,58 @@ function scoreClip(clip, series, pipeline, truth) {
         }
       : null,
     // V2 端到端调试：分析区间、自适应分段、半程与证据，避免只看到结果数字
-    pipelineDebug: pipeline?.rejected ? null : {
-      analyzedRange: pipeline?.result?.analyzedRange ?? null,
-      segmentation: pipeline?.result?.segmentation ?? null,
-      viewEstimate: pipeline?.result?.viewEstimate ?? null,
-      partialRepetitions: pipeline?.result?.partialRepetitions ?? [],
-      repValidation: pipeline?.result?.repValidation ?? null,
-      skippedRules: pipeline?.result?.skippedRules ?? [],
-      evidence: pipeline?.result?.evidence ?? null
-    },
+    pipelineDebug: pipeline?.rejected
+      ? null
+      : {
+          analyzedRange: pipeline?.result?.analyzedRange ?? null,
+          segmentation: pipeline?.result?.segmentation ?? null,
+          viewEstimate: pipeline?.result?.viewEstimate ?? null,
+          partialRepetitions: pipeline?.result?.partialRepetitions ?? [],
+          repValidation: pipeline?.result?.repValidation ?? null,
+          skippedRules: pipeline?.result?.skippedRules ?? [],
+          evidence: pipeline?.result?.evidence ?? null
+        },
     precheckWindowMismatch: Boolean(pipeline?.precheck && series.view && pipeline.precheck.view !== series.view),
-    repCount: { truth: repTruth, counted, signedError: repTruth !== null && counted !== null ? counted - repTruth : null },
+    repCount: {
+      truth: repTruth,
+      counted,
+      signedError: repTruth !== null && counted !== null ? counted - repTruth : null
+    },
     gaitCycles: { truth: gaitTruth, detected: cycles },
     angleAgreement: angleRows.length
-      ? { samples: angleRows.length, mae: mean(angleRows.map(r => r.error)), p95: pctl(angleRows.map(r => r.error), 0.95),
-          method: 'human-digitization', caveat: '人工点击精度约 ±3–5°，这是一致性不是绝对真值' }
+      ? {
+          samples: angleRows.length,
+          mae: mean(angleRows.map(r => r.error)),
+          p95: pctl(
+            angleRows.map(r => r.error),
+            0.95
+          ),
+          method: 'human-digitization',
+          caveat: '人工点击精度约 ±3–5°，这是一致性不是绝对真值'
+        }
       : { samples: 0, status: 'untested', reason: '该片没有数字化关键帧' },
     issueDetection: issueRows.length
-      ? { rows: issueRows,
-          precision: (() => { const tp = issueRows.filter(r => r.expected && r.detected).length; const fp = issueRows.filter(r => !r.expected && r.detected).length; return tp + fp ? tp / (tp + fp) : null })(),
-          recall: (() => { const tp = issueRows.filter(r => r.expected && r.detected).length; const fn = issueRows.filter(r => r.expected && !r.detected).length; return tp + fn ? tp / (tp + fn) : null })() }
+      ? {
+          rows: issueRows,
+          precision: (() => {
+            const tp = issueRows.filter(r => r.expected && r.detected).length
+            const fp = issueRows.filter(r => !r.expected && r.detected).length
+            return tp + fp ? tp / (tp + fp) : null
+          })(),
+          recall: (() => {
+            const tp = issueRows.filter(r => r.expected && r.detected).length
+            const fn = issueRows.filter(r => r.expected && !r.detected).length
+            return tp + fn ? tp / (tp + fn) : null
+          })()
+        }
       : { status: 'untested', reason: '该片没有问题有无标注' },
     untestedRules: allRules.filter(rule => !testedRules.has(rule)),
-    timing: { ...series.timing, pipelineWallMs: pipeline?.wallMs ?? null, delegate: series.engineState?.delegate, runsIn: series.engineState?.runsIn },
+    timing: {
+      ...series.timing,
+      pipelineWallMs: pipeline?.wallMs ?? null,
+      delegate: series.engineState?.delegate,
+      runsIn: series.engineState?.runsIn
+    },
     crossCheck: {
       pureFrameCount: series.frameCount,
       pipelineRepCount: counted,
@@ -226,34 +231,41 @@ async function main() {
   const clips = (onlyClip ? [onlyClip] : CANDIDATES)
     .map(path => resolve(REPO_ROOT, path))
     .filter(path => existsSync(path))
-  if (!clips.length) { console.error('没有可用素材'); process.exitCode = 1; return }
+  if (!clips.length) {
+    console.error('没有可用素材')
+    process.exitCode = 1
+    return
+  }
 
   let chrome = null
   if (target !== 'android') {
     const binary = chromePath()
-    if (!binary) { console.error('找不到 Chrome，请设置 CHROME_PATH'); process.exitCode = 1; return }
-    chrome = spawn(binary, [
-      '--headless=new', `--remote-debugging-port=${PORT}`, '--no-first-run', '--no-default-browser-check',
-      '--disable-gpu-sandbox', '--use-gl=angle', '--enable-unsafe-swiftshader',
-      '--autoplay-policy=no-user-gesture-required', '--user-data-dir=' + resolve(UI_ROOT, '.eval-chrome'), 'about:blank'
-    ], { stdio: 'ignore' })
+    if (!binary) {
+      console.error('找不到 Chrome，请设置 CHROME_PATH')
+      process.exitCode = 1
+      return
+    }
+    chrome = spawn(
+      binary,
+      [
+        '--headless=new',
+        `--remote-debugging-port=${PORT}`,
+        '--no-first-run',
+        '--no-default-browser-check',
+        '--disable-gpu-sandbox',
+        '--use-gl=angle',
+        '--enable-unsafe-swiftshader',
+        '--autoplay-policy=no-user-gesture-required',
+        '--user-data-dir=' + resolve(UI_ROOT, '.eval-chrome'),
+        'about:blank'
+      ],
+      { stdio: 'ignore' }
+    )
   }
 
-  const version = await waitForDebugger()
+  const version = await waitForDebugger(PORT)
   const cdp = await Cdp.connect(version.webSocketDebuggerUrl)
-  const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' })
-  const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true })
-  // 会话级 CDP：把 sessionId 包进每条消息
-  const rawSend = cdp.send.bind(cdp)
-  cdp.send = (method, params = {}) => {
-    const id = ++cdp.seq
-    return new Promise((resolve, reject) => {
-      cdp.pending.set(id, { resolve, reject })
-      cdp.ws.send(JSON.stringify({ id, method, params, sessionId }))
-      setTimeout(() => { if (cdp.pending.delete(id)) reject(new Error(`${method} 超时`)) }, 300000)
-    })
-  }
-  void rawSend
+  await cdp.openPage()
 
   await cdp.send('Page.enable')
   await cdp.send('Runtime.enable')
@@ -264,7 +276,10 @@ async function main() {
   const hasEval = await cdp.evaluate('typeof window.__eval === "object"')
   if (!hasEval) {
     console.error(`夹具页面未加载：${pageUrl}\ntarget=preview 需要先跑 EVAL=1 npm run build`)
-    cdp.close(); chrome?.kill(); process.exitCode = 1; return
+    cdp.close()
+    chrome?.kill()
+    process.exitCode = 1
+    return
   }
 
   const results = []
@@ -286,34 +301,52 @@ async function main() {
         const dir = resolve(REPO_ROOT, '.scratch/eval-pipeline')
         mkdirSync(dir, { recursive: true })
         const out = resolve(dir, `${name}.frames.json`)
-        writeFileSync(out, JSON.stringify({
-          clip: name,
-          action: pipeline?.precheck?.action,
-          view: pipeline?.precheck?.view,
-          range: pipeline?.precheck?.analyzedRange,
-          sampling: pipeline?.precheck?.sampling,
-          classificationDebug: pipeline?.precheck?.classificationDebug,
-          pipelineEngineState: pipeline?.engineState ?? null,
-          pipelineScanStats: pipeline?.scanStats ?? null,
-          precheckFps: pipeline?.precheckFps ?? null,
-          precheckFrames: pipeline?.precheckFrames ?? null,
-          frames: pipeline.frames
-        }, null, 2))
+        writeFileSync(
+          out,
+          JSON.stringify(
+            {
+              clip: name,
+              action: pipeline?.precheck?.action,
+              view: pipeline?.precheck?.view,
+              range: pipeline?.precheck?.analyzedRange,
+              sampling: pipeline?.precheck?.sampling,
+              classificationDebug: pipeline?.precheck?.classificationDebug,
+              pipelineEngineState: pipeline?.engineState ?? null,
+              pipelineScanStats: pipeline?.scanStats ?? null,
+              precheckFps: pipeline?.precheckFps ?? null,
+              precheckFrames: pipeline?.precheckFrames ?? null,
+              frames: pipeline.frames
+            },
+            null,
+            2
+          )
+        )
         console.log(`  已 dump 管线帧：${out}`)
       }
-      const mark = value => value === null ? '?' : value ? '✓' : '✗'
-      console.log(`  动作 真值 ${scored.truth.action ?? '未标注'} / 实测 ${scored.action ?? '—'} ${mark(scored.gate.action)}`)
+      const mark = value => (value === null ? '?' : value ? '✓' : '✗')
+      console.log(
+        `  动作 真值 ${scored.truth.action ?? '未标注'} / 实测 ${scored.action ?? '—'} ${mark(scored.gate.action)}`
+      )
       console.log(`  视角 真值 ${scored.truth.view ?? '未标注'} / 实测 ${scored.view ?? '—'} ${mark(scored.gate.view)}`)
-      console.log(`  计数 真值 ${scored.count.truth ?? '未标注'}${scored.count.tolerance ? '±' + scored.count.tolerance : ''} / 实测 ${scored.count.measured ?? '—'} ${mark(scored.gate.count)} · 预检 ${scored.precheckVerdict}`)
-      console.log(`  推理 p50 ${scored.timing.inferenceP50}ms p95 ${scored.timing.inferenceP95}ms · ${scored.timing.delegate}/${scored.timing.runsIn}`)
-      console.log(`  角度一致性 ${scored.angleAgreement.samples ? `MAE ${scored.angleAgreement.mae?.toFixed(2)}°` : '未标注'}`)
+      console.log(
+        `  计数 真值 ${scored.count.truth ?? '未标注'}${scored.count.tolerance ? '±' + scored.count.tolerance : ''} / 实测 ${scored.count.measured ?? '—'} ${mark(scored.gate.count)} · 预检 ${scored.precheckVerdict}`
+      )
+      console.log(
+        `  推理 p50 ${scored.timing.inferenceP50}ms p95 ${scored.timing.inferenceP95}ms · ${scored.timing.delegate}/${scored.timing.runsIn}`
+      )
+      console.log(
+        `  角度一致性 ${scored.angleAgreement.samples ? `MAE ${scored.angleAgreement.mae?.toFixed(2)}°` : '未标注'}`
+      )
       // 逐帧序列单独落盘，换阈值后可离线重跑规则而不重推理。
       // 默认不覆盖已冻结的序列：eval:motion 会重跑推理，但重采样会让 replay 门禁的基准
       // 悄悄漂移（同一素材换一次后端就可能数出不同值）。需要刷新夹具时显式加 --recapture。
       mkdirSync(BASELINE_DIR, { recursive: true })
       const seriesPath = resolve(BASELINE_DIR, `${name}.series.json`)
       if (recapture || !existsSync(seriesPath)) {
-        writeFileSync(seriesPath, JSON.stringify({ clip: name, fps, capturedAt: new Date().toISOString(), ...series }, null, 2))
+        writeFileSync(
+          seriesPath,
+          JSON.stringify({ clip: name, fps, capturedAt: new Date().toISOString(), ...series }, null, 2)
+        )
       } else {
         console.log('  （沿用已冻结的逐帧序列；要重采样请显式加 --recapture）')
       }
@@ -325,7 +358,10 @@ async function main() {
 
   const stamp = new Date().toISOString().replace(/[:.]/g, '-')
   const report = {
-    generatedAt: new Date().toISOString(), target, baseUrl, gate,
+    generatedAt: new Date().toISOString(),
+    target,
+    baseUrl,
+    gate,
     caveats: [
       'truth 为 provisional：关键帧初标，尚未由用户逐条复核',
       '库存素材机位/人物任意且未裁剪，只能逐片报告，不得聚合成单一准确率',
@@ -360,4 +396,7 @@ async function main() {
   chrome?.kill()
 }
 
-main().catch(error => { console.error(error); process.exitCode = 1 })
+main().catch(error => {
+  console.error(error)
+  process.exitCode = 1
+})

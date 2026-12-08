@@ -33,7 +33,19 @@ export function initialFeedbackState(): FeedbackState {
 
 export type FeedbackVerdict =
   | { allow: true; state: FeedbackState }
-  | { allow: false; reason: 'disabled' | 'low-confidence' | 'low-visibility' | 'too-brief' | 'not-consecutive' | 'rule-cooldown' | 'global-cooldown' | 'yield-to-count'; state: FeedbackState }
+  | {
+      allow: false
+      reason:
+        | 'disabled'
+        | 'low-confidence'
+        | 'low-visibility'
+        | 'too-brief'
+        | 'not-consecutive'
+        | 'rule-cooldown'
+        | 'global-cooldown'
+        | 'yield-to-count'
+      state: FeedbackState
+    }
 
 export interface FeedbackCandidate {
   finding: MotionAnalysisFinding
@@ -67,7 +79,8 @@ export function evaluateFeedback(candidate: FeedbackCandidate, state: FeedbackSt
 
   const confidence = finding.confidence ?? 0
   if (confidence < FEEDBACK_GATES.minConfidence) return { allow: false, reason: 'low-confidence', state: next }
-  if (jointVisibility < FEEDBACK_GATES.minJointVisibility) return { allow: false, reason: 'low-visibility', state: next }
+  if (jointVisibility < FEEDBACK_GATES.minJointVisibility)
+    return { allow: false, reason: 'low-visibility', state: next }
 
   // 先累积证据（冷却期内也要攒），再判冷却，最后判持续时长——
   // 否则冷却期把 anomalySince 清掉后，下一次会报 too-brief 而不是真实原因 cooldown

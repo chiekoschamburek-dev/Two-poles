@@ -25,16 +25,7 @@ export const FOOD_CATEGORIES: FoodCategory[] = [
 ]
 
 /** 一天里期望出现的类别；油脂类与其他不做要求 */
-const EXPECTED_CATEGORIES: FoodCategory[] = [
-  '谷薯类',
-  '蔬菜类',
-  '水果类',
-  '蛋类',
-  '奶类',
-  '肉类',
-  '豆类',
-  '坚果类'
-]
+const EXPECTED_CATEGORIES: FoodCategory[] = ['谷薯类', '蔬菜类', '水果类', '蛋类', '奶类', '肉类', '豆类', '坚果类']
 
 export const MEAL_SLOTS = [
   { id: 'breakfast' as const, label: '早餐', defaultTime: '08:00' },
@@ -82,9 +73,7 @@ function minuteOfDay(value: string): number | null {
 }
 
 export function inferMealType(at: Date | string, windows: MealTimeWindow[] = MEAL_TIME_WINDOWS): MealType {
-  const minutes = at instanceof Date
-    ? at.getHours() * 60 + at.getMinutes()
-    : minuteOfDay(at)
+  const minutes = at instanceof Date ? at.getHours() * 60 + at.getMinutes() : minuteOfDay(at)
   if (minutes === null) return 'snack'
   for (const win of windows) {
     const start = minuteOfDay(win.start)

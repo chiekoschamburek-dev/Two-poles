@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [develop, main]
+    branches: [develop, main, 'feature/**']
   pull_request:
 
 jobs:
@@ -18,9 +18,18 @@ jobs:
       - name: Install web deps
         working-directory: apps/web
         run: npm ci --include=dev
+      # Lint 与格式检查放在最前面：它们失败最快、信息最短，且类型错误往往由格式问题引起。
+      # 两者都是硬门禁。stylelint 里带字号白名单与令牌强制（见 stylelint.config.js），
+      # 新增字面量会直接红，而不是等半年后发现全站有 12 档字号。
+      - name: Lint（ESLint + stylelint）
+        working-directory: apps/web
+        run: npm run lint
+      - name: Format check（Prettier）
+        working-directory: apps/web
+        run: npm run format:check
       - name: Typecheck
         run: npm run typecheck
-      - name: Selfcheck（907 项领域断言）
+      - name: Selfcheck（领域断言）
         run: npm run selfcheck
       - name: API tests（内存 SQLite、数据纪元、额度与 HTTPS 回源）
         run: npm run test:api
@@ -30,6 +39,8 @@ jobs:
       # 缺夹具会直接红（replay.ts 对 0 条夹具与 manifest 缺失都有断言），不再有"空跑即通过"。
       - name: Motion replay gate（冻结夹具 + sha256 + 真值对比）
         run: npm run eval:replay -- --gate
+      - name: Motion upload scoring tests
+        run: npm run test:motion-upload
       - name: Build
         run: npm run build
 

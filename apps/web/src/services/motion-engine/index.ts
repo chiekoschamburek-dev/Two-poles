@@ -7,12 +7,7 @@ export * from './core/types'
 export * from './core/versions'
 export { assessPoseQuality, POSE_QUALITY_CONFIG } from './pose/quality'
 export type { PoseQualityResult } from './pose/quality'
-export {
-  buildMotionFeatureSeries,
-  sliceFeatureSeries,
-  angleSequence,
-  timeSequence
-} from './features/series'
+export { buildMotionFeatureSeries, sliceFeatureSeries, angleSequence, timeSequence } from './features/series'
 export type { BuildFeatureSeriesOptions } from './features/series'
 export { findPeaks, tallestPeak } from './temporal/peaks'
 export type { Peak, PeakOptions } from './temporal/peaks'
@@ -23,42 +18,17 @@ export {
   zeroCrossings,
   CORRELATION_THRESHOLDS
 } from './temporal/correlation'
-export {
-  detectActiveWindows,
-  unionRange,
-  mostActiveSpan
-} from './temporal/activeWindow'
+export { detectActiveWindows, unionRange, mostActiveSpan } from './temporal/activeWindow'
 export { estimateGaitEvents, GAIT_EVENT_THRESHOLDS } from './temporal/gait'
 export type { GaitEventEstimate, GaitStrike } from './temporal/gait'
-export type {
-  ActiveWindowOptions,
-  ActiveWindowResult,
-  MotionEnergyFrame
-} from './temporal/activeWindow'
-export {
-  ACTIVE_WINDOW_RULES,
-  planAnalysisWindow,
-  coarseGridTimes,
-  fineGridTimes
-} from './pipeline/precheck'
+export type { ActiveWindowOptions, ActiveWindowResult, MotionEnergyFrame } from './temporal/activeWindow'
+export { ACTIVE_WINDOW_RULES, planAnalysisWindow, coarseGridTimes, fineGridTimes } from './pipeline/precheck'
 export type { AnalysisWindowPlan } from './pipeline/precheck'
-export {
-  estimateView,
-  viewToAnalysisView,
-  suggestedViewFromEstimate,
-  VIEW_THRESHOLDS
-} from './view/estimate'
+export { estimateView, viewToAnalysisView, suggestedViewFromEstimate, VIEW_THRESHOLDS } from './view/estimate'
 export type { ViewEstimateOptions } from './view/estimate'
-export {
-  extractRecognitionFeatures,
-  hasMovements
-} from './recognition/features'
+export { extractRecognitionFeatures, hasMovements } from './recognition/features'
 export type { RecognitionFeatures, GaitEvidence } from './recognition/features'
-export {
-  decideFamily,
-  familyLabel,
-  FAMILY_THRESHOLDS
-} from './recognition/family'
+export { decideFamily, familyLabel, FAMILY_THRESHOLDS } from './recognition/family'
 export type { MotionFamily, FamilyDecision } from './recognition/family'
 export { recognizeAction, ACTION_CONFIDENCE } from './recognition/actions'
 export type { RecognitionResult, ActionCandidate } from './recognition/actions'

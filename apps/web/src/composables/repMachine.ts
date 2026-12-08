@@ -80,7 +80,13 @@ export function createRepMachine(rule: RepRule): RepMachine {
     const mid = midpoint()
     const up = increasing()
     return {
-      count, phase, gate, lastRepMs, lastRep, calibratedNeutral, counted,
+      count,
+      phase,
+      gate,
+      lastRepMs,
+      lastRep,
+      calibratedNeutral,
+      counted,
       thresholds: {
         neutral: neutral(),
         increasing: up,
@@ -117,6 +123,10 @@ export function createRepMachine(rule: RepRule): RepMachine {
     if (!Number.isFinite(ts) || (lastTs !== null && ts <= lastTs)) return snapshot()
     const gap = lastTs !== null && ts - lastTs > (rule.maxGapMs ?? 1000)
     lastTs = ts
+    if (gap) {
+      clearMovement()
+      gate = '画面中断，请回到起始姿势后继续'
+    }
     // 算不出角 = 测量失败（关键点缺失），硬中断，保住「丢点不得补计残留半次」的保证
     if (angle === null || !Number.isFinite(angle) || angle < 0 || angle > 180) {
       clearMovement()
@@ -136,19 +146,24 @@ export function createRepMachine(rule: RepRule): RepMachine {
       phase = 'occluded'
       return snapshot()
     }
+    if (phase === 'occluded' && !gap) gate = null
     occludedSince = null
-    if (gap) {
-      clearMovement()
-      gate = '画面中断，请回到起始姿势后继续'
-    }
     samples.push(angle)
     if (samples.length > 3) samples.shift()
     const smooth = samples.reduce((sum, value) => sum + value, 0) / samples.length
     const low = midpoint() + (increasing() ? rule.hysteresis : -rule.hysteresis)
     const high = midpoint() + (increasing() ? -rule.hysteresis : rule.hysteresis)
     let next: 'start' | 'end' | 'between' = increasing()
-      ? smooth >= low ? 'end' : smooth <= high ? 'start' : 'between'
-      : smooth <= low ? 'end' : smooth >= high ? 'start' : 'between'
+      ? smooth >= low
+        ? 'end'
+        : smooth <= high
+          ? 'start'
+          : 'between'
+      : smooth <= low
+        ? 'end'
+        : smooth >= high
+          ? 'start'
+          : 'between'
     // 视频可能从站立/半蹲开始，还没进入严格起始区；只要第一帧在上下半区的起始侧，
     // 就先当作起始位，否则开头的一次完整重复会被当成“未武装”而漏计。
     if (!armed && zone === null && rule.armOnFirstSample) {
@@ -172,7 +187,8 @@ export function createRepMachine(rule: RepRule): RepMachine {
       gate = '动作中断，请回到起始姿势后重新开始'
       return snapshot()
     }
-    const stable = ts - zoneSince >= (zone === 'start' ? rule.minStartMs ?? Math.min(rule.minStageMs, 80) : rule.minStageMs)
+    const stable =
+      ts - zoneSince >= (zone === 'start' ? (rule.minStartMs ?? Math.min(rule.minStageMs, 80)) : rule.minStageMs)
     if (!armed) {
       phase = 'ready'
       if (zone === 'start' && stable) {
@@ -187,7 +203,7 @@ export function createRepMachine(rule: RepRule): RepMachine {
     } else if (zone === 'start' && stable) {
       if (reachedEnd && repStartedAt !== null) {
         const band = rule.returnBand ?? 0
-        const atReturn = increasing() ? smooth >= neutral() - band : smooth <= neutral() + band
+        const atReturn = band === 0 || (increasing() ? smooth <= neutral() + band : smooth >= neutral() - band)
         if (atReturn) {
           const duration = ts - repStartedAt
           const interval = { startMs: repStartedAt, endMs: ts }
@@ -216,7 +232,7 @@ export function createRepMachine(rule: RepRule): RepMachine {
         phase = 'ready'
       }
     } else if (zone === 'between') {
-      phase = reachedEnd ? (increasing() ? 'down' : 'up') : (increasing() ? 'up' : 'down')
+      phase = reachedEnd ? (increasing() ? 'down' : 'up') : increasing() ? 'up' : 'down'
     }
     return snapshot()
   }
@@ -225,7 +241,9 @@ export function createRepMachine(rule: RepRule): RepMachine {
     feed,
     interrupt,
     reset,
-    setCalibratedNeutral(value) { calibratedNeutral = value },
+    setCalibratedNeutral(value) {
+      calibratedNeutral = value
+    },
     snapshot: () => snapshot()
   }
 }

@@ -61,11 +61,13 @@ export function decideFamily(features: RecognitionFeatures): FamilyDecision {
   }
 
   // 静态保持：低幅度 + 身体近水平 + 持续
-  if (features.durationSec >= FAMILY_THRESHOLDS.isometricMinDurationSec
-    && (features.kneeRange ?? 99) <= FAMILY_THRESHOLDS.isometricMaxKneeRange
-    && (features.hipDrop ?? 99) <= FAMILY_THRESHOLDS.isometricMaxHipDrop
-    && (features.trunkMean ?? 0) >= FAMILY_THRESHOLDS.isometricMinTrunk
-    && features.plankSupportRatio >= FAMILY_THRESHOLDS.isometricMinSupportRatio) {
+  if (
+    features.durationSec >= FAMILY_THRESHOLDS.isometricMinDurationSec &&
+    (features.kneeRange ?? 99) <= FAMILY_THRESHOLDS.isometricMaxKneeRange &&
+    (features.hipDrop ?? 99) <= FAMILY_THRESHOLDS.isometricMaxHipDrop &&
+    (features.trunkMean ?? 0) >= FAMILY_THRESHOLDS.isometricMinTrunk &&
+    features.plankSupportRatio >= FAMILY_THRESHOLDS.isometricMinSupportRatio
+  ) {
     const durationScore = clamp01(features.durationSec / 6)
     const levelScore = clamp01(((features.trunkMean ?? 0) - 40) / 40)
     scores.isometric = round2(0.5 * durationScore + 0.5 * levelScore)
@@ -86,8 +88,11 @@ export function decideFamily(features: RecognitionFeatures): FamilyDecision {
   }
 
   // 其他：有小幅运动但够不上任何一类
-  const anyMovement = (features.kneeRange ?? 0) >= 12 || (features.hipRange ?? 0) >= 12
-    || (features.elbowRange ?? 0) >= 30 || (features.gait.cycles ?? 0) >= 1
+  const anyMovement =
+    (features.kneeRange ?? 0) >= 12 ||
+    (features.hipRange ?? 0) >= 12 ||
+    (features.elbowRange ?? 0) >= 30 ||
+    (features.gait.cycles ?? 0) >= 1
   scores.other = anyMovement ? round2(clamp01(0.2 + 0.2 * (features.durationSec >= 3 ? 1 : 0))) : 0.5
 
   const ranked = (Object.entries(scores) as [MotionFamily, number][])
@@ -111,8 +116,13 @@ export function decideFamily(features: RecognitionFeatures): FamilyDecision {
 
 /** 大类的中文说明，用于预检原因与调试 */
 export function familyLabel(family: MotionFamily): string {
-  return family === 'strength' ? '力量动作'
-    : family === 'locomotion' ? '步态'
-      : family === 'isometric' ? '静态保持'
-        : family === 'other' ? '其他运动' : '未知'
+  return family === 'strength'
+    ? '力量动作'
+    : family === 'locomotion'
+      ? '步态'
+      : family === 'isometric'
+        ? '静态保持'
+        : family === 'other'
+          ? '其他运动'
+          : '未知'
 }

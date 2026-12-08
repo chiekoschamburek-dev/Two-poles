@@ -131,9 +131,28 @@ export const foodTable: FoodRef[] = [
  * 按文档口径不参与营养估算，类别也只给"待确认"，由用户人工拆分。
  */
 export const MIXED_FOODS = [
-  '饺子', '包子', '馄饨', '汤圆', '盖饭', '炒饭', '炒面', '汉堡', '三明治',
-  '咖喱饭', '卤肉饭', '沙拉', '火锅', '麻辣烫', '米线', '螺蛳粉', '披萨饼',
-  '肉夹馍', '煎饼', '馅饼', '团子', '便当'
+  '饺子',
+  '包子',
+  '馄饨',
+  '汤圆',
+  '盖饭',
+  '炒饭',
+  '炒面',
+  '汉堡',
+  '三明治',
+  '咖喱饭',
+  '卤肉饭',
+  '沙拉',
+  '火锅',
+  '麻辣烫',
+  '米线',
+  '螺蛳粉',
+  '披萨饼',
+  '肉夹馍',
+  '煎饼',
+  '馅饼',
+  '团子',
+  '便当'
 ]
 
 export function isMixedFood(name: string): boolean {
@@ -144,7 +163,10 @@ export function isMixedFood(name: string): boolean {
 
 /** 归一化匹配：去掉括号内容与数量前缀，让"苹果（半个）"也能命中 */
 function normalize(name: string): string {
-  return name.replace(/[（(].*?[)）]/g, '').replace(/\s+/g, '').trim()
+  return name
+    .replace(/[（(].*?[)）]/g, '')
+    .replace(/\s+/g, '')
+    .trim()
 }
 
 const FOOD_BY_NAME = new Map(foodTable.map(f => [f.name, f]))

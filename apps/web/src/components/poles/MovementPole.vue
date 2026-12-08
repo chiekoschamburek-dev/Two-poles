@@ -2,7 +2,7 @@
   <PoleShell
     pole="movement"
     title="运动"
-    eyebrow="左极 · MOVEMENT"
+    eyebrow="左极 · 运动"
     :chip="weekChip"
     :chip-tone="weekChipTone"
     :tabs="tabs"
@@ -19,9 +19,10 @@
       </h3>
       <h3 v-else>今日休息</h3>
       <p v-if="mainItem">
-        {{ timeline.length }} 段 · {{ venueLabel }} · {{ equipLabel }}<template v-if="restrictLabel"> · 避开{{ restrictLabel }}</template>
+        {{ timeline.length }} 段 · {{ venueLabel }} · {{ equipLabel
+        }}<template v-if="restrictLabel"> · 避开{{ restrictLabel }}</template>
       </p>
-      <p v-else>{{ notice.gateNote || '不安排训练，也不影响后续；有活动就记录一笔。' }}</p>
+      <p v-else-if="notice.gateNote">{{ notice.gateNote }}</p>
     </template>
 
     <template #actions>
@@ -70,7 +71,7 @@
           <span class="empty-ic"><Moon :size="17" /></span>
           <div>
             <strong>{{ notice.gateNote ? '这次没有自动推荐' : '今天没有安排训练' }}</strong>
-            <p>{{ notice.gateNote || '这一天不安排训练，也不影响后续计划。想动一动就随手记一笔。' }}</p>
+            <p v-if="notice.gateNote">{{ notice.gateNote }}</p>
           </div>
         </div>
 
@@ -82,7 +83,9 @@
       <div class="metric-grid">
         <div class="metric">
           <span class="micro">计划日已记录</span>
-          <b>{{ week.recordedPlannedSessions ?? week.completedSessions }}<em>/{{ plannedDays }}</em></b>
+          <b
+            >{{ week.recordedPlannedSessions ?? week.completedSessions }}<em>/{{ plannedDays }}</em></b
+          >
           <small>场</small>
         </div>
         <div class="metric">
@@ -120,8 +123,6 @@
         </div>
         <p v-else class="empty-line">接下来 7 天都没有安排训练。可以在完整计划页手工加一项。</p>
       </BaseCard>
-
-      <p class="fine-line">训练记录来自跟练与反馈；未记录不等于没练。</p>
     </section>
 
     <!-- ——— 本周 ——— -->
@@ -167,7 +168,11 @@
           <ul v-if="selectedCell.items.length" class="mini-items">
             <li v-for="item in selectedCell.items" :key="item.id">
               <span class="mini-name">{{ item.exerciseName }}</span>
-              <small>{{ item.plannedSets && item.plannedReps ? `${item.plannedSets} 组 × ${item.plannedReps} 次` : (item.note || '') }}</small>
+              <small>{{
+                item.plannedSets && item.plannedReps
+                  ? `${item.plannedSets} 组 × ${item.plannedReps} 次`
+                  : item.note || ''
+              }}</small>
               <em>{{ item.plannedDuration ?? 0 }} min</em>
               <StatusBadge v-if="item.completed" variant="success">已完成</StatusBadge>
             </li>
@@ -192,7 +197,11 @@
           </div>
         </div>
         <p class="fine-line">
-          {{ hasLoad ? '负荷 = 时长 × RPE；缺 RPE 的一天整天不出数，不按 0 补齐。' : '本周还没有带 RPE 的训练记录，负荷保持空白而不是 0。' }}
+          {{
+            hasLoad
+              ? '负荷 = 时长 × RPE；缺 RPE 的一天整天不出数，不按 0 补齐。'
+              : '本周还没有带 RPE 的训练记录，负荷保持空白而不是 0。'
+          }}
         </p>
 
         <div v-if="lowShare !== null" class="split-line">
@@ -202,18 +211,10 @@
         </div>
         <p v-if="acwrNote" class="fine-line">{{ acwrNote }}</p>
       </BaseCard>
-
-      <p class="fine-line">计划与记录只统计这台设备上的数据；未记录不等于没练。</p>
     </section>
 
     <!-- ——— 记录 ——— -->
-    <section
-      v-else
-      id="movement-panel-log"
-      class="panel"
-      role="tabpanel"
-      aria-labelledby="movement-tab-log"
-    >
+    <section v-else id="movement-panel-log" class="panel" role="tabpanel" aria-labelledby="movement-tab-log">
       <BaseCard variant="flush" class="block">
         <div class="block-head">
           <span class="micro">最近训练记录</span>
@@ -230,7 +231,15 @@
                 <template v-if="s.discomfort"> · 报了不适</template>
               </small>
             </div>
-            <StatusBadge :variant="s.completionStatus === 'completed' ? 'success' : s.completionStatus === 'partial' ? 'warning' : 'neutral'">
+            <StatusBadge
+              :variant="
+                s.completionStatus === 'completed'
+                  ? 'success'
+                  : s.completionStatus === 'partial'
+                    ? 'warning'
+                    : 'neutral'
+              "
+            >
               {{ statusLabel(s.completionStatus) }}
             </StatusBadge>
           </li>
@@ -240,7 +249,7 @@
           <span class="empty-ic"><Dumbbell :size="17" /></span>
           <div>
             <strong>还没有训练记录</strong>
-            <p>跟练结束后会写回这里；没有记录不等于没练。</p>
+            <p>完成跟练后可在这里查看记录。</p>
           </div>
         </div>
       </BaseCard>
@@ -259,9 +268,7 @@
         <span class="micro">另一极 · 饮食</span>
         <small>{{ nutritionLine }}</small>
       </div>
-      <button type="button" class="foot-btn" @click="emit('focus-other')">
-        去看看 <ArrowRight :size="13" />
-      </button>
+      <button type="button" class="foot-btn" @click="emit('focus-other')">去看看 <ArrowRight :size="13" /></button>
     </template>
   </PoleShell>
 </template>
@@ -279,9 +286,9 @@ import { useAppStore } from '@/stores/app'
 import type { DayFacts } from '@/services/bridgeRules'
 import { buildDayPlan } from '@/services/planRules'
 import { demoExercises } from '@/services/demoCameraService'
- import { buildWeeklyReport, WEEK_LABELS, weekDates, weekStart, allPlannedDates } from '@/services/weekRules'
+import { buildWeeklyReport, WEEK_LABELS, weekDates, weekStart, allPlannedDates } from '@/services/weekRules'
 import { buildLoadSeries, intensitySplit, loadZone, LOAD_ZONE_TEXT } from '@/services/loadRules'
-import { eyebrowDate, shortDate, toISODate } from '@/utils/time'
+import { shortDate, toISODate } from '@/utils/time'
 import type { PlanItem, TrainingSession } from '@/types/domain'
 
 type View = 'today' | 'week' | 'log'
@@ -321,22 +328,26 @@ const totalMinutes = computed(() => items.value.reduce((sum, item) => sum + (ite
 const FOLLOWABLE_NAMES = new Set(demoExercises.map(d => d.name))
 const followable = computed(() => items.value.find(i => FOLLOWABLE_NAMES.has(i.exerciseName)) ?? null)
 
-const timeline = computed(() => items.value.map(item => {
-  const bits: string[] = []
-  if (item.plannedSets && item.plannedReps) bits.push(`${item.plannedSets} 组 × ${item.plannedReps} 次`)
-  if (item.note) bits.push(item.note)
-  return {
-    id: item.id,
-    exerciseName: item.exerciseName,
-    plannedDuration: item.plannedDuration,
-    completed: item.completed,
-    detail: bits.join(' · ') || `${item.plannedDuration ?? 0} 分钟`
-  }
-}))
+const timeline = computed(() =>
+  items.value.map(item => {
+    const bits: string[] = []
+    if (item.plannedSets && item.plannedReps) bits.push(`${item.plannedSets} 组 × ${item.plannedReps} 次`)
+    if (item.note) bits.push(item.note)
+    return {
+      id: item.id,
+      exerciseName: item.exerciseName,
+      plannedDuration: item.plannedDuration,
+      completed: item.completed,
+      detail: bits.join(' · ') || `${item.plannedDuration ?? 0} 分钟`
+    }
+  })
+)
 
-const week = computed(() => buildWeeklyReport(store.sessions, store.meals, now, {
-  plannedDates: allPlannedDates([...store.planHistory, ...store.plans])
-}))
+const week = computed(() =>
+  buildWeeklyReport(store.sessions, store.meals, now, {
+    plannedDates: allPlannedDates([...store.planHistory, ...store.plans])
+  })
+)
 const weekRange = computed(() => {
   const start = weekStart(now)
   const end = new Date(start)
@@ -346,14 +357,14 @@ const weekRange = computed(() => {
 const kicker = computed(() => {
   const p = store.userProfile
   const phase = p?.cyclePhase || p?.goal || '基础体能'
-  return `${eyebrowDate(now)} · ${phase}`
+  return `${shortDate(now)} · ${phase}`
 })
-const venueLabel = computed(() => store.userProfile?.availableVenues?.length
-  ? store.userProfile.availableVenues.join(' / ')
-  : '任意场地')
-const equipLabel = computed(() => store.userProfile?.equipment?.length
-  ? store.userProfile.equipment.join(' / ')
-  : '无器材')
+const venueLabel = computed(() =>
+  store.userProfile?.availableVenues?.length ? store.userProfile.availableVenues.join(' / ') : '任意场地'
+)
+const equipLabel = computed(() =>
+  store.userProfile?.equipment?.length ? store.userProfile.equipment.join(' / ') : '无器材'
+)
 const restrictLabel = computed(() => store.userProfile?.restrictions?.join('、') ?? '')
 
 interface WeekCell {
@@ -373,9 +384,7 @@ const weekCells = computed<WeekCell[]>(() => {
   return weekDates(start).map((d, i) => {
     const iso = toISODate(d)
     const plan = store.weekPlan(d)
-    const list = plan
-      ? plan.items.filter(item => item.date === iso)
-      : buildDayPlan(d, store.userProfile).items
+    const list = plan ? plan.items.filter(item => item.date === iso) : buildDayPlan(d, store.userProfile).items
     return {
       iso,
       day: d.getDate(),
@@ -393,9 +402,11 @@ const selectedCell = computed(() => weekCells.value.find(cell => cell.iso === se
 
 /** 以本机已存的周计划为准：模型计划可能是 5 天，不能再用规则模板的 3 天当分母 */
 const plannedDays = computed(() => weekCells.value.filter(cell => cell.plannedCount > 0).length)
-const weekChip = computed(() => plannedDays.value
-  ? `${week.value.recordedPlannedSessions ?? week.value.completedSessions}/${plannedDays.value} 场`
-  : '本周无安排')
+const weekChip = computed(() =>
+  plannedDays.value
+    ? `${week.value.recordedPlannedSessions ?? week.value.completedSessions}/${plannedDays.value} 场`
+    : '本周无安排'
+)
 const weekChipTone = computed<'' | 'ok' | 'part'>(() => {
   if (!plannedDays.value) return ''
   if ((week.value.recordedPlannedSessions ?? week.value.completedSessions) >= plannedDays.value) return 'ok'
@@ -415,7 +426,7 @@ const hasLoad = computed(() => week.value.totalLoad !== null)
 
 const loadSeries = computed(() => buildLoadSeries(store.sessions, now))
 const split = computed(() => intensitySplit(store.sessions, { since: loadSeries.value.points[0]?.date }))
-const lowShare = computed(() => split.value.lowShare === null ? null : Math.round(split.value.lowShare * 100))
+const lowShare = computed(() => (split.value.lowShare === null ? null : Math.round(split.value.lowShare * 100)))
 const acwrNote = computed(() => {
   if (!loadSeries.value.coveredDays) return ''
   const zone = loadZone(loadSeries.value.acwr)
@@ -445,14 +456,14 @@ const upcoming = computed(() => {
 const lastSame = computed(() => {
   const name = mainItem.value?.exerciseName
   if (!name) return null
-  return [...store.sessions]
-    .filter(s => s.exerciseName === name)
-    .sort((a, b) => b.date.localeCompare(a.date))[0] ?? null
+  return (
+    [...store.sessions].filter(s => s.exerciseName === name).sort((a, b) => b.date.localeCompare(a.date))[0] ?? null
+  )
 })
 
-const recentSessions = computed(() => [...store.sessions]
-  .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
-  .slice(0, 8))
+const recentSessions = computed(() =>
+  [...store.sessions].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)).slice(0, 8)
+)
 
 const nutritionLine = computed(() => {
   const n = props.nutrition
@@ -529,7 +540,7 @@ function statusLabel(status: TrainingSession['completionStatus']) {
 .setup-copy small {
   display: block;
   margin-top: 1px;
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.45;
   color: var(--color-text-secondary);
 }
@@ -550,7 +561,7 @@ function statusLabel(status: TrainingSession['completionStatus']) {
 }
 .head-meta {
   font-family: var(--font-num);
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -589,7 +600,7 @@ function statusLabel(status: TrainingSession['completionStatus']) {
   flex: none;
   width: 22px;
   font-family: var(--font-num);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   color: var(--pole-strong);
   font-variant-numeric: tabular-nums;
@@ -629,14 +640,14 @@ function statusLabel(status: TrainingSession['completionStatus']) {
 .step-dur {
   flex: none;
   font-family: var(--font-num);
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--color-text-secondary);
   font-variant-numeric: tabular-nums;
 }
 .step-dur i {
   margin-left: 2px;
   font-style: normal;
-  font-size: 9.5px;
+  font-size: 11px;
   color: var(--color-text-muted);
 }
 
@@ -663,7 +674,7 @@ function statusLabel(status: TrainingSession['completionStatus']) {
 }
 .empty p {
   margin: 4px 0 0;
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.65;
   color: var(--color-text-muted);
 }
@@ -687,11 +698,11 @@ function statusLabel(status: TrainingSession['completionStatus']) {
   display: block;
   margin-top: 5px;
   font-family: var(--font-num);
-  font-size: 25px;
+  font-size: 26px;
   line-height: 1;
   font-weight: 600;
   color: var(--color-ink);
-  letter-spacing: -0.04em;
+  letter-spacing: var(--tracking-display);
   font-variant-numeric: tabular-nums;
 }
 .metric b em {
@@ -703,9 +714,9 @@ function statusLabel(status: TrainingSession['completionStatus']) {
   display: block;
   margin-top: 3px;
   font-family: var(--font-num);
-  font-size: 9.5px;
+  font-size: 11px;
   color: var(--color-text-muted);
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tracking-eyebrow);
 }
 
 .up-list {
@@ -725,7 +736,7 @@ function statusLabel(status: TrainingSession['completionStatus']) {
 }
 .up-date {
   font-family: var(--font-num);
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -738,7 +749,7 @@ function statusLabel(status: TrainingSession['completionStatus']) {
 }
 .up-min {
   font-family: var(--font-num);
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -759,7 +770,9 @@ function statusLabel(status: TrainingSession['completionStatus']) {
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
   color: var(--color-text-secondary);
-  transition: background var(--motion-fast), border-color var(--motion-fast);
+  transition:
+    background var(--motion-fast),
+    border-color var(--motion-fast);
 }
 .day:hover {
   background: var(--color-neutral-soft);
@@ -781,9 +794,9 @@ function statusLabel(status: TrainingSession['completionStatus']) {
 .wd,
 .day small {
   font-family: var(--font-num);
-  font-size: 9.5px;
+  font-size: 11px;
   color: var(--color-text-muted);
-  letter-spacing: 0.04em;
+  letter-spacing: var(--tracking-normal);
 }
 .day-dots {
   display: flex;
@@ -817,12 +830,12 @@ function statusLabel(status: TrainingSession['completionStatus']) {
   gap: 8px;
 }
 .detail-head strong {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--color-ink);
 }
 .detail-head span {
   font-family: var(--font-num);
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -843,19 +856,19 @@ function statusLabel(status: TrainingSession['completionStatus']) {
   border-bottom: 0;
 }
 .mini-name {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--color-ink);
 }
 .mini-items small {
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--color-text-muted);
 }
 .mini-items em {
   margin-left: auto;
   font-style: normal;
   font-family: var(--font-num);
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--color-text-secondary);
   font-variant-numeric: tabular-nums;
 }
@@ -876,7 +889,7 @@ function statusLabel(status: TrainingSession['completionStatus']) {
 }
 .load-v {
   font-family: var(--font-num);
-  font-size: 9.5px;
+  font-size: 11px;
   color: var(--color-text-secondary);
   font-variant-numeric: tabular-nums;
 }
@@ -890,7 +903,7 @@ function statusLabel(status: TrainingSession['completionStatus']) {
 .load-track i {
   display: block;
   width: 100%;
-  border-radius: 2px 2px 0 0;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
   background: var(--pole-color);
 }
 .load-track i.none {
@@ -898,9 +911,9 @@ function statusLabel(status: TrainingSession['completionStatus']) {
 }
 .load-d {
   font-family: var(--font-num);
-  font-size: 9.5px;
+  font-size: 11px;
   color: var(--color-text-muted);
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tracking-eyebrow);
 }
 
 .split-line {
@@ -914,7 +927,7 @@ function statusLabel(status: TrainingSession['completionStatus']) {
 .split-bar {
   flex: 1;
   height: 5px;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   background: repeating-linear-gradient(90deg, var(--pole-color) 0 1px, transparent 1px 3px);
   overflow: hidden;
 }
@@ -926,7 +939,7 @@ function statusLabel(status: TrainingSession['completionStatus']) {
 }
 .split-num {
   font-family: var(--font-num);
-  font-size: 9.5px;
+  font-size: 11px;
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -952,7 +965,7 @@ function statusLabel(status: TrainingSession['completionStatus']) {
   flex: none;
   width: 62px;
   font-family: var(--font-num);
-  font-size: 10px;
+  font-size: 11px;
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -962,7 +975,7 @@ function statusLabel(status: TrainingSession['completionStatus']) {
 }
 .s-main strong {
   display: block;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--color-ink);
   overflow: hidden;
@@ -972,7 +985,7 @@ function statusLabel(status: TrainingSession['completionStatus']) {
 .s-main small {
   display: block;
   margin-top: 1px;
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--color-text-muted);
 }
 
@@ -987,7 +1000,9 @@ function statusLabel(status: TrainingSession['completionStatus']) {
   background: linear-gradient(90deg, var(--pole-movement-soft), var(--color-card) 150%);
   color: inherit;
   text-decoration: none;
-  transition: border-color var(--motion-fast), background var(--motion-fast);
+  transition:
+    border-color var(--motion-fast),
+    background var(--motion-fast);
 }
 .analysis-entry:hover {
   border-color: var(--pole-movement-strong);
@@ -1003,20 +1018,34 @@ function statusLabel(status: TrainingSession['completionStatus']) {
   background: var(--color-card);
   color: var(--pole-movement-strong);
 }
-.ae-copy { flex: 1; min-width: 0; }
-.ae-copy strong { display: block; font-size: 11px; font-weight: 600; }
-.ae-copy small { display: block; margin-top: 1px; font-size: 9.5px; color: var(--color-text-muted); }
+.ae-copy {
+  flex: 1;
+  min-width: 0;
+}
+.ae-copy strong {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+}
+.ae-copy small {
+  display: block;
+  margin-top: 1px;
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
 .ae-link {
   flex: none;
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   color: var(--pole-movement-strong);
 }
 @media (max-width: 767px) {
-  .analysis-entry { display: none; }
+  .analysis-entry {
+    display: none;
+  }
 }
 
 .inline-actions {
@@ -1030,21 +1059,21 @@ function statusLabel(status: TrainingSession['completionStatus']) {
 .fine-line {
   margin: 0;
   padding: 2px 2px 0;
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.6;
   color: var(--color-text-muted);
 }
 .empty-line {
   margin: 0;
   padding: 8px 14px 12px;
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.65;
   color: var(--color-text-muted);
 }
 
 .head-link,
 .text-action {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--pole-strong);
 }
@@ -1108,10 +1137,12 @@ function statusLabel(status: TrainingSession['completionStatus']) {
   border-radius: var(--radius-sm);
   border: 1px solid var(--hair-strong);
   color: var(--color-text-secondary);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
-  transition: border-color var(--motion-fast), color var(--motion-fast);
+  transition:
+    border-color var(--motion-fast),
+    color var(--motion-fast);
 }
 .foot-btn:hover {
   border-color: var(--pole-color);
@@ -1119,16 +1150,40 @@ function statusLabel(status: TrainingSession['completionStatus']) {
 }
 
 @media (max-width: 1279px) {
-  .lead-copy :deep(p) { max-width: 34ch; }
+  .lead-copy :deep(p) {
+    max-width: 34ch;
+  }
 }
 @media (max-width: 767px) {
-  .metric b { font-size: 22px; }
-  .week-rail { padding: 8px 6px 4px; }
-  .day b { font-size: 12px; }
-  .load-bars { gap: 4px; padding-left: 8px; padding-right: 8px; }
-  .block-head { padding-left: 11px; padding-right: 11px; }
-  .steps { padding-left: 11px; padding-right: 11px; }
-  .session-list, .up-list { padding-left: 11px; padding-right: 11px; }
-  .s-date { width: 54px; }
+  .metric b {
+    font-size: 22px;
+  }
+  .week-rail {
+    padding: 8px 6px 4px;
+  }
+  .day b {
+    font-size: 12px;
+  }
+  .load-bars {
+    gap: 4px;
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+  .block-head {
+    padding-left: 11px;
+    padding-right: 11px;
+  }
+  .steps {
+    padding-left: 11px;
+    padding-right: 11px;
+  }
+  .session-list,
+  .up-list {
+    padding-left: 11px;
+    padding-right: 11px;
+  }
+  .s-date {
+    width: 54px;
+  }
 }
 </style>

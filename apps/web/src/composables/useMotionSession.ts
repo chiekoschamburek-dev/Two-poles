@@ -63,25 +63,37 @@ export function useMotionSession(options: MotionSessionOptions) {
       visibility = sample.visibility
     } else {
       const sides = frame.points[joint === 'elbow' ? 'shoulder' : joint]
-      const side = sides.right && sides.left
-        ? (sides.right.visibility > sides.left.visibility ? 'right' : 'left')
-        : (sides.right ? 'right' : 'left')
+      const side =
+        sides.right && sides.left
+          ? sides.right.visibility > sides.left.visibility
+            ? 'right'
+            : 'left'
+          : sides.right
+            ? 'right'
+            : 'left'
       const hip = frame.points.hip[side]
       const knee = frame.points.knee[side]
       const ankle = frame.points.ankle[side]
       const shoulder = frame.points.shoulder[side]
-      const triple = joint === 'hip'
-        ? (shoulder && hip && knee ? [shoulder, hip, knee] : null)
-        : joint === 'elbow'
-          ? null
-          : (hip && knee && ankle ? [hip, knee, ankle] : null)
+      const triple =
+        joint === 'hip'
+          ? shoulder && hip && knee
+            ? [shoulder, hip, knee]
+            : null
+          : joint === 'elbow'
+            ? null
+            : hip && knee && ankle
+              ? [hip, knee, ankle]
+              : null
       if (triple) {
         const [a, v, b] = triple
         const u = { x: a.x - v.x, y: a.y - v.y }
         const w = { x: b.x - v.x, y: b.y - v.y }
         const magnitude = Math.hypot(u.x, u.y) * Math.hypot(w.x, w.y)
         if (magnitude) {
-          angle = Math.round((Math.acos(Math.min(1, Math.max(-1, (u.x * w.x + u.y * w.y) / magnitude))) * 180) / Math.PI)
+          angle = Math.round(
+            (Math.acos(Math.min(1, Math.max(-1, (u.x * w.x + u.y * w.y) / magnitude))) * 180) / Math.PI
+          )
         }
         visibility = Math.min(a.visibility, v.visibility, b.visibility)
       }
@@ -100,15 +112,36 @@ export function useMotionSession(options: MotionSessionOptions) {
     }
 
     const smoothed = angle
-    pushEvents(eventsFromSnapshot(before, after, {
-      ts: timestamp, joint, angle, smoothed, visibility, mode: 'realtime',
-      thresholds: thresholds.value, summary
-    }, previousZone))
+    pushEvents(
+      eventsFromSnapshot(
+        before,
+        after,
+        {
+          ts: timestamp,
+          joint,
+          angle,
+          smoothed,
+          visibility,
+          mode: 'realtime',
+          thresholds: thresholds.value,
+          summary
+        },
+        previousZone
+      )
+    )
     if (smoothed !== null) {
       const t = thresholds.value
       previousZone = t.increasing
-        ? (smoothed >= t.low ? 'end' : smoothed <= t.high ? 'start' : 'between')
-        : (smoothed <= t.low ? 'end' : smoothed >= t.high ? 'start' : 'between')
+        ? smoothed >= t.low
+          ? 'end'
+          : smoothed <= t.high
+            ? 'start'
+            : 'between'
+        : smoothed <= t.low
+          ? 'end'
+          : smoothed >= t.high
+            ? 'start'
+            : 'between'
     }
     if (result.counted) feedback.noteCount(timestamp)
     // 纠错让位于计数：只在没有刚计数时尝试播报最新一条高置信结论
@@ -163,8 +196,16 @@ export function useMotionSession(options: MotionSessionOptions) {
   }
 
   return {
-    counter, feedback, events, lastEvent, reps, findings, thresholds,
-    ingest, reset, nextSet,
+    counter,
+    feedback,
+    events,
+    lastEvent,
+    reps,
+    findings,
+    thresholds,
+    ingest,
+    reset,
+    nextSet,
     capturedFrames: () => buffer.all()
   }
 }

@@ -3,12 +3,7 @@
 import type { NormalizedLandmark } from '@mediapipe/tasks-vision'
 import { computeMetrics } from '@/composables/poseMath'
 import { createRepMachine } from '@/composables/repMachine'
-import {
-  extractMotionFrame,
-  measureJointAngle,
-  measureTrunkAngle,
-  type MotionFrame
-} from '@/services/motionAnalysis'
+import { extractMotionFrame, measureJointAngle, measureTrunkAngle, type MotionFrame } from '@/services/motionAnalysis'
 
 const DEG = Math.PI / 180
 const KNEE = { x: 0.5, y: 0.6 }
@@ -24,7 +19,10 @@ interface SweepRow {
 }
 
 /** 按已知膝角构造 BlazePose 关键点数组；真值就是构造角，无标注误差。 */
-function landmarksForKnee(kneeDeg: number, opts: { visibility?: number; jitter?: number; seed?: number } = {}): NormalizedLandmark[] {
+function landmarksForKnee(
+  kneeDeg: number,
+  opts: { visibility?: number; jitter?: number; seed?: number } = {}
+): NormalizedLandmark[] {
   const visibility = opts.visibility ?? 0.95
   const jitter = opts.jitter ?? 0
   let state = opts.seed ?? 1
@@ -72,8 +70,8 @@ function errors(rows: SweepRow[], key: 'realtime' | 'offline'): number[] {
   return rows.filter(row => row[key] !== null).map(row => Math.abs((row[key] as number) - row.truth))
 }
 
-const max = (values: number[]) => values.length ? Math.max(...values) : NaN
-const mean = (values: number[]) => values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : NaN
+const max = (values: number[]) => (values.length ? Math.max(...values) : NaN)
+const mean = (values: number[]) => (values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : NaN)
 function percentile(values: number[], p: number): number {
   if (!values.length) return NaN
   const sorted = [...values].sort((a, b) => a - b)
@@ -83,7 +81,10 @@ function percentile(values: number[], p: number): number {
 let failed = 0
 function ok(name: string, cond: boolean, extra = '') {
   if (cond) console.log(`  ok  ${name}`)
-  else { failed++; console.log(`FAIL  ${name}${extra ? ' — ' + extra : ''}`) }
+  else {
+    failed++
+    console.log(`FAIL  ${name}${extra ? ' — ' + extra : ''}`)
+  }
 }
 
 const report: Record<string, unknown> = { generatedBy: 'synthetic.ts', note: '合成几何，非真实视频准确率' }
@@ -95,7 +96,10 @@ const cleanOffline = errors(clean, 'offline')
 // 两条路径都用 Math.round 到整度，理论最大误差 0.5°
 ok('实时几何最大误差 ≤ 0.5°', max(cleanRealtime) <= 0.5, `实测 ${max(cleanRealtime)}°`)
 ok('离线几何最大误差 ≤ 0.5°', max(cleanOffline) <= 0.5, `实测 ${max(cleanOffline)}°`)
-ok('两条路径逐点一致', clean.every(row => row.realtime === row.offline))
+ok(
+  '两条路径逐点一致',
+  clean.every(row => row.realtime === row.offline)
+)
 ok('扫描覆盖 25 个角度且无 null', clean.length === 25 && clean.every(r => r.realtime !== null && r.offline !== null))
 report.angleSweepClean = {
   samples: clean.length,
@@ -108,7 +112,10 @@ console.log('\nS2. 关键点抖动鲁棒性（±0.005 归一化坐标噪声）')
 const jittered = sweep({ jitter: 0.005 })
 const jitterErrors = errors(jittered, 'offline')
 ok('抖动下 p95 误差 ≤ 6°', percentile(jitterErrors, 0.95) <= 6, `实测 ${percentile(jitterErrors, 0.95)}°`)
-ok('抖动下无 null 角度', jittered.every(r => r.offline !== null))
+ok(
+  '抖动下无 null 角度',
+  jittered.every(r => r.offline !== null)
+)
 report.angleSweepJitter = {
   jitterNormalized: 0.005,
   maxError: max(jitterErrors),
@@ -118,24 +125,37 @@ report.angleSweepJitter = {
 
 console.log('\nS3. 低可见度：角度仍算得出，但质量门控必须拦住')
 const dim = sweep({ visibility: 0.2 })
-ok('低可见度仍返回角度（几何与门控解耦）', dim.every(r => r.offline !== null))
+ok(
+  '低可见度仍返回角度（几何与门控解耦）',
+  dim.every(r => r.offline !== null)
+)
 const dimFrame = extractMotionFrame(landmarksForKnee(100, { visibility: 0.2 }), 0)
 ok('帧级可见度反映低可见度', dimFrame.visibility < 0.5, `实测 ${dimFrame.visibility}`)
 ok('关节可见度取三点最小值', measureJointAngle(dimFrame, 'knee').visibility <= 0.2 + 1e-9)
-report.lowVisibility = { frameVisibility: dimFrame.visibility, jointVisibility: measureJointAngle(dimFrame, 'knee').visibility }
+report.lowVisibility = {
+  frameVisibility: dimFrame.visibility,
+  jointVisibility: measureJointAngle(dimFrame, 'knee').visibility
+}
 
 console.log('\nS4. 缺失关键点：可见度口径不得把缺失当成可见')
 const missing = landmarksForKnee(100)
 missing[24] = { x: 0, y: 0, z: 0, visibility: 0 }
 const missingFrame = extractMotionFrame(missing, 0)
 ok('离线帧级可见度因缺失下降', missingFrame.visibility < 0.95, `实测 ${missingFrame.visibility}`)
-report.missingLandmark = { offlineFrameVisibility: missingFrame.visibility, realtimeFrameVisibility: computeMetrics(missing).visibility }
+report.missingLandmark = {
+  offlineFrameVisibility: missingFrame.visibility,
+  realtimeFrameVisibility: computeMetrics(missing).visibility
+}
 
 console.log('\nS5. 躯干前倾角：已知倾角对照')
 const trunkRows: { truth: number; measured: number | null }[] = []
 for (let lean = 0; lean <= 60; lean += 10) {
   const hip = { x: 0.5, y: 0.6, visibility: 0.95 }
-  const shoulder = { x: hip.x + TORSO * Math.sin(lean * DEG), y: hip.y - TORSO * Math.cos(lean * DEG), visibility: 0.95 }
+  const shoulder = {
+    x: hip.x + TORSO * Math.sin(lean * DEG),
+    y: hip.y - TORSO * Math.cos(lean * DEG),
+    visibility: 0.95
+  }
   trunkRows.push({ truth: lean, measured: measureTrunkAngle(shoulder, hip) })
 }
 const trunkErrors = trunkRows.filter(r => r.measured !== null).map(r => Math.abs((r.measured as number) - r.truth))
@@ -143,7 +163,15 @@ ok('躯干角最大误差 ≤ 0.5°', max(trunkErrors) <= 0.5, `实测 ${max(tru
 report.trunkSweep = { samples: trunkRows.length, maxError: max(trunkErrors) }
 
 console.log('\nS6. 状态机计数：已知次数的合成序列')
-const SQUAT_RULE = { neutral: 172, bottom: 95, hysteresis: 8, minStageMs: 200, minRepMs: 500, maxStageMs: 8000, minVisibility: 0.5 }
+const SQUAT_RULE = {
+  neutral: 172,
+  bottom: 95,
+  hysteresis: 8,
+  minStageMs: 200,
+  minRepMs: 500,
+  maxStageMs: 8000,
+  minVisibility: 0.5
+}
 /** 每次：5 帧起始位 → 8 帧下降 → 5 帧底部 → 8 帧上升 → 5 帧回位，15fps */
 function squatFrames(reps: number, bottomKnee: number, fps = 15): MotionFrame[] {
   const frames: MotionFrame[] = []
@@ -181,12 +209,19 @@ report.repCountSynthetic = { rows: countRows, exactMatch: countRows.every(r => r
 console.log('\nS7. 遮挡冻结：中途丢关键点不得虚增次数')
 const occluded = squatFrames(3, 90)
 for (let i = 40; i < 50; i++) {
-  occluded[i] = { ...occluded[i], visibility: 0.1, points: Object.fromEntries(
-    Object.entries(occluded[i].points).map(([joint, sides]) => [joint, {
-      left: sides.left ? { ...sides.left, visibility: 0.1 } : null,
-      right: sides.right ? { ...sides.right, visibility: 0.1 } : null
-    }])
-  ) } as MotionFrame
+  occluded[i] = {
+    ...occluded[i],
+    visibility: 0.1,
+    points: Object.fromEntries(
+      Object.entries(occluded[i].points).map(([joint, sides]) => [
+        joint,
+        {
+          left: sides.left ? { ...sides.left, visibility: 0.1 } : null,
+          right: sides.right ? { ...sides.right, visibility: 0.1 } : null
+        }
+      ])
+    )
+  } as MotionFrame
 }
 const occludedCount = countReps(occluded)
 ok('遮挡段不计入次数', occludedCount <= 3, `实测 ${occludedCount}`)
@@ -198,7 +233,12 @@ const policyRows: { reps: number; bottom: number; offline: number; realtime: num
 for (const reps of [1, 3, 5, 10]) {
   for (const bottom of [90, 110, 130]) {
     const frames = squatFrames(reps, bottom)
-    policyRows.push({ reps, bottom, offline: countReps(frames, SQUAT_RULE), realtime: countReps(frames, REALTIME_RULE) })
+    policyRows.push({
+      reps,
+      bottom,
+      offline: countReps(frames, SQUAT_RULE),
+      realtime: countReps(frames, REALTIME_RULE)
+    })
   }
 }
 const policyDelta = policyRows.filter(r => r.offline !== r.realtime)
@@ -236,8 +276,12 @@ ok('底部遮挡 2s 超宽限期则放弃该次', dipLongCount < 3, `实测 ${di
 const noGrace = countReps(dip800, { ...SQUAT_RULE, maxOcclusionMs: 0 })
 ok('宽限期设 0 复现旧行为（恒计 0）', noGrace === 0, `实测 ${noGrace}`)
 report.flexionOcclusion = {
-  dipMs: 800, truth: 3, withGrace: dipCount, withoutGrace: noGrace,
-  overGraceDipMs: 2000, overGraceCount: dipLongCount
+  dipMs: 800,
+  truth: 3,
+  withGrace: dipCount,
+  withoutGrace: noGrace,
+  overGraceDipMs: 2000,
+  overGraceCount: dipLongCount
 }
 
 console.log('\nS10. 遮挡宽限期扫描：确认取值不是对单一片子过拟合')
@@ -245,7 +289,8 @@ const graceRows: { graceMs: number; dipMs: number; counted: number }[] = []
 for (const graceMs of [0, 300, 600, 1000, 1500]) {
   for (const dipFrames of [6, 12, 18]) {
     graceRows.push({
-      graceMs, dipMs: Math.round(dipFrames * 1000 / 15),
+      graceMs,
+      dipMs: Math.round((dipFrames * 1000) / 15),
       counted: countReps(flexionDipFrames(3, dipFrames), { ...SQUAT_RULE, maxOcclusionMs: graceMs })
     })
   }

@@ -8,8 +8,9 @@ const inflight = new Set<string>()
 const skipped = new Set<string>()
 
 export async function hydrateMealThumbs(meals: Meal[], onChange: () => void): Promise<void> {
-  const targets = meals.filter((meal) =>
-    meal.photoId && !meal.photoThumb && !inflight.has(meal.id) && !skipped.has(meal.id))
+  const targets = meals.filter(
+    meal => meal.photoId && !meal.photoThumb && !inflight.has(meal.id) && !skipped.has(meal.id)
+  )
   if (!targets.length) return
   let changed = false
   for (const meal of targets) {

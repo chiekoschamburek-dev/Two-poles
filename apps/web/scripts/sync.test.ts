@@ -5,7 +5,18 @@ import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { createMockApi } from '@/mocks/handlers'
 import { useAppStore } from '@/stores/app'
-import { addConflict, bootstrapSync, clearAllConflicts, configureSync, deviceLogin, enqueueSync, flushOutbox, logout, syncNow, syncState } from '@/services/sync'
+import {
+  addConflict,
+  bootstrapSync,
+  clearAllConflicts,
+  configureSync,
+  deviceLogin,
+  enqueueSync,
+  flushOutbox,
+  logout,
+  syncNow,
+  syncState
+} from '@/services/sync'
 import { clearOutbox, enqueue, listOutbox, pendingCount, updateOp } from '@/services/outbox'
 import { ApiError, clearAccessToken, request, setAccessToken } from '@/services/api/http'
 import * as mealsApi from '@/services/api/meals'
@@ -14,17 +25,35 @@ import type { Meal } from '@/types/domain'
 const mem = new Map<string, string>()
 globalThis.localStorage = {
   getItem: (key: string) => mem.get(key) ?? null,
-  setItem: (key: string, value: string) => { mem.set(key, value) },
-  removeItem: (key: string) => { mem.delete(key) }
+  setItem: (key: string, value: string) => {
+    mem.set(key, value)
+  },
+  removeItem: (key: string) => {
+    mem.delete(key)
+  }
 } as Storage
 globalThis.document = { documentElement: { dataset: {} } } as unknown as Document
 const mock = createMockApi()
 const server = setupServer(...mock.handlers)
 server.listen({ onUnhandledRequest: 'bypass' })
-after(async () => { await logout(); server.close() })
-const meal = (id: string): Meal => ({ id, clientId: id, userId: 'mock-user', date: '2026-11-03',
-  time: '12:00', mealType: 'lunch', completeness: 'unknown', analyzed: false, createdAt: new Date().toISOString(),
-  items: [{ id: 'rice', mealId: id, foodName: '米饭', foodId: '', category: '谷薯类', confirmed: true, source: 'manual' }] })
+after(async () => {
+  await logout()
+  server.close()
+})
+const meal = (id: string): Meal => ({
+  id,
+  clientId: id,
+  userId: 'mock-user',
+  date: '2026-11-03',
+  time: '12:00',
+  mealType: 'lunch',
+  completeness: 'unknown',
+  analyzed: false,
+  createdAt: new Date().toISOString(),
+  items: [
+    { id: 'rice', mealId: id, foodName: '米饭', foodId: '', category: '谷薯类', confirmed: true, source: 'manual' }
+  ]
+})
 
 test('MSW v1: authentication, idempotency and a single 401 refresh', async () => {
   await deviceLogin()
@@ -36,7 +65,10 @@ test('MSW v1: authentication, idempotency and a single 401 refresh', async () =>
   assert.equal((await mealsApi.list()).length, 1, '401 后自动刷新并重放一次')
   mock.state.refreshable = false
   clearAccessToken()
-  await assert.rejects(() => request('/meals'), (error: unknown) => error instanceof ApiError && error.status === 401)
+  await assert.rejects(
+    () => request('/meals'),
+    (error: unknown) => error instanceof ApiError && error.status === 401
+  )
   mock.state.refreshable = true
   setAccessToken('mock-access')
 })
@@ -44,9 +76,16 @@ test('MSW v1: authentication, idempotency and a single 401 refresh', async () =>
 test('sync preserves queued writes and retry attempts instead of recreating them', async () => {
   clearOutbox()
   const local = meal('retry')
-  configureSync({ getUploadBatch: () => ({ profile: null, privacy: null, sessions: [], meals: [local], plans: [] }),
-    applyRemote: () => {}, markProfileSynced: () => {}, markPrivacySynced: () => {}, markSessionSynced: () => {},
-    markMealSynced: () => {}, markPlanSynced: () => {}, markConflict: () => {} })
+  configureSync({
+    getUploadBatch: () => ({ profile: null, privacy: null, sessions: [], meals: [local], plans: [] }),
+    applyRemote: () => {},
+    markProfileSynced: () => {},
+    markPrivacySynced: () => {},
+    markSessionSynced: () => {},
+    markMealSynced: () => {},
+    markPlanSynced: () => {},
+    markConflict: () => {}
+  })
   enqueue('meal.create', local.id, local)
   server.use(http.post('http://twopoles.test/api/v1/meals', () => HttpResponse.error()))
   await syncNow()
@@ -63,37 +102,55 @@ test('sync preserves queued writes and retry attempts instead of recreating them
   assert.equal(listOutbox()[0].status, 'failed', '失败队列不得被后台重新入队重置')
   assert.ok(syncState.conflicts.length)
   server.resetHandlers()
-  clearOutbox(); clearAllConflicts()
+  clearOutbox()
+  clearAllConflicts()
 })
 
 test('editing during an in-flight create preserves a separate update and pending state', async () => {
   let release!: () => void
   let entered!: () => void
-  const waiting = new Promise<void>((resolve) => { entered = resolve })
-  const gate = new Promise<void>((resolve) => { release = resolve })
-  server.use(http.post('http://twopoles.test/api/v1/meals', async ({ request }) => {
-    const body = await request.json() as Meal
-    entered(); await gate
-    const remote = { ...body, id: 'server-inflight', serverId: 'server-inflight' }
-    mock.state.meals.push(remote)
-    return HttpResponse.json({ meal: remote }, { status: 201 })
-  }))
+  const waiting = new Promise<void>(resolve => {
+    entered = resolve
+  })
+  const gate = new Promise<void>(resolve => {
+    release = resolve
+  })
+  server.use(
+    http.post('http://twopoles.test/api/v1/meals', async ({ request }) => {
+      const body = (await request.json()) as Meal
+      entered()
+      await gate
+      const remote = { ...body, id: 'server-inflight', serverId: 'server-inflight' }
+      mock.state.meals.push(remote)
+      return HttpResponse.json({ meal: remote }, { status: 201 })
+    })
+  )
   let pending = false
-  configureSync({ getUploadBatch: () => ({ profile: null, privacy: null, sessions: [], meals: [], plans: [] }),
-    applyRemote: () => {}, markProfileSynced: () => {}, markPrivacySynced: () => {}, markSessionSynced: () => {},
-    markMealSynced: (_id, _remote, nextPending) => { pending = nextPending }, markPlanSynced: () => {}, markConflict: () => {} })
+  configureSync({
+    getUploadBatch: () => ({ profile: null, privacy: null, sessions: [], meals: [], plans: [] }),
+    applyRemote: () => {},
+    markProfileSynced: () => {},
+    markPrivacySynced: () => {},
+    markSessionSynced: () => {},
+    markMealSynced: (_id, _remote, nextPending) => {
+      pending = nextPending
+    },
+    markPlanSynced: () => {},
+    markConflict: () => {}
+  })
   const local = meal('inflight')
   enqueue('meal.create', local.id, local)
   const flushing = flushOutbox()
   await waiting
   enqueue('meal.update', local.id, { ...local, time: '13:00' })
-  release(); await flushing
+  release()
+  await flushing
   assert.equal(pending, true)
   assert.equal(listOutbox().length, 1)
   assert.equal(listOutbox()[0].kind, 'meal.update')
   server.resetHandlers()
   await flushOutbox()
-  assert.equal(mock.state.meals.find((item) => item.clientId === local.id)?.time, '13:00')
+  assert.equal(mock.state.meals.find(item => item.clientId === local.id)?.time, '13:00')
   assert.equal(listOutbox().length, 0)
 })
 
@@ -102,66 +159,90 @@ test('store: offline creation, reconnect and delete survive synchronization', as
   const store = useAppStore()
   store.init()
   await bootstrapSync()
-  const input = { date: '2026-11-03', mealType: 'lunch' as const, time: '12:00',
-    items: [{ foodName: '米饭', category: '谷薯类' as const, confirmed: true, source: 'manual' as const }] }
+  const input = {
+    date: '2026-11-03',
+    mealType: 'lunch' as const,
+    time: '12:00',
+    items: [{ foodName: '米饭', category: '谷薯类' as const, confirmed: true, source: 'manual' as const }]
+  }
   server.use(http.post('http://twopoles.test/api/v1/meals', () => HttpResponse.error()))
   const local = store.addMeal(input)
   await syncNow()
   assert.equal(local._sync, 'pending')
-  const queued = listOutbox().find((op) => op.clientId === local.clientId)!
+  const queued = listOutbox().find(op => op.clientId === local.clientId)!
   server.resetHandlers()
   updateOp(queued.id, { nextAt: new Date(0).toISOString() })
   await syncNow()
   assert.equal(local._sync, 'synced')
-  assert.equal(mock.state.meals.filter((item) => item.clientId === local.clientId).length, 1)
+  assert.equal(mock.state.meals.filter(item => item.clientId === local.clientId).length, 1)
   const originalSetItem = localStorage.setItem
   localStorage.setItem = (key, value) => {
     if (key.endsWith('.outbox')) throw new DOMException('Quota exceeded', 'QuotaExceededError')
     originalSetItem(key, value)
   }
   store.removeMeal(local.id)
-  assert.ok(store.meals.some((item) => item.clientId === local.clientId), '删除无法入队时保留原记录')
+  assert.ok(
+    store.meals.some(item => item.clientId === local.clientId),
+    '删除无法入队时保留原记录'
+  )
   assert.ok(syncState.error.includes('队列写入失败'))
   localStorage.setItem = originalSetItem
   store.removeMeal(local.id)
   await syncNow()
-  assert.ok(!store.meals.some((item) => item.clientId === local.clientId), '拉取不得复活待删除记录')
-  assert.ok(!mock.state.meals.some((item) => item.clientId === local.clientId))
+  assert.ok(!store.meals.some(item => item.clientId === local.clientId), '拉取不得复活待删除记录')
+  assert.ok(!mock.state.meals.some(item => item.clientId === local.clientId))
 })
 
 test('离线删除后登出，重新登录会继续补传删除而不是复活餐食', async () => {
   await deviceLogin()
   const store = useAppStore()
-  const input = { date: '2026-11-03', mealType: 'lunch' as const, time: '12:00',
-    items: [{ foodName: '米饭', category: '谷薯类' as const, confirmed: true, source: 'manual' as const }] }
+  const input = {
+    date: '2026-11-03',
+    mealType: 'lunch' as const,
+    time: '12:00',
+    items: [{ foodName: '米饭', category: '谷薯类' as const, confirmed: true, source: 'manual' as const }]
+  }
   const meal = store.addMeal(input)
   await syncNow()
-  assert.ok(mock.state.meals.some((item) => item.clientId === meal.clientId), '服务端先有这条餐食')
+  assert.ok(
+    mock.state.meals.some(item => item.clientId === meal.clientId),
+    '服务端先有这条餐食'
+  )
 
   // 删除请求失败（模拟离线），删除只留在队列里
   server.use(http.delete('http://twopoles.test/api/v1/meals/*', () => HttpResponse.error()))
   store.removeMeal(meal.id)
-  assert.equal(listOutbox().filter((op) => op.kind === 'meal.delete').length, 1, '删除已入队')
+  assert.equal(listOutbox().filter(op => op.kind === 'meal.delete').length, 1, '删除已入队')
   await logout()
-  assert.equal(listOutbox().filter((op) => op.kind === 'meal.delete').length, 1, '登出保留删除队列')
+  assert.equal(listOutbox().filter(op => op.kind === 'meal.delete').length, 1, '登出保留删除队列')
 
   server.resetHandlers()
   await deviceLogin()
   await syncNow() // 先拉回服务端副本，再补传删除
   await syncNow() // 再拉一次，应用删除墓碑
-  assert.equal(store.meals.some((item) => item.clientId === meal.clientId), false, '本机不再显示')
-  assert.equal(mock.state.meals.some((item) => item.clientId === meal.clientId), false, '服务端已删除')
+  assert.equal(
+    store.meals.some(item => item.clientId === meal.clientId),
+    false,
+    '本机不再显示'
+  )
+  assert.equal(
+    mock.state.meals.some(item => item.clientId === meal.clientId),
+    false,
+    '服务端已删除'
+  )
 })
 
 test('服务端数据纪元变大时清掉本机当前账号副本并全量重拉', async () => {
   await deviceLogin()
   const store = useAppStore()
   const meal = store.addMeal({
-    date: '2026-11-03', mealType: 'dinner' as const, time: '18:00',
+    date: '2026-11-03',
+    mealType: 'dinner' as const,
+    time: '18:00',
     items: [{ foodName: '米饭', category: '谷薯类' as const, confirmed: true, source: 'manual' as const }]
   })
   await syncNow()
-  assert.ok(store.meals.some((item) => item.clientId === meal.clientId))
+  assert.ok(store.meals.some(item => item.clientId === meal.clientId))
 
   // 另一台设备清除账号数据：服务端数据消失，纪元 +1
   mock.state.meals = []
@@ -169,15 +250,26 @@ test('服务端数据纪元变大时清掉本机当前账号副本并全量重�
   mock.state.dataVersion += 1
 
   await syncNow()
-  assert.equal(store.meals.some((item) => item.clientId === meal.clientId), false, '本机旧副本被清掉')
+  assert.equal(
+    store.meals.some(item => item.clientId === meal.clientId),
+    false,
+    '本机旧副本被清掉'
+  )
   assert.equal(store.sessions.length, 0)
   assert.equal(mock.state.dataVersion, 1)
 })
 
 test('store: plan completion, adjustments and regeneration persist as distinct versions', async () => {
   const store = useAppStore()
-  store.updateProfile({ age: 30, goal: '保持活力', experience: '偶尔运动', availableTimes: ['20 分钟'],
-    equipment: ['无器材', '椅子'], availableVenues: ['宿舍或家'], restrictions: [] })
+  store.updateProfile({
+    age: 30,
+    goal: '保持活力',
+    experience: '偶尔运动',
+    availableTimes: ['20 分钟'],
+    equipment: ['无器材', '椅子'],
+    availableVenues: ['宿舍或家'],
+    restrictions: []
+  })
   const plan = store.ensureWeekPlan(new Date(2026, 10, 3))
   await syncNow()
   assert.equal(plan._sync, 'synced')
@@ -185,14 +277,14 @@ test('store: plan completion, adjustments and regeneration persist as distinct v
   store.markItemCompleted(plan.id, item.id, true)
   await syncNow()
   assert.equal(plan.version, 2)
-  assert.equal(mock.state.plans[1].items.find((row) => row.id === item.id)?.completed, true)
+  assert.equal(mock.state.plans[1].items.find(row => row.id === item.id)?.completed, true)
   store.markItemCompleted(plan.id, item.id, false)
   await syncNow()
   store.acceptAdjustment(plan.id, [{ itemId: item.id, type: 'changed', newValue: { plannedDuration: 8 } }], '调整时长')
   await syncNow()
   assert.equal(plan._sync, 'synced')
   assert.equal(mock.state.plans[mock.state.plans.length - 1].version, 4)
-  assert.equal(mock.state.plans[mock.state.plans.length - 1].items.find((row) => row.id === item.id)?.plannedDuration, 8)
+  assert.equal(mock.state.plans[mock.state.plans.length - 1].items.find(row => row.id === item.id)?.plannedDuration, 8)
   const fresh = store.regenerateWeekPlan(new Date(2026, 10, 3))!
   await syncNow()
   assert.equal(fresh.version, 5)
@@ -208,7 +300,7 @@ test('store: 调整建议的处理记录会推到服务端，并能在另一台�
 
   store.resolveAdjustment(key, 'accepted')
   await syncNow()
-  const pushed = mock.state.resolutions.find((row) => row.key === key)
+  const pushed = mock.state.resolutions.find(row => row.key === key)
   assert.equal(pushed?.status, 'accepted', '登录状态下接受调整要立刻入队并上行')
 
   // 另一端：本机没有这条记录，拉一次同步后应当被拦住
@@ -246,8 +338,14 @@ test('换账号后不再把上一个账号的记录入队', async () => {
   syncState.adoptingLocalData = false
   const foreign = { ...meal('foreign-meal'), userId: 'other-account' }
   assert.equal(enqueueSync('meal.create', foreign.clientId!, foreign), false)
-  assert.equal(listOutbox().some((op) => op.clientId === 'foreign-meal'), false)
-  assert.equal(enqueueSync('session.create', 'foreign-session', { clientId: 'foreign-session', userId: 'other-account' }), false)
+  assert.equal(
+    listOutbox().some(op => op.clientId === 'foreign-meal'),
+    false
+  )
+  assert.equal(
+    enqueueSync('session.create', 'foreign-session', { clientId: 'foreign-session', userId: 'other-account' }),
+    false
+  )
   const own = { ...meal('own-meal'), userId: me }
   assert.equal(enqueueSync('meal.create', own.clientId!, own), true, '当前账号自己的记录照常上传')
   clearOutbox()
@@ -274,11 +372,15 @@ test('换账号后隐藏其它账号的记录，并可显式并入当前账号',
   await bootstrapSync()
   syncState.adoptingLocalData = false
 
-  assert.equal(store.sessions.some((item) => item.userId === 'other-account'), false, '换账号后不展示上一个账号的记录')
+  assert.equal(
+    store.sessions.some(item => item.userId === 'other-account'),
+    false,
+    '换账号后不展示上一个账号的记录'
+  )
   assert.equal(store.foreignRecordCount, 1)
   assert.equal(store.adoptForeignRecords(), 1)
   assert.equal(store.foreignRecordCount, 0)
-  assert.ok(store.sessions.every((item) => item.userId === syncState.user!.id))
+  assert.ok(store.sessions.every(item => item.userId === syncState.user!.id))
   syncState.adoptingLocalData = true
 })
 
@@ -286,11 +388,22 @@ test('换号后重启：上一个账号的 pending 记录不会补传到当前�
   await deviceLogin()
   mem.clear()
   mem.set('twopoles.v1.syncOwner', JSON.stringify('other-account'))
-  mem.set('twopoles.v1.sessions', JSON.stringify([{
-    id: 'foreign-pending', clientId: 'foreign-pending', userId: 'other-account',
-    date: '2026-11-03', exerciseName: '深蹲', type: '其他', completionStatus: 'completed',
-    createdAt: new Date().toISOString(), _sync: 'pending'
-  }]))
+  mem.set(
+    'twopoles.v1.sessions',
+    JSON.stringify([
+      {
+        id: 'foreign-pending',
+        clientId: 'foreign-pending',
+        userId: 'other-account',
+        date: '2026-11-03',
+        exerciseName: '深蹲',
+        type: '其他',
+        completionStatus: 'completed',
+        createdAt: new Date().toISOString(),
+        _sync: 'pending'
+      }
+    ])
+  )
   syncState.lastSyncAt = ''
   mock.state.sessions = []
 
@@ -301,7 +414,11 @@ test('换号后重启：上一个账号的 pending 记录不会补传到当前�
   await syncNow()
 
   assert.equal(syncState.adoptingLocalData, false, 'owner 仍是上一个账号，不能当成首次登录接管')
-  assert.equal(store.sessions.some((item) => item.userId === 'other-account'), false, '上一个账号的记录不展示')
+  assert.equal(
+    store.sessions.some(item => item.userId === 'other-account'),
+    false,
+    '上一个账号的记录不展示'
+  )
   assert.equal(mock.state.sessions.length, 0, '上一个账号的 pending 记录不能上传到当前账号')
 })
 
@@ -309,9 +426,16 @@ test('登出保留未送达的删除队列，同一账号重新登录后继续�
   await deviceLogin()
   clearOutbox()
   const userId = syncState.user!.id
-  enqueue('meal.delete', 'logout-pending-meal', {
-    id: 'logout-pending-meal', clientId: 'logout-pending-meal', userId
-  }, userId)
+  enqueue(
+    'meal.delete',
+    'logout-pending-meal',
+    {
+      id: 'logout-pending-meal',
+      clientId: 'logout-pending-meal',
+      userId
+    },
+    userId
+  )
   assert.equal(pendingCount(userId), 1)
 
   await logout()
@@ -326,17 +450,20 @@ test('登出保留未送达的删除队列，同一账号重新登录后继续�
 test('换账号不会把上一个账号的档案写进当前账号', async () => {
   // A 的档案更新时间比 B 更晚，确保不是靠时间戳比较“碰巧”挡住的
   const later = new Date(Date.now() + 60_000).toISOString()
-  mem.set('twopoles.v1.profile', JSON.stringify({
-    id: 'other-account',
-    age: 41,
-    nickname: 'A 的档案',
-    goal: '增肌',
-    experience: '规律训练',
-    availableTimes: [],
-    equipment: [],
-    restrictions: [],
-    updatedAt: later
-  }))
+  mem.set(
+    'twopoles.v1.profile',
+    JSON.stringify({
+      id: 'other-account',
+      age: 41,
+      nickname: 'A 的档案',
+      goal: '增肌',
+      experience: '规律训练',
+      availableTimes: [],
+      equipment: [],
+      restrictions: [],
+      updatedAt: later
+    })
+  )
   mem.set('twopoles.v1.syncOwner', JSON.stringify('other-account'))
   mem.delete('twopoles.v1.syncMeta')
   mock.state.profile = null
@@ -373,7 +500,10 @@ test('计划冲突可以合并本机的完成状态', async () => {
   assert.equal(merged.version, serverVersion.version + 1)
   assert.equal(merged.items.find(item => item.id === first.id)?.completed, true, '本机完成的项保留')
   assert.equal(merged.items.find(item => item.id === second.id)?.completed, true, '服务端完成的项也保留')
-  assert.equal(syncState.conflicts.some(item => item.id === `plan:${clientId}`), false)
+  assert.equal(
+    syncState.conflicts.some(item => item.id === `plan:${clientId}`),
+    false
+  )
   clearOutbox()
 })
 
@@ -392,6 +522,9 @@ test('冲突记录可以另存为新记录重新上传', async () => {
   assert.equal(store.resaveConflictRecord('session', oldClientId), true)
   assert.notEqual(local.clientId, oldClientId)
   assert.equal(local._sync, 'pending')
-  assert.equal(syncState.conflicts.some(item => item.id === `session:${oldClientId}`), false)
+  assert.equal(
+    syncState.conflicts.some(item => item.id === `session:${oldClientId}`),
+    false
+  )
   clearOutbox()
 })

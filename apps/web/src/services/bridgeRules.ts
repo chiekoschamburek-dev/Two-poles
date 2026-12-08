@@ -84,7 +84,6 @@ export interface BridgeSignal {
 export const BRIDGE_LIMITS = [
   '运动与饮食只做同期对照：同一天出现不代表因果。',
   '未记录不等于没发生：餐食没记不代表没吃，训练没记不代表没练。',
-  '类别覆盖不等于营养摄入：不判断份量、烹调方式与油盐糖。',
   '负荷只在有 RPE 与时长时计算；缺一项就留空，不按 0 补齐。',
   '这里没有营养处方，也不会根据训练记录建议加量或减量。'
 ]
@@ -102,12 +101,8 @@ export function readDayFacts(sessions: TrainingSession[], meals: Meal[], date: s
   const dayMeals = meals.filter(m => m.date === date)
   const items = dayMeals.flatMap(m => m.items)
   const present = new Set<FoodCategory>(items.map(i => i.category))
-  const mainSlots = new Set(
-    dayMeals.filter(m => m.mealType !== 'snack').map(m => m.mealType)
-  )
-  const rpes = daySessions
-    .map(s => s.rpe)
-    .filter((rpe): rpe is number => rpe !== null)
+  const mainSlots = new Set(dayMeals.filter(m => m.mealType !== 'snack').map(m => m.mealType))
+  const rpes = daySessions.map(s => s.rpe).filter((rpe): rpe is number => rpe !== null)
 
   return {
     date,
@@ -125,11 +120,7 @@ export function readDayFacts(sessions: TrainingSession[], meals: Meal[], date: s
 }
 
 /** 自然周（周一起）的同期事实 */
-export function buildWeekFacts(
-  sessions: TrainingSession[],
-  meals: Meal[],
-  reference: Date = new Date()
-): WeekFacts {
+export function buildWeekFacts(sessions: TrainingSession[], meals: Meal[], reference: Date = new Date()): WeekFacts {
   const dates = weekDates(weekStart(reference)).map(toISODate)
   const days = dates.map(date => readDayFacts(sessions, meals, date))
 
@@ -169,9 +160,7 @@ export function buildWeekFacts(
     avgCoverageRest: avgRest === null ? null : round1(avgRest),
     trainingSampleDays: trainingDays.length,
     restSampleDays: restDays.length,
-    coverageGap: hasSamples && avgTraining !== null && avgRest !== null
-      ? round1(avgTraining - avgRest)
-      : null,
+    coverageGap: hasSamples && avgTraining !== null && avgRest !== null ? round1(avgTraining - avgRest) : null,
     movementRate: sessionDays / 7,
     nutritionRate: mealDays / 7
   }
@@ -249,7 +238,7 @@ export function buildBridgeSignals(day: DayFacts, week: WeekFacts): BridgeSignal
       tone: 'nutrition',
       kind: 'week',
       title: `本周 ${week.sessionDays} 天有训练记录，餐食一次还没记`,
-      detail: '这周的两仪目前只有运动一极；餐食记录只统计类别，不评价吃法。',
+      detail: '这周的两仪目前只有运动一极。',
       action: { label: '去记一餐', target: 'nutrition' }
     })
   } else if (week.mealDays > 0 && week.sessionDays === 0) {

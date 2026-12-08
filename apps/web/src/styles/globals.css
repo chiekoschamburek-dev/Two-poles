@@ -2,7 +2,9 @@
 /* 设计令牌由 main.ts 统一引入，避免与 animations/gradients 重复 */
 
 /* === Reset === */
-*, *::before, *::after {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
@@ -55,31 +57,51 @@ body::before {
 }
 
 /* === Typography === */
-h1, h2, h3, h4, h5, h6 {
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
   font-family: var(--font-display);
   font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-tight);
   color: var(--color-ink);
 }
 
-h1, h2 {
+h1,
+h2 {
   letter-spacing: var(--tracking-display);
   font-weight: 700;
   text-wrap: balance;
 }
 
-h1 { font-size: var(--font-size-5xl); }
-h2 { font-size: var(--font-size-4xl); }
-h3 { font-size: var(--font-size-3xl); }
-h4 { font-size: var(--font-size-2xl); }
-h5 { font-size: var(--font-size-xl); }
-h6 { font-size: var(--font-size-lg); }
+h1 {
+  font-size: var(--font-size-5xl);
+}
+h2 {
+  font-size: var(--font-size-4xl);
+}
+h3 {
+  font-size: var(--font-size-3xl);
+}
+h4 {
+  font-size: var(--font-size-2xl);
+}
+h5 {
+  font-size: var(--font-size-xl);
+}
+h6 {
+  font-size: var(--font-size-lg);
+}
 
 p {
   margin-bottom: var(--space-4);
 }
 
-h3 { letter-spacing: -0.02em; }
+h3 {
+  letter-spacing: var(--tracking-tight);
+}
 
 ::selection {
   background: rgba(15, 118, 110, 0.18);
@@ -119,7 +141,9 @@ button:disabled {
 }
 
 /* === Inputs === */
-input, textarea, select {
+input,
+textarea,
+select {
   font-family: inherit;
   font-size: inherit;
   line-height: inherit;
@@ -127,20 +151,25 @@ input, textarea, select {
 }
 
 /* 输入控件：凹陷"井位"+ 双层聚焦环（替代浏览器默认外框，键盘聚焦同样清晰） */
-input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+input:not([type='checkbox']):not([type='radio']):not([type='range']),
 textarea,
 select {
   box-shadow: inset 0 1px 2px rgba(21, 24, 27, 0.06);
-  transition: border-color var(--motion-fast) var(--easing-ease-out), box-shadow var(--motion-fast) var(--easing-ease-out);
+  transition:
+    border-color var(--motion-fast) var(--easing-ease-out),
+    box-shadow var(--motion-fast) var(--easing-ease-out);
 }
 
-input:focus, textarea:focus, select:focus {
+input:focus,
+textarea:focus,
+select:focus {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
 
 /* === Lists === */
-ul, ol {
+ul,
+ol {
   list-style: none;
 }
 
@@ -161,13 +190,12 @@ ul, ol {
   padding-right: var(--space-6);
 }
 
-/* 小标签：10px + 大字距，是这套版面的节奏来源；Latin/数字走 Bahnschrift，中文自动回退 */
+/* 小标签：中文标签不加字距、不做大写转换（方块字加字距会散开）；数字仍走 Bahnschrift */
 .micro {
   font-family: var(--font-num);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: var(--tracking-micro);
-  text-transform: uppercase;
+  letter-spacing: var(--tracking-normal);
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -176,10 +204,14 @@ ul, ol {
 .num {
   font-family: var(--font-num);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
+  letter-spacing: var(--tracking-tight);
 }
 
-.hairline { height: 1px; background: var(--color-divider); border: 0; }
+.hairline {
+  height: 1px;
+  background: var(--color-divider);
+  border: 0;
+}
 
 .visually-hidden {
   position: absolute;
@@ -192,7 +224,6 @@ ul, ol {
   white-space: nowrap;
   border-width: 0;
 }
-
 
 /* === Scrollbar === */
 html {

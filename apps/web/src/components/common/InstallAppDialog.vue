@@ -4,7 +4,6 @@
       <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="install-title">
         <header class="dlg-head">
           <div>
-            <span class="micro">INSTALL · 安装到设备</span>
             <h2 id="install-title">安装 App</h2>
           </div>
           <button class="x" type="button" aria-label="关闭" @click="close">✕</button>
@@ -31,20 +30,31 @@
             </dl>
             <p v-if="updateState === 'checking'" class="fine">正在检查更新…</p>
             <template v-else-if="status?.hasUpdate">
-              <p class="fine">网页部分已经是最新的，只有 App 壳（通知、权限这类手机原生能力）需要更新到 {{ status.latest.versionName }}（{{ sizeLabel }}）。</p>
+              <p class="fine">
+                网页部分已经是最新的，只有 App 壳（通知、权限这类手机原生能力）需要更新到
+                {{ status.latest.versionName }}（{{ sizeLabel }}）。
+              </p>
               <button type="button" class="dl-btn" :disabled="updating" @click="runUpdate">
                 <Download :size="16" /> {{ updating ? '正在下载…' : `更新到 ${status.latest.versionName}` }}
               </button>
-              <p class="fine">下载完会直接弹出系统安装确认框，点「安装」即可覆盖，不需要卸载；登录状态和本机数据都保留。</p>
+              <p class="fine">
+                下载完会直接弹出系统安装确认框，点「安装」即可覆盖，不需要卸载；登录状态和本机数据都保留。
+              </p>
             </template>
             <p v-else-if="status" class="fine">已是最新版本，不需要更新。网页内容会随服务器自动更新，不必重装。</p>
             <p v-else class="fine">暂时读不到线上版本清单，请稍后再试。</p>
             <p v-if="updateError" class="fine apk-error" role="alert">{{ updateError }}</p>
             <div class="actions">
-              <BaseButton size="sm" variant="secondary" :disabled="updateState === 'checking'" @click="refreshVersion">重新检查</BaseButton>
-              <BaseButton v-if="status?.hasUpdate && !dismissed" size="sm" variant="ghost" @click="dismissThisVersion">不再提醒此版本</BaseButton>
+              <BaseButton size="sm" variant="secondary" :disabled="updateState === 'checking'" @click="refreshVersion"
+                >重新检查</BaseButton
+              >
+              <BaseButton v-if="status?.hasUpdate && !dismissed" size="sm" variant="ghost" @click="dismissThisVersion"
+                >不再提醒此版本</BaseButton
+              >
             </div>
-            <p v-if="dismissed" class="fine">已关闭 {{ status?.latest.versionName }} 的自动提醒；下次发布新版本会再提示。</p>
+            <p v-if="dismissed" class="fine">
+              已关闭 {{ status?.latest.versionName }} 的自动提醒；下次发布新版本会再提示。
+            </p>
           </section>
 
           <template v-else>
@@ -65,7 +75,10 @@
             <!-- iOS：不能装 APK，只能添加到主屏幕 -->
             <section v-else-if="platform === 'ios'" class="plat">
               <div class="plat-head"><Smartphone :size="16" /> iPhone / iPad</div>
-              <p>iOS 不能安装 APK。用 <strong>Safari</strong> 打开本站，点底部"分享"→"添加到主屏幕"，就会生成一个像 App 的图标，点开是全屏运行。</p>
+              <p>
+                iOS 不能安装 APK。用 <strong>Safari</strong> 打开本站，点底部"分享"→"添加到主屏幕"，就会生成一个像 App
+                的图标，点开是全屏运行。
+              </p>
               <ol class="steps">
                 <li>在 Safari 里打开本站</li>
                 <li>点底部中间的「分享」按钮</li>
@@ -77,14 +90,19 @@
             <!-- 桌面：提示可用浏览器安装 -->
             <section v-else class="plat">
               <div class="plat-head"><Monitor :size="16" /> 电脑</div>
-              <p>电脑上可以用浏览器的"安装应用"把本站装成独立窗口。Chrome / Edge 在地址栏点安装图标，或在菜单里选「安装应用」。</p>
+              <p>
+                电脑上可以用浏览器的"安装应用"把本站装成独立窗口。Chrome / Edge
+                在地址栏点安装图标，或在菜单里选「安装应用」。
+              </p>
               <p class="fine">要用安卓 App，请在手机上打开本站后从这个弹窗下载安装包。</p>
             </section>
 
             <!-- 浏览器给了安装事件时，才出现这个系统安装弹窗入口 -->
             <section v-if="deferredPrompt" class="plat pwa">
               <div class="plat-head"><Download :size="16" /> 浏览器一键安装</div>
-              <p>你的浏览器支持把本站安装成独立应用。点下面的按钮会弹出<strong>浏览器/系统的安装确认框</strong>——那是浏览器弹的，不是网页页面弹窗。</p>
+              <p>
+                你的浏览器支持把本站安装成独立应用。点下面的按钮会弹出<strong>浏览器/系统的安装确认框</strong>——那是浏览器弹的，不是网页页面弹窗。
+              </p>
               <div class="actions">
                 <BaseButton size="sm" @click="installPwa">一键安装到设备</BaseButton>
               </div>
@@ -131,13 +149,17 @@ const updating = ref(false)
 const updateError = ref('')
 const dismissed = ref(false)
 const status = computed(() => updateStatus.value)
-const installedLabel = computed(() => updateStatus.value
-  ? `${updateStatus.value.installed.versionName}（${updateStatus.value.installed.versionCode}）`
-  : '读取中…')
-const latestLabel = computed(() => updateStatus.value
-  ? `${updateStatus.value.latest.versionName}（${updateStatus.value.latest.versionCode}）`
-  : '读取中…')
-const sizeLabel = computed(() => updateStatus.value ? formatSize(updateStatus.value.latest.size) : '—')
+const installedLabel = computed(() =>
+  updateStatus.value
+    ? `${updateStatus.value.installed.versionName}（${updateStatus.value.installed.versionCode}）`
+    : '读取中…'
+)
+const latestLabel = computed(() =>
+  updateStatus.value
+    ? `${updateStatus.value.latest.versionName}（${updateStatus.value.latest.versionCode}）`
+    : '读取中…'
+)
+const sizeLabel = computed(() => (updateStatus.value ? formatSize(updateStatus.value.latest.size) : '—'))
 
 async function refreshVersion() {
   if (!isNative) return
@@ -172,9 +194,13 @@ function dismissThisVersion() {
   dismissed.value = true
 }
 
-watch(() => props.open, (open) => {
-  if (open && isNative && updateState.value === 'idle') void refreshVersion()
-}, { immediate: true })
+watch(
+  () => props.open,
+  open => {
+    if (open && isNative && updateState.value === 'idle') void refreshVersion()
+  },
+  { immediate: true }
+)
 
 async function downloadApk() {
   if (downloadingApk.value) return
@@ -202,9 +228,8 @@ async function downloadApk() {
     link.remove()
     window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 60_000)
   } catch (error) {
-    apkDownloadError.value = error instanceof TypeError || !(error instanceof Error)
-      ? '下载安装包失败，请检查网络后重试。'
-      : error.message
+    apkDownloadError.value =
+      error instanceof TypeError || !(error instanceof Error) ? '下载安装包失败，请检查网络后重试。' : error.message
   } finally {
     downloadingApk.value = false
   }
@@ -242,45 +267,179 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.micro { font-size: 10.5px; letter-spacing: var(--tracking-eyebrow); color: var(--color-accent); font-weight: 700; }
+.micro {
+  font-size: 11px;
+  letter-spacing: var(--tracking-eyebrow);
+  color: var(--color-accent);
+  font-weight: 700;
+}
 .scrim {
-  position: fixed; inset: 0; z-index: var(--z-modal-backdrop); background: rgba(17, 22, 26, 0.46);
-  backdrop-filter: blur(3px); display: grid; place-items: center; padding: 24px;
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal-backdrop);
+  background: rgba(17, 22, 26, 0.46);
+  backdrop-filter: blur(3px);
+  display: grid;
+  place-items: center;
+  padding: 24px;
 }
 .dlg {
-  width: min(480px, 100%); max-height: min(90vh, 760px); display: flex; flex-direction: column;
-  background: var(--color-card); border-radius: var(--radius-xl); border: 1px solid var(--color-border);
-  box-shadow: 0 30px 80px -40px rgba(11, 16, 20, 0.65); overflow: hidden;
+  width: min(480px, 100%);
+  max-height: min(90vh, 760px);
+  display: flex;
+  flex-direction: column;
+  background: var(--color-card);
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-modal);
+  overflow: hidden;
 }
-.dlg-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 20px 22px 14px; border-bottom: 1px solid var(--color-divider); }
-.dlg-head h2 { font-size: 19px; margin: 6px 0 0; letter-spacing: -0.01em; }
-.x { width: 32px; height: 32px; border-radius: 9px; color: var(--color-text-muted); font-size: 14px; flex: none; }
-.x:hover { background: var(--color-neutral-soft); color: var(--color-ink); }
-.dlg-body { padding: 18px 22px 22px; overflow-y: auto; }
-.intro { font-size: 13px; color: var(--color-text-secondary); line-height: 1.7; margin: 0 0 16px; }
-.native-note { display: flex; align-items: center; gap: 10px; padding: 14px; border-radius: var(--radius-sm); background: var(--color-neutral-soft); color: var(--color-accent); }
-.native-note p { margin: 0; font-size: 13px; color: var(--color-text-secondary); }
-.plat { padding: 14px 0; border-top: 1px solid var(--color-divider); }
-.plat-head { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; color: var(--color-ink); margin-bottom: 8px; }
-.plat p { font-size: 12.5px; line-height: 1.75; color: var(--color-text-secondary); margin: 0 0 10px; }
-.plat p strong { color: var(--color-ink); }
-.plat .fine { font-size: 11px; color: var(--color-text-muted); margin: 10px 0 0; }
-.ver-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin: 0 0 10px; }
-.ver-rows div { padding: 9px 11px; border-radius: var(--radius-sm); background: var(--color-neutral-soft); }
-.ver-rows dt { font-size: 10.5px; color: var(--color-text-muted); }
-.ver-rows dd { margin: 3px 0 0; font-family: var(--font-num); font-size: 14px; font-weight: 700; color: var(--color-ink); }
-.steps { margin: 0 0 10px; padding-left: 20px; font-size: 12px; color: var(--color-text-secondary); line-height: 1.9; }
+.dlg-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 22px 14px;
+  border-bottom: 1px solid var(--color-divider);
+}
+.dlg-head h2 {
+  font-size: 22px;
+  margin: 6px 0 0;
+  letter-spacing: var(--tracking-tight);
+}
+.x {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  color: var(--color-text-muted);
+  font-size: 14px;
+  flex: none;
+}
+.x:hover {
+  background: var(--color-neutral-soft);
+  color: var(--color-ink);
+}
+.dlg-body {
+  padding: 18px 22px 22px;
+  overflow-y: auto;
+}
+.intro {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  line-height: 1.7;
+  margin: 0 0 16px;
+}
+.native-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--radius-sm);
+  background: var(--color-neutral-soft);
+  color: var(--color-accent);
+}
+.native-note p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+.plat {
+  padding: 14px 0;
+  border-top: 1px solid var(--color-divider);
+}
+.plat-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-ink);
+  margin-bottom: 8px;
+}
+.plat p {
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--color-text-secondary);
+  margin: 0 0 10px;
+}
+.plat p strong {
+  color: var(--color-ink);
+}
+.plat .fine {
+  font-size: 11px;
+  color: var(--color-text-muted);
+  margin: 10px 0 0;
+}
+.ver-rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+  margin: 0 0 10px;
+}
+.ver-rows div {
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  background: var(--color-neutral-soft);
+}
+.ver-rows dt {
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+.ver-rows dd {
+  margin: 3px 0 0;
+  font-family: var(--font-num);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--color-ink);
+}
+.steps {
+  margin: 0 0 10px;
+  padding-left: 20px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  line-height: 1.9;
+}
 .dl-btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  min-height: 42px; padding: 0 18px; border-radius: 12px;
-  background: var(--color-accent); color: var(--color-on-accent);
-  font-size: 13px; font-weight: 600; text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 18px;
+  border-radius: var(--radius-lg);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
 }
-.dl-btn:hover { filter: brightness(1.06); }
-.dl-btn:disabled { opacity: .65; }
-.plat .apk-error { color: var(--color-danger); }
-.actions { display: flex; gap: 10px; flex-wrap: wrap; }
-.actions :deep(button) { width: auto; padding: 0 20px; }
-.pwa { background: var(--color-neutral-soft); border-radius: var(--radius-sm); padding: 14px; border-top: 0; }
-@media(max-width:767px){.actions :deep(button){width:100%}}
+.dl-btn:hover {
+  filter: brightness(1.06);
+}
+.dl-btn:disabled {
+  opacity: 0.65;
+}
+.plat .apk-error {
+  color: var(--color-danger);
+}
+.actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.actions :deep(button) {
+  width: auto;
+  padding: 0 20px;
+}
+.pwa {
+  background: var(--color-neutral-soft);
+  border-radius: var(--radius-sm);
+  padding: 14px;
+  border-top: 0;
+}
+@media (max-width: 767px) {
+  .actions :deep(button) {
+    width: 100%;
+  }
+}
 </style>

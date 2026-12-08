@@ -13,26 +13,34 @@ const CHROME = [
   process.env.CHROME_PATH,
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe'
-].filter(Boolean).find(p => existsSync(p))
+]
+  .filter(Boolean)
+  .find(p => existsSync(p))
 if (!CHROME) throw new Error('找不到 Chrome')
 
 const profile = `${process.env.TEMP}\\twopoles-smoke-${Date.now()}`
-const child = spawn(CHROME, [
-  `--remote-debugging-port=${PORT}`,
-  `--user-data-dir=${profile}`,
-  '--headless=new',
-  '--no-first-run',
-  '--disable-gpu',
-  '--window-size=1280,900',
-  'about:blank'
-], { stdio: 'ignore' })
+const child = spawn(
+  CHROME,
+  [
+    `--remote-debugging-port=${PORT}`,
+    `--user-data-dir=${profile}`,
+    '--headless=new',
+    '--no-first-run',
+    '--disable-gpu',
+    '--window-size=1280,900',
+    'about:blank'
+  ],
+  { stdio: 'ignore' }
+)
 
 async function waitDebugger() {
   for (let i = 0; i < 120; i++) {
     try {
       const r = await fetch(`http://127.0.0.1:${PORT}/json/version`)
       if (r.ok) return await r.json()
-    } catch { /* 未就绪 */ }
+    } catch {
+      /* 未就绪 */
+    }
     await sleep(300)
   }
   throw new Error('调试端口未就绪')
@@ -40,7 +48,10 @@ async function waitDebugger() {
 
 class Cdp {
   constructor(ws) {
-    this.ws = ws; this.seq = 0; this.pending = new Map(); this.sessionId = null
+    this.ws = ws
+    this.seq = 0
+    this.pending = new Map()
+    this.sessionId = null
     this.events = []
     ws.addEventListener('message', e => {
       const m = JSON.parse(e.data)
@@ -48,7 +59,8 @@ class Cdp {
         const s = this.pending.get(m.id)
         if (!s) return
         this.pending.delete(m.id)
-        m.error ? s.reject(new Error(JSON.stringify(m.error))) : s.resolve(m.result)
+        if (m.error) s.reject(new Error(JSON.stringify(m.error)))
+        else s.resolve(m.result)
       } else {
         this.events.push(m)
       }
@@ -67,17 +79,27 @@ class Cdp {
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject })
       this.ws.send(JSON.stringify({ id, method, params, ...(this.sessionId ? { sessionId: this.sessionId } : {}) }))
-      setTimeout(() => { if (this.pending.delete(id)) reject(new Error(`${method} 超时`)) }, 60000)
+      setTimeout(() => {
+        if (this.pending.delete(id)) reject(new Error(`${method} 超时`))
+      }, 60000)
     })
   }
   async evaluate(expression) {
     const { result, exceptionDetails } = await this.send('Runtime.evaluate', {
-      expression, returnByValue: true, awaitPromise: true
+      expression,
+      returnByValue: true,
+      awaitPromise: true
     })
     if (exceptionDetails) throw new Error(exceptionDetails.text ?? 'evaluate 失败')
     return result.value
   }
-  close() { try { this.ws.close() } catch { /* 忽略 */ } }
+  close() {
+    try {
+      this.ws.close()
+    } catch {
+      /* 忽略 */
+    }
+  }
 }
 
 const results = []
@@ -138,7 +160,10 @@ try {
 
   // 滚动留白（B7）：手机档下应有非零的 scroll-padding-bottom
   await page.send('Emulation.setDeviceMetricsOverride', {
-    width: 390, height: 844, deviceScaleFactor: 3, mobile: true
+    width: 390,
+    height: 844,
+    deviceScaleFactor: 3,
+    mobile: true
   })
   await sleep(400)
   const mobile = await page.evaluate(`(() => {

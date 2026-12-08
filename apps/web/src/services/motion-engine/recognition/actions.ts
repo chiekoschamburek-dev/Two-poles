@@ -79,20 +79,22 @@ function scoreStrength(features: RecognitionFeatures): ActionCandidate[] {
   squat += (features.kneeRange ?? 0) >= 45 ? 0.35 : (features.kneeRange ?? 0) >= 30 ? 0.25 : 0
   squat += (features.kneeBottom ?? 999) <= 140 ? 0.25 : 0
   // 手腕点缺失是“没有证据”，不是“手腕在膝上方”；不能给深蹲加分。
-  squat += (features.wristBelowKneeMax !== null && features.wristBelowKneeMax < 0.05) ? 0.2 : 0
-  squat += (features.hipKneeRomRatio === null || features.hipKneeRomRatio <= 1.2) ? 0.1 : 0
+  squat += features.wristBelowKneeMax !== null && features.wristBelowKneeMax < 0.05 ? 0.2 : 0
+  squat += features.hipKneeRomRatio === null || features.hipKneeRomRatio <= 1.2 ? 0.1 : 0
   squat += (features.hipDrop ?? 0) >= 0.3 ? 0.1 : 0
   squat += (features.kneeSync ?? 0) >= 0.5 ? 0.1 : 0
   // 手到膝下（硬拉特征）或末段坐着/没有回到起始位（起坐特征）都不像深蹲
   if ((features.wristBelowKneeMax ?? -1) > 0.15) squat -= 0.25
-  if (features.seatedEnd || (features.startKnee !== null && features.endKnee !== null
-    && features.endKnee < features.startKnee - 20)) squat -= 0.3
+  if (
+    features.seatedEnd ||
+    (features.startKnee !== null && features.endKnee !== null && features.endKnee < features.startKnee - 20)
+  )
+    squat -= 0.3
 
   // 硬拉：髋铰链为主（髋 ROM 明显大于膝）、手在膝附近/下方、底部膝相对直
   let deadlift = 0
-  const hingeLike = (features.hipKneeRomRatio ?? 0) >= 1.1
-    || (features.kneeBottom ?? 0) >= 125
-    || (features.trunkBottom ?? 0) >= 50
+  const hingeLike =
+    (features.hipKneeRomRatio ?? 0) >= 1.1 || (features.kneeBottom ?? 0) >= 125 || (features.trunkBottom ?? 0) >= 50
   // 手到膝下方只有在髋铰链/直腿/大前倾同时成立时才是强证据；
   // 否则可能是弯举/走路时手腕投影落到膝下，不能单独把动作判成硬拉
   if ((features.wristBelowKneeMax ?? -1) >= 0.12) deadlift += hingeLike ? 0.5 : 0.15
@@ -118,8 +120,11 @@ function scoreStrength(features: RecognitionFeatures): ActionCandidate[] {
   curl += (features.hipDrop ?? 99) <= 0.3 ? 0.15 : 0
   curl += (features.wristBelowKneeMax ?? -1) <= 0 ? 0.05 : 0
   // 肘主导：肘角幅度明显大于下肢活动时，即使膝髋有噪声也保留弯举候选
-  if ((features.elbowRange ?? 0) >= 60
-    && (features.elbowRange ?? 0) >= 0.5 * ((features.kneeRange ?? 0) + (features.hipRange ?? 0))) curl += 0.15
+  if (
+    (features.elbowRange ?? 0) >= 60 &&
+    (features.elbowRange ?? 0) >= 0.5 * ((features.kneeRange ?? 0) + (features.hipRange ?? 0))
+  )
+    curl += 0.15
   // 下肢明显在动就不是严格弯举：只保留候选分，不硬判
   if ((features.kneeRange ?? 0) >= 40 || (features.hipRange ?? 0) >= 40) curl -= 0.2
 
@@ -134,9 +139,10 @@ function scoreStrength(features: RecognitionFeatures): ActionCandidate[] {
 /** 步频给出跑走建议，画面中缺少足够的支撑/腾空证据时交给用户确认。 */
 function scoreLocomotion(features: RecognitionFeatures): ActionCandidate[] {
   const cadence = features.gait.cadence
-  const cadence01 = cadence === null
-    ? 0.5
-    : clamp01((cadence - ACTION_CONFIDENCE.runCadenceMid) / ACTION_CONFIDENCE.runCadenceSpan + 0.5)
+  const cadence01 =
+    cadence === null
+      ? 0.5
+      : clamp01((cadence - ACTION_CONFIDENCE.runCadenceMid) / ACTION_CONFIDENCE.runCadenceSpan + 0.5)
   const run = cadence01
   const walk = 1 - cadence01
   return [
@@ -158,7 +164,10 @@ function attachMargins(candidates: ActionCandidate[]): ActionCandidate[] {
  * 识别动作：先分大类，再类内软打分；证据不足时返回 unknown。
  * 输出保留全部候选与分数，便于预检/结果页解释"为什么这么判"。
  */
-export function recognizeAction(frames: Parameters<typeof extractRecognitionFeatures>[0], fps: number): RecognitionResult {
+export function recognizeAction(
+  frames: Parameters<typeof extractRecognitionFeatures>[0],
+  fps: number
+): RecognitionResult {
   const features = extractRecognitionFeatures(frames, fps)
   const decision = decideFamily(features)
   const reasons = [...decision.reasons]
@@ -180,27 +189,35 @@ export function recognizeAction(frames: Parameters<typeof extractRecognitionFeat
     const top = sorted[0]
     const second = sorted[1]
     action = top.action
-    const hasEvent = features.cycleCount >= 1 || features.oneWayTrip || features.seatedEnd
-      || (features.kneeRange ?? 0) >= 30 || (features.hipRange ?? 0) >= 30
-      || (features.elbowRange ?? 0) >= 45
+    const hasEvent =
+      features.cycleCount >= 1 ||
+      features.oneWayTrip ||
+      features.seatedEnd ||
+      (features.kneeRange ?? 0) >= 30 ||
+      (features.hipRange ?? 0) >= 30 ||
+      (features.elbowRange ?? 0) >= 45
     // 手腕缺失时无法可靠区分深蹲/硬拉（手在膝上方 vs 膝附近/下方）；
     // 即使其他特征把某个候选推高，也不能给高置信度，交给用户确认动作。
-    const wristAmbiguous = features.wristBelowKneeMax === null
-      && (action === 'squat' || action === 'deadlift')
-    confident = hasEvent
-      && top.score >= ACTION_CONFIDENCE.minScore
-      && (top.margin ?? 0) >= ACTION_CONFIDENCE.minMargin
-      && !wristAmbiguous
+    const wristAmbiguous = features.wristBelowKneeMax === null && (action === 'squat' || action === 'deadlift')
+    confident =
+      hasEvent &&
+      top.score >= ACTION_CONFIDENCE.minScore &&
+      (top.margin ?? 0) >= ACTION_CONFIDENCE.minMargin &&
+      !wristAmbiguous
     if (!hasEvent) reasons.push('没有识别到可验证的完整动作/周期')
     if (features.wristBelowKneeMax === null) {
       reasons.push('手腕关键点缺失，深蹲/硬拉的相对位置证据不足')
     }
     if (top.score < ACTION_CONFIDENCE.minScore) reasons.push(`动作特征不够强（最高分 ${top.score.toFixed(2)}）`)
     else if ((top.margin ?? 0) < ACTION_CONFIDENCE.minMargin) {
-      reasons.push(`候选动作分差太小（${top.action} ${top.score.toFixed(2)} vs ${second?.action ?? '—'} ${second?.score.toFixed(2)}），需要确认`)
+      reasons.push(
+        `候选动作分差太小（${top.action} ${top.score.toFixed(2)} vs ${second?.action ?? '—'} ${second?.score.toFixed(2)}），需要确认`
+      )
     }
   } else if (decision.family === 'isometric') {
-    candidates = attachMargins([{ action: 'plank', family: 'isometric', score: round2(decision.scores.isometric), margin: null }])
+    candidates = attachMargins([
+      { action: 'plank', family: 'isometric', score: round2(decision.scores.isometric), margin: null }
+    ])
     action = 'plank'
     confident = features.durationSec >= 3 && (features.trunkMean ?? 0) >= 60
   } else {

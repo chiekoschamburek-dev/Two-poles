@@ -19,26 +19,37 @@ const CHROME = [
   process.env.CHROME_PATH,
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe'
-].filter(Boolean).find(p => existsSync(p))
+]
+  .filter(Boolean)
+  .find(p => existsSync(p))
 if (!CHROME) throw new Error('找不到 Chrome')
 
 const profile = `${process.env.TEMP}\\twopoles-exec-${Date.now()}`
-const child = spawn(CHROME, [
-  `--remote-debugging-port=${PORT}`,
-  `--user-data-dir=${profile}`,
-  '--headless=new',
-  '--no-first-run',
-  '--disable-gpu',
-  '--window-size=1280,900',
-  // 没有真实摄像头时给一个假设备，摄像头模式的布局才渲染得出来
-  '--use-fake-device-for-media-stream',
-  '--use-fake-ui-for-media-stream',
-  'about:blank'
-], { stdio: 'ignore' })
+const child = spawn(
+  CHROME,
+  [
+    `--remote-debugging-port=${PORT}`,
+    `--user-data-dir=${profile}`,
+    '--headless=new',
+    '--no-first-run',
+    '--disable-gpu',
+    '--window-size=1280,900',
+    // 没有真实摄像头时给一个假设备，摄像头模式的布局才渲染得出来
+    '--use-fake-device-for-media-stream',
+    '--use-fake-ui-for-media-stream',
+    'about:blank'
+  ],
+  { stdio: 'ignore' }
+)
 
 async function waitDebugger() {
   for (let i = 0; i < 120; i++) {
-    try { const r = await fetch(`http://127.0.0.1:${PORT}/json/version`); if (r.ok) return } catch { /* 未就绪 */ }
+    try {
+      const r = await fetch(`http://127.0.0.1:${PORT}/json/version`)
+      if (r.ok) return
+    } catch {
+      /* 未就绪 */
+    }
     await sleep(300)
   }
   throw new Error('调试端口未就绪')
@@ -46,14 +57,18 @@ async function waitDebugger() {
 
 class Cdp {
   constructor(ws) {
-    this.ws = ws; this.seq = 0; this.pending = new Map(); this.events = []
+    this.ws = ws
+    this.seq = 0
+    this.pending = new Map()
+    this.events = []
     ws.addEventListener('message', e => {
       const m = JSON.parse(e.data)
       if (m.id) {
         const s = this.pending.get(m.id)
         if (!s) return
         this.pending.delete(m.id)
-        m.error ? s.reject(new Error(JSON.stringify(m.error))) : s.resolve(m.result)
+        if (m.error) s.reject(new Error(JSON.stringify(m.error)))
+        else s.resolve(m.result)
       } else this.events.push(m)
     })
   }
@@ -70,12 +85,16 @@ class Cdp {
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject })
       this.ws.send(JSON.stringify({ id, method, params }))
-      setTimeout(() => { if (this.pending.delete(id)) reject(new Error(`${method} 超时`)) }, 60000)
+      setTimeout(() => {
+        if (this.pending.delete(id)) reject(new Error(`${method} 超时`))
+      }, 60000)
     })
   }
   async evaluate(expression) {
     const { result, exceptionDetails } = await this.send('Runtime.evaluate', {
-      expression, returnByValue: true, awaitPromise: true
+      expression,
+      returnByValue: true,
+      awaitPromise: true
     })
     if (exceptionDetails) throw new Error(exceptionDetails.text ?? 'evaluate 失败')
     return result.value
@@ -165,7 +184,8 @@ try {
   const t0 = await page.evaluate(readClocks)
   await sleep(2300)
   const t1 = await page.evaluate(readClocks)
-  const d0 = secs(t0.elapsed), d1 = secs(t1.elapsed)
+  const d0 = secs(t0.elapsed),
+    d1 = secs(t1.elapsed)
   check(Number.isFinite(d0) && Number.isFinite(d1), '已用时长可读', `${t0.elapsed} → ${t1.elapsed}`)
   check(d1 - d0 >= 2 && d1 - d0 <= 4, '已用时长按真实时间推进（A1）', `${d0}s → ${d1}s`)
   const hold0 = Number((t0.primary || '').replace(/[^\d]/g, ''))
@@ -183,13 +203,20 @@ try {
   check(paused0.ok, '点击暂停')
   await sleep(1600)
   const paused1 = await page.evaluate(readClocks)
-  check(paused0.ok && paused1.elapsed === paused0.elapsed, '暂停期间已用时长不再增长（A1）', `${paused0.elapsed} → ${paused1.elapsed}`)
+  check(
+    paused0.ok && paused1.elapsed === paused0.elapsed,
+    '暂停期间已用时长不再增长（A1）',
+    `${paused0.elapsed} → ${paused1.elapsed}`
+  )
 
-  check(await page.evaluate(`(async () => {
+  check(
+    await page.evaluate(`(async () => {
     document.querySelector('.stage-controls .ctrl-btn[aria-label="继续"]')?.click()
     await new Promise(r => setTimeout(r, 400))
     return true
-  })()`), '点击继续')
+  })()`),
+    '点击继续'
+  )
 
   const beforeHide = await page.evaluate(readClocks)
   await page.evaluate(`(async () => {
@@ -203,7 +230,8 @@ try {
     await new Promise(r => setTimeout(r, 350))
   })()`)
   const afterHide = await page.evaluate(readClocks)
-  const b = secs(beforeHide.elapsed), a = secs(afterHide.elapsed)
+  const b = secs(beforeHide.elapsed),
+    a = secs(afterHide.elapsed)
   check(a - b >= 2 && a - b <= 5, '切后台 3 秒回来后时长被补回（A1）', `${beforeHide.elapsed} → ${afterHide.elapsed}`)
 
   const headerLabel = await page.evaluate(`document.querySelector('.page-header button')?.textContent.trim() ?? ''`)
@@ -223,7 +251,11 @@ try {
     }
   })()`)
   check(finished.ok && finished.count === 1, '头部「结束并记录」落库一条（A2）', JSON.stringify(finished))
-  check(typeof finished.actualDuration === 'number' && finished.actualDuration > 0, '记录里的时长为正数', String(finished.actualDuration))
+  check(
+    typeof finished.actualDuration === 'number' && finished.actualDuration > 0,
+    '记录里的时长为正数',
+    String(finished.actualDuration)
+  )
   check(/跟练已结束/.test(finished.summary), '结果卡片正常展示', finished.summary)
 
   // ——— S2 组间休息 ———
@@ -257,7 +289,10 @@ try {
   await page.send('Page.navigate', { url: `${BASE}/execution?planDate=${today}` })
   await sleep(2200)
   await page.send('Emulation.setDeviceMetricsOverride', {
-    width: 390, height: 844, deviceScaleFactor: 3, mobile: true
+    width: 390,
+    height: 844,
+    deviceScaleFactor: 3,
+    mobile: true
   })
   await sleep(400)
   check(await page.evaluate(clickByText('摄像头跟练')), '进入「摄像头跟练」')
@@ -287,18 +322,35 @@ try {
   })()`)
   check(!!layout.pip && layout.pipWidth > 80 && layout.pipWidth < 200, 'PiP 小窗已渲染', JSON.stringify(layout.pip))
   // 表头右内距必须让出小窗宽度：文字右边界要落在小窗左边界左侧，才是"真的没被压住"
-  check(layout.title && layout.pip && layout.title.r <= layout.pip.l,
-    'PiP 不遮挡演示栏标题（B8）', `title.right=${layout.title?.r} ≤ pip.left=${layout.pip?.l}，overlap=${layout.overlapTitle}px²`)
-  check(layout.note && layout.pip && layout.note.r <= layout.pip.l,
-    'PiP 不遮挡演示栏说明（B8）', `note.right=${layout.note?.r} ≤ pip.left=${layout.pip?.l}，overlap=${layout.overlapNote}px²`)
-  check(layout.badgeCount === 0 || layout.overlapBadges === 0, 'PiP 不遮挡阶段徽标（B8）', `overlap=${layout.overlapBadges}px² / ${layout.badgeCount} 个徽标`)
-  check(layout.overlapCountBadges === 0, '倒计时浮层不压住阶段徽标（B8 同族）', `overlap=${layout.overlapCountBadges}px²`)
+  check(
+    layout.title && layout.pip && layout.title.r <= layout.pip.l,
+    'PiP 不遮挡演示栏标题（B8）',
+    `title.right=${layout.title?.r} ≤ pip.left=${layout.pip?.l}，overlap=${layout.overlapTitle}px²`
+  )
+  check(
+    layout.note && layout.pip && layout.note.r <= layout.pip.l,
+    'PiP 不遮挡演示栏说明（B8）',
+    `note.right=${layout.note?.r} ≤ pip.left=${layout.pip?.l}，overlap=${layout.overlapNote}px²`
+  )
+  check(
+    layout.badgeCount === 0 || layout.overlapBadges === 0,
+    'PiP 不遮挡阶段徽标（B8）',
+    `overlap=${layout.overlapBadges}px² / ${layout.badgeCount} 个徽标`
+  )
+  check(
+    layout.overlapCountBadges === 0,
+    '倒计时浮层不压住阶段徽标（B8 同族）',
+    `overlap=${layout.overlapCountBadges}px²`
+  )
   check(layout.overlapCountLive === 0, '倒计时浮层不压住底部提示条', `overlap=${layout.overlapCountLive}px²`)
   check(layout.overlapCountPip === 0, '倒计时浮层不压住 PiP', `overlap=${layout.overlapCountPip}px²`)
 
   // 超窄屏（320 px，WCAG 1.4.10 的最小宽度）再确认一次表头让位仍然成立
   await page.send('Emulation.setDeviceMetricsOverride', {
-    width: 320, height: 640, deviceScaleFactor: 2, mobile: true
+    width: 320,
+    height: 640,
+    deviceScaleFactor: 2,
+    mobile: true
   })
   await sleep(500)
   const narrow = await page.evaluate(`(() => {
@@ -308,11 +360,21 @@ try {
     const note = rect(document.querySelector('.pane-demo .pane-note'))
     return { pip, title, note, scrollW: document.documentElement.scrollWidth, clientW: document.documentElement.clientWidth }
   })()`)
-  check(narrow.title && narrow.pip && narrow.title.r <= narrow.pip.l,
-    '320 px 下 PiP 仍不遮挡标题（B8）', `title.right=${narrow.title?.r} ≤ pip.left=${narrow.pip?.l}`)
-  check(narrow.note && narrow.pip && narrow.note.r <= narrow.pip.l,
-    '320 px 下 PiP 仍不遮挡说明（B8）', `note.right=${narrow.note?.r} ≤ pip.left=${narrow.pip?.l}`)
-  check(narrow.scrollW <= narrow.clientW + 1, '320 px 下无横向溢出（WCAG 1.4.10）', `scroll=${narrow.scrollW} client=${narrow.clientW}`)
+  check(
+    narrow.title && narrow.pip && narrow.title.r <= narrow.pip.l,
+    '320 px 下 PiP 仍不遮挡标题（B8）',
+    `title.right=${narrow.title?.r} ≤ pip.left=${narrow.pip?.l}`
+  )
+  check(
+    narrow.note && narrow.pip && narrow.note.r <= narrow.pip.l,
+    '320 px 下 PiP 仍不遮挡说明（B8）',
+    `note.right=${narrow.note?.r} ≤ pip.left=${narrow.pip?.l}`
+  )
+  check(
+    narrow.scrollW <= narrow.clientW + 1,
+    '320 px 下无横向溢出（WCAG 1.4.10）',
+    `scroll=${narrow.scrollW} client=${narrow.clientW}`
+  )
 
   const errors = page.events.filter(e => e.method === 'Runtime.exceptionThrown')
   check(errors.length === 0, '无未捕获异常', errors.map(e => e.params?.exceptionDetails?.text).join(' | '))

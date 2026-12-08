@@ -12,7 +12,7 @@
 // reliability 是质量分数，不是"正确概率"，未经校准不得当概率对外展示。
 
 import type { MotionFrame, MotionPoint } from '@/services/motionAnalysis'
-import { angleAtExact } from '@/composables/poseMath'
+import { angleAtExact, pointInFrame, type PoseSide } from '@/composables/poseMath'
 import type { EngineView, ViewEstimate, ViewEvidence, ViewSegment } from '@/services/motion-engine/core/types'
 
 /** 分档常量：用 7 条真实素材做过宽高比校正后校准，仍需更多标注样本复核 */
@@ -82,9 +82,13 @@ function clamp01(value: number): number {
 }
 
 function kneeAngleOf(frame: MotionFrame, aspect: number): number | null {
-  const side = (frame.points.knee.left && frame.points.knee.right)
-    ? (frame.points.knee.left.visibility >= frame.points.knee.right.visibility ? 'left' : 'right') as 'left' | 'right'
-    : 'left'
+  const side =
+    frame.points.knee.left && frame.points.knee.right
+      ? ((frame.points.knee.left.visibility >= frame.points.knee.right.visibility ? 'left' : 'right') as
+          'left' | 'right')
+      : frame.points.knee.left
+        ? 'left'
+        : 'right'
   const hip = frame.points.hip[side]
   const knee = frame.points.knee[side]
   const ankle = frame.points.ankle[side]
@@ -95,13 +99,19 @@ function kneeAngleOf(frame: MotionFrame, aspect: number): number | null {
 function measureFrame(frame: MotionFrame, aspect: number): FrameMetrics {
   const shoulderMid = midpoint(frame.points.shoulder.left, frame.points.shoulder.right)
   const hipMid = midpoint(frame.points.hip.left, frame.points.hip.right)
-  const shoulderSep = frame.points.shoulder.left && frame.points.shoulder.right
-    ? Math.abs(frame.points.shoulder.left.x - frame.points.shoulder.right.x) * aspect : null
-  const hipSep = frame.points.hip.left && frame.points.hip.right
-    ? Math.abs(frame.points.hip.left.x - frame.points.hip.right.x) * aspect : null
+  const shoulderSep =
+    frame.points.shoulder.left && frame.points.shoulder.right
+      ? Math.abs(frame.points.shoulder.left.x - frame.points.shoulder.right.x) * aspect
+      : null
+  const hipSep =
+    frame.points.hip.left && frame.points.hip.right
+      ? Math.abs(frame.points.hip.left.x - frame.points.hip.right.x) * aspect
+      : null
   const torsoHeight = shoulderMid && hipMid ? Math.abs(hipMid.y - shoulderMid.y) : null
-  const ratio = torsoHeight !== null && torsoHeight > 0.04 && shoulderSep !== null && hipSep !== null
-    ? Math.max(shoulderSep, hipSep) / torsoHeight : null
+  const ratio =
+    torsoHeight !== null && torsoHeight > 0.04 && shoulderSep !== null && hipSep !== null
+      ? Math.max(shoulderSep, hipSep) / torsoHeight
+      : null
   const visPair = (left: MotionPoint | null, right: MotionPoint | null) =>
     finite(left?.visibility) && finite(right?.visibility) ? Math.abs(left!.visibility - right!.visibility) : null
   const gaps = [
@@ -110,8 +120,10 @@ function measureFrame(frame: MotionFrame, aspect: number): FrameMetrics {
     visPair(frame.points.knee.left, frame.points.knee.right)
   ].filter((value): value is number => value !== null)
   const farGap = gaps.length ? gaps.reduce((sum, value) => sum + value, 0) / gaps.length : 0
-  const shoulderSign = frame.points.shoulder.left && frame.points.shoulder.right
-    ? Math.sign(frame.points.shoulder.left.x - frame.points.shoulder.right.x) : 0
+  const shoulderSign =
+    frame.points.shoulder.left && frame.points.shoulder.right
+      ? Math.sign(frame.points.shoulder.left.x - frame.points.shoulder.right.x)
+      : 0
   return {
     timeMs: frame.timeMs,
     visibility: finite(frame.visibility) ? frame.visibility : 0,
@@ -131,6 +143,20 @@ function categoryFromRatio(ratio: number, farGap: number): EngineView {
     return 'front'
   }
   return 'oblique'
+}
+
+/** Per-frame view evidence for a short gait interval, which need not contain upright frames. */
+export function projectedView(frame: MotionFrame, visibleSide?: PoseSide): EngineView {
+  const aspect = finite(frame.aspect) && frame.aspect > 0 ? frame.aspect : 16 / 9
+  const metrics = measureFrame(frame, aspect)
+  const visibleTorso =
+    visibleSide &&
+    [frame.points.shoulder[visibleSide], frame.points.hip[visibleSide]].every(
+      point => point && point.visibility >= 0.5 && pointInFrame(point)
+    )
+  return (metrics.visibility >= 0.5 || visibleTorso) && metrics.ratio !== null
+    ? categoryFromRatio(metrics.ratio, metrics.farGap)
+    : 'unknown'
 }
 
 function yawFromRatio(ratio: number | null): number | null {
@@ -177,7 +203,8 @@ function buildSegments(upright: FrameMetrics[], durationMs: number): ViewSegment
         category = categoryFromRatio(ratio, median(gaps) ?? 0)
         const sorted = [...ratios].sort((a, b) => a - b)
         const iqr = sorted[Math.floor(sorted.length * 0.75)] - sorted[Math.floor(sorted.length * 0.25)]
-        reliability = Math.round(clamp01(0.5 + 0.3 * Math.min(1, rows.length / 8) - 0.4 * Math.min(1, iqr / 0.3)) * 100) / 100
+        reliability =
+          Math.round(clamp01(0.5 + 0.3 * Math.min(1, rows.length / 8) - 0.4 * Math.min(1, iqr / 0.3)) * 100) / 100
       }
     }
     const previous = segments[segments.length - 1]
@@ -189,8 +216,10 @@ function buildSegments(upright: FrameMetrics[], durationMs: number): ViewSegment
     segments.push({ startMs: start, endMs: end, category, reliability })
   }
   // 片段太碎时（每秒都翻转）视为不稳定：保留但把 reliability 压低
-  const flips = segments.reduce((count, segment, index) =>
-    index > 0 && segment.category !== segments[index - 1].category ? count + 1 : count, 0)
+  const flips = segments.reduce(
+    (count, segment, index) => (index > 0 && segment.category !== segments[index - 1].category ? count + 1 : count),
+    0
+  )
   if (flips > Math.max(3, segments.length / 2)) {
     for (const segment of segments) segment.reliability = Math.round(segment.reliability * 0.5 * 100) / 100
   }
@@ -207,20 +236,26 @@ export function estimateView(frames: MotionFrame[], fps: number, options: ViewEs
   const aspect = options.aspect ?? frames.find(frame => finite(frame.aspect))?.aspect ?? options.defaultAspect ?? 16 / 9
   const safeAspect = finite(aspect) && aspect > 0 ? aspect : 16 / 9
   const metrics = frames.map(frame => measureFrame(frame, safeAspect))
-  const valid = metrics.filter(frame => frame.torsoHeight !== null && frame.torsoHeight > 0.04 && frame.visibility >= 0.5)
+  const valid = metrics.filter(
+    frame => frame.torsoHeight !== null && frame.torsoHeight > 0.04 && frame.visibility >= 0.5
+  )
   const durationMs = frames.length > 1 ? frames[frames.length - 1].timeMs - frames[0].timeMs : 0
   const heights = valid.map(frame => frame.torsoHeight as number)
   const torsoThreshold = percentile(heights, VIEW_THRESHOLDS.uprightTorsoPercentile) ?? 0
-  const upright = valid.filter(frame =>
-    (frame.torsoHeight as number) >= torsoThreshold
-    && frame.kneeAngle !== null && frame.kneeAngle >= VIEW_THRESHOLDS.uprightMinKneeAngle)
+  const upright = valid.filter(
+    frame =>
+      (frame.torsoHeight as number) >= torsoThreshold &&
+      frame.kneeAngle !== null &&
+      frame.kneeAngle >= VIEW_THRESHOLDS.uprightMinKneeAngle
+  )
   const ratioValues = upright.map(frame => frame.ratio).filter((value): value is number => value !== null)
   const ratioMedian = median(ratioValues)
   const gaps = upright.map(frame => frame.farGap)
   const gapMedian = median(gaps)
   const visibilities = upright.map(frame => frame.visibility)
   const meanVisibility = visibilities.length
-    ? visibilities.reduce((sum, value) => sum + value, 0) / visibilities.length : 0
+    ? visibilities.reduce((sum, value) => sum + value, 0) / visibilities.length
+    : 0
 
   const problems: string[] = []
   if (upright.length < VIEW_THRESHOLDS.minUprightFrames) problems.push('直立帧不足，无法可靠判定机位')

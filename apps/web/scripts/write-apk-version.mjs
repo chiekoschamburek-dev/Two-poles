@@ -35,4 +35,6 @@ const manifest = {
 }
 
 writeFileSync(outPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
-console.log(`[apk-version] ${versionName} (${versionCode}) · ${(bytes.length / 1024 / 1024).toFixed(2)}MB · ${sha256.slice(0, 12)}…`)
+console.log(
+  `[apk-version] ${versionName} (${versionCode}) · ${(bytes.length / 1024 / 1024).toFixed(2)}MB · ${sha256.slice(0, 12)}…`
+)

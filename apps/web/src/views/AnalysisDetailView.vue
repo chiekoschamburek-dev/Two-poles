@@ -21,7 +21,9 @@
 
       <BaseCard class="panel">
         <h2>关注项</h2>
-        <p v-if="!supportsFindings" class="muted">该动作目前只提供测量值，未配置文献阈值，不出关注项。下面是对这次动作的客观测量。</p>
+        <p v-if="!supportsFindings" class="muted">
+          该动作目前只提供测量值，未配置文献阈值，不出关注项。下面是对这次动作的客观测量。
+        </p>
         <p v-else-if="!officialFindings.length" class="muted">本次没有命中正式关注项。下面是对这次动作的客观测量。</p>
         <article v-for="finding in record.findings" :key="finding.id ?? finding.ruleId" class="finding">
           <header>
@@ -39,9 +41,18 @@
           />
           <p v-else-if="finding.keyframeRef" class="muted small">关键帧截图仅保存在拍摄设备。</p>
           <dl>
-            <div><dt>实测</dt><dd>{{ formatMeasured(finding) }}</dd></div>
-            <div><dt>阈值</dt><dd>{{ finding.thresholdLabel }}</dd></div>
-            <div><dt>出处</dt><dd>{{ finding.sourceLabel }}</dd></div>
+            <div>
+              <dt>实测</dt>
+              <dd>{{ formatMeasured(finding) }}</dd>
+            </div>
+            <div>
+              <dt>阈值</dt>
+              <dd>{{ finding.thresholdLabel }}</dd>
+            </div>
+            <div>
+              <dt>出处</dt>
+              <dd>{{ finding.sourceLabel }}</dd>
+            </div>
           </dl>
         </article>
       </BaseCard>
@@ -62,7 +73,6 @@
         :action="record.action"
         :fps="series?.fps ?? 15"
         :marker-times="markerTimes"
-        :interactive="false"
       />
 
       <BaseCard v-if="otherMetrics.length" class="panel">
@@ -70,7 +80,9 @@
         <dl class="metrics">
           <div v-for="metric in otherMetrics" :key="metric.id">
             <dt>{{ metric.label }}</dt>
-            <dd>{{ metric.value }}<small v-if="metric.unit"> {{ metric.unit }}</small></dd>
+            <dd>
+              {{ metric.value }}<small v-if="metric.unit"> {{ metric.unit }}</small>
+            </dd>
           </div>
         </dl>
       </BaseCard>
@@ -143,7 +155,7 @@ const goBack = useAppBack('/analysis')
 const store = useAppStore()
 
 const record = computed(() => store.analyses.find(item => item.id === route.params.id) ?? null)
-const supportsFindings = computed(() => record.value ? templateFor(record.value.action).findingsReady : true)
+const supportsFindings = computed(() => (record.value ? templateFor(record.value.action).findingsReady : true))
 const officialFindings = computed(() => (record.value?.findings ?? []).filter(finding => finding.level !== 'reference'))
 const keyframeUrls = ref<Record<string, string>>({})
 const series = ref<MotionSeriesRecord | null>(null)
@@ -151,16 +163,17 @@ const linkDate = ref('')
 const selectedSessionId = ref('')
 const kinMetrics = computed(() => (record.value?.metrics ?? []).filter(isKinematicsMetric))
 const otherMetrics = computed(() => (record.value?.metrics ?? []).filter(metric => !isKinematicsMetric(metric)))
-const markerTimes = computed(() => (record.value?.findings ?? [])
-  .map(finding => finding.timeMs)
-  .filter((time): time is number => time !== null))
+const markerTimes = computed(() =>
+  (record.value?.findings ?? []).map(finding => finding.timeMs).filter((time): time is number => time !== null)
+)
 const sessionsForDate = computed(() => store.sessions.filter(session => session.date === linkDate.value))
 const linkedSession = computed(() => {
   const id = record.value?.sessionId
   if (!id) return null
   return store.sessions.find(session => session.id === id || session.clientId === id || session.serverId === id) ?? null
 })
-const disclaimer = '规则参考各关注项所列文献，阈值由本项目自行翻译，未经运动医学或体能专业人士审核；结果仅供复盘参考，不构成诊断或训练处方。'
+const disclaimer =
+  '规则参考各关注项所列文献，阈值由本项目自行翻译，未经运动医学或体能专业人士审核；结果仅供复盘参考，不构成诊断或训练处方。'
 
 function viewLabel(view: AnalysisView): string {
   return view === 'side' ? '侧面' : view === 'oblique' ? '斜侧' : '正面'
@@ -228,56 +241,205 @@ function unlink() {
   store.linkAnalysisToSession(current.id, undefined)
 }
 
-watch(record, (current) => {
-  if (current) {
-    linkDate.value = current.date
-    selectedSessionId.value = current.sessionId ?? ''
-  }
-  void loadKeyframes()
-}, { immediate: true })
-watch(() => record.value?.id, (id) => {
-  if (id) void loadSeries(id)
-  else series.value = null
-}, { immediate: true })
+watch(
+  record,
+  current => {
+    if (current) {
+      linkDate.value = current.date
+      selectedSessionId.value = current.sessionId ?? ''
+    }
+    void loadKeyframes()
+  },
+  { immediate: true }
+)
+watch(
+  () => record.value?.id,
+  id => {
+    if (id) void loadSeries(id)
+    else series.value = null
+  },
+  { immediate: true }
+)
 onUnmounted(revokeKeyframeUrls)
 </script>
 
 <style scoped>
-.page { max-width: var(--page-max-width); margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
-.detail-bar { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding: 16px 0 12px; border-bottom: 1px solid var(--color-divider); }
-.bar-copy { min-width: 0; }
-.back { padding: 0; border: 0; background: none; font-family: inherit; font-size: 12px; color: var(--color-text-muted); text-decoration: none; cursor: pointer; }
-.back:hover { color: var(--color-accent-strong); }
-.back:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
-.bar-copy h1 { margin: 6px 0 0; font-size: 22px; letter-spacing: -0.02em; }
-.bar-copy p { margin: 5px 0 0; font-size: 12px; color: var(--color-text-muted); }
-.panel { padding: 18px 20px; }
-.panel h2 { margin: 0 0 12px; font-size: 16px; }
-.muted { margin: 0; color: var(--color-text-muted); font-size: 13px; line-height: 1.7; }
-.small { font-size: 11.5px; }
-.warn-panel { border-color: var(--color-caution); background: var(--color-caution-soft); }
-.warn-list { margin: 8px 0 0; padding-left: 18px; color: var(--color-caution); font-size: 12.5px; line-height: 1.8; }
-.finding { padding: 14px 0; border-top: 1px solid var(--color-divider); }
-.finding:first-of-type { border-top: none; padding-top: 0; }
-.finding header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.finding header strong { font-size: 14px; }
-.finding header span { font-family: var(--font-num); font-size: 11px; color: var(--color-text-muted); }
-.finding p { margin: 5px 0 8px; font-size: 13px; color: var(--color-text-secondary); line-height: 1.7; }
-.finding dl { display: grid; gap: 4px; margin: 0; }
-.finding dl div { display: grid; grid-template-columns: 48px 1fr; gap: 8px; font-size: 12px; }
-.finding dt { color: var(--color-text-muted); }
-.finding dd { margin: 0; color: var(--color-text-secondary); }
-.keyframe { display: block; width: min(100%, 360px); margin: 8px 0 10px; border-radius: var(--radius-md); border: 1px solid var(--color-border); }
-.metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0; }
-.metrics div { padding: 12px 14px; border-radius: var(--radius-md); background: var(--color-neutral-soft); }
-.metrics dt { font-size: 11.5px; color: var(--color-text-muted); }
-.metrics dd { margin: 4px 0 0; font-family: var(--font-num); font-size: 18px; font-weight: 700; }
-.metrics small { font-size: 11px; font-weight: 500; color: var(--color-text-muted); }
-.disclaimer { margin: 2px 2px 0; font-size: 11.5px; line-height: 1.7; color: var(--color-text-muted); }
-.link-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
-.link-row label { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--color-text-muted); }
-.link-row label.grow { flex: 1; min-width: 180px; }
-.link-row input, .link-row select {
+.page {
+  max-width: var(--page-max-width);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.detail-bar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 0 12px;
+  border-bottom: 1px solid var(--color-divider);
+}
+.bar-copy {
+  min-width: 0;
+}
+.back {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  text-decoration: none;
+  cursor: pointer;
+}
+.back:hover {
+  color: var(--color-accent-strong);
+}
+.back:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.bar-copy h1 {
+  margin: 6px 0 0;
+  font-size: 22px;
+  letter-spacing: var(--tracking-tight);
+}
+.bar-copy p {
+  margin: 5px 0 0;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+.panel {
+  padding: 18px 20px;
+}
+.panel h2 {
+  margin: 0 0 12px;
+  font-size: 16px;
+}
+.muted {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1.7;
+}
+.small {
+  font-size: 12px;
+}
+.warn-panel {
+  border-color: var(--color-caution);
+  background: var(--color-caution-soft);
+}
+.warn-list {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: var(--color-caution);
+  font-size: 13px;
+  line-height: 1.8;
+}
+.finding {
+  padding: 14px 0;
+  border-top: 1px solid var(--color-divider);
+}
+.finding:first-of-type {
+  border-top: none;
+  padding-top: 0;
+}
+.finding header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.finding header strong {
+  font-size: 14px;
+}
+.finding header span {
+  font-family: var(--font-num);
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+.finding p {
+  margin: 5px 0 8px;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  line-height: 1.7;
+}
+.finding dl {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+.finding dl div {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  gap: 8px;
+  font-size: 12px;
+}
+.finding dt {
+  color: var(--color-text-muted);
+}
+.finding dd {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+.keyframe {
+  display: block;
+  width: min(100%, 360px);
+  margin: 8px 0 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.metrics div {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--color-neutral-soft);
+}
+.metrics dt {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+.metrics dd {
+  margin: 4px 0 0;
+  font-family: var(--font-num);
+  font-size: 18px;
+  font-weight: 700;
+}
+.metrics small {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+.disclaimer {
+  margin: 2px 2px 0;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--color-text-muted);
+}
+.link-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+.link-row label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+.link-row label.grow {
+  flex: 1;
+  min-width: 180px;
+}
+.link-row input,
+.link-row select {
   min-height: 38px;
   padding: 0 10px;
   border: 1px solid var(--color-border);
@@ -287,9 +449,21 @@ onUnmounted(revokeKeyframeUrls)
   font: inherit;
   font-size: 13px;
 }
-.actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 4px;
+}
 @media (max-width: 767px) {
-  .detail-bar { flex-direction: column; align-items: stretch; gap: 10px; padding: 13px 0 10px; }
-  .panel { padding: 16px 14px; }
+  .detail-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 13px 0 10px;
+  }
+  .panel {
+    padding: 16px 14px;
+  }
 }
 </style>

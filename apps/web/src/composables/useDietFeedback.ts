@@ -18,13 +18,7 @@ import {
   type DietFinding,
   type DietRuleId
 } from '@/services/dietFeedbackRules'
-import {
-  buildDietPhraseMessages,
-  callLlmChat,
-  canUseLlm,
-  extractJson,
-  validateDietPhrases
-} from '@/services/llm'
+import { buildDietPhraseMessages, callLlmChat, canUseLlm, extractJson, validateDietPhrases } from '@/services/llm'
 import { toISODate } from '@/utils/time'
 
 const SETTINGS_KEY = 'twopoles.v1.dietFeedback'
@@ -76,9 +70,10 @@ function readSettings(): DietFeedbackSettings {
     const data = JSON.parse(raw) as Record<string, unknown>
     return {
       enabled: data.enabled !== false,
-      summaryTime: typeof data.summaryTime === 'string' && TIME_RE.test(data.summaryTime)
-        ? data.summaryTime.slice(0, 5)
-        : DEFAULT_SETTINGS.summaryTime
+      summaryTime:
+        typeof data.summaryTime === 'string' && TIME_RE.test(data.summaryTime)
+          ? data.summaryTime.slice(0, 5)
+          : DEFAULT_SETTINGS.summaryTime
     }
   } catch {
     return { ...DEFAULT_SETTINGS }
@@ -162,10 +157,14 @@ async function phraseFindings(list: DietFinding[], factsValue: DayIntakeFacts, s
   const timeout = setTimeout(() => phraseAbort?.abort(), PHRASE_TIMEOUT_MS)
   try {
     const messages = buildDietPhraseMessages(list, factsValue, summary)
-    const result = await callLlmChat(store.llmConfig, [
-      { role: 'system', content: messages.system },
-      { role: 'user', content: messages.user }
-    ], { signal: phraseAbort.signal })
+    const result = await callLlmChat(
+      store.llmConfig,
+      [
+        { role: 'system', content: messages.system },
+        { role: 'user', content: messages.user }
+      ],
+      { signal: phraseAbort.signal }
+    )
     if (result.error) return
     const { phrases: fresh } = validateDietPhrases(extractJson(result.text), list)
     for (const [id, advice] of Object.entries(fresh)) {
@@ -185,9 +184,7 @@ function applyPhrases() {
   if (!phrases.size) return
   items.value = items.value.map(item => {
     const phrased = phrases.get(item.id)
-    return phrased && phrased !== item.advice
-      ? { ...item, advice: phrased, engine: 'llm' as const }
-      : item
+    return phrased && phrased !== item.advice ? { ...item, advice: phrased, engine: 'llm' as const } : item
   })
 }
 
@@ -210,9 +207,7 @@ function recompute(notify: boolean) {
   const today = dateKey(now)
   const factsValue = dayIntakeFacts(store.meals, today)
   facts.value = factsValue
-  const list = settings.value.enabled
-    ? dietFindings(factsValue, hhmm(now))
-    : []
+  const list = settings.value.enabled ? dietFindings(factsValue, hhmm(now)) : []
   items.value = presentItems(list)
 
   if (notify && settings.value.enabled && !readDismissed()) {
@@ -295,13 +290,15 @@ async function sendDietNotification(title: string, body: string): Promise<boolea
 function mealsSignature(): string {
   if (!store) return ''
   return store.meals
-    .map(m => [
-      m.id,
-      m.date,
-      m.mealType,
-      m.completeness,
-      m.items.map(i => `${i.foodName}:${i.category}:${i.portionSize ?? ''}`).join(',')
-    ].join('|'))
+    .map(m =>
+      [
+        m.id,
+        m.date,
+        m.mealType,
+        m.completeness,
+        m.items.map(i => `${i.foodName}:${i.category}:${i.portionSize ?? ''}`).join(',')
+      ].join('|')
+    )
     .join('\n')
 }
 

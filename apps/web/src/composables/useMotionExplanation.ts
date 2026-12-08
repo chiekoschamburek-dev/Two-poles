@@ -75,10 +75,14 @@ export function useMotionExplanation() {
     const timer = setTimeout(() => abort?.abort(), MOTION_PHRASE_TIMEOUT_MS)
     try {
       const messages = buildMotionReportMessages(current)
-      const result = await callLlmChat(store.llmConfig, [
-        { role: 'system', content: messages.system },
-        { role: 'user', content: messages.user }
-      ], { signal: abort.signal })
+      const result = await callLlmChat(
+        store.llmConfig,
+        [
+          { role: 'system', content: messages.system },
+          { role: 'user', content: messages.user }
+        ],
+        { signal: abort.signal }
+      )
       if (result.error) return
       const validated = validateMotionPhrases(extractJson(result.text), current)
       // 只有校验通过的条目才替换；其余保持规则原文

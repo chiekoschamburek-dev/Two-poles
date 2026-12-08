@@ -112,4 +112,4 @@ npm run build
 
 这是需要持久磁盘的 Node 服务，不能直接作为当前 ESA 边缘函数入口发布。ESA 仍负责静态站点和 `/api/llm/*`；`/api/v1/*` 需要转发到另行运行的 Node 24 服务，详情见 [deploy.md](deploy.md)。生产设置独立随机 AUTH_SECRET、COOKIE_SECURE=true 和精确 CORS_ORIGINS。推荐同源反向代理；仅配置 CORS 并不能让 SameSite=Lax refresh cookie 在任意跨站域名之间工作。
 
-尚未实现：B5 的 `/meals/recognize` 独立 VLM 接口及其同意/留存/配额前置条件，B6 的 `/assistant/*` 与 `/plans/generate`；现有 `/api/llm/*` 不能算这些接口已完成。服务端目前保存并校验本机生成的计划，没有迁入完整排课规则/目录发布。设备账号可升级为一个新正式账号，但尚无向既有账号合并的事务。列表分页目前是 `limit/offset`（没有 keyset cursor）；`/sync` 只对计划做了增量，`planHistory` 仍需客户端按 weeks 聚合；备份轮换由部署侧的每日 `VACUUM INTO` 脚本负责，服务本身不做。大数据量性能指标和线上部署尚未验收。
+尚未实现：B5 的 `/meals/recognize` 独立 VLM 接口及其同意/留存/配额前置条件，B6 的 `/assistant/*`（服务端会话、记忆与配额）与 `/plans/generate`；助手本身已在客户端实现（对话与主动提醒直连 `/api/llm/*`，见 [assistant.md](assistant.md)），现有 `/api/llm/*` 不能算这些服务端接口已完成。服务端目前保存并校验本机生成的计划，没有迁入完整排课规则/目录发布。设备账号可升级为一个新正式账号，但尚无向既有账号合并的事务。列表分页目前是 `limit/offset`（没有 keyset cursor）；`/sync` 只对计划做了增量，`planHistory` 仍需客户端按 weeks 聚合；备份轮换由部署侧的每日 `VACUUM INTO` 脚本负责，服务本身不做。大数据量性能指标和线上部署尚未验收。

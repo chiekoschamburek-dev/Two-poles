@@ -1,5 +1,15 @@
 import { reactive } from 'vue'
-import type { AdjustmentResolutionStatus, Meal, MotionAnalysis, Plan, PlanChange, PrivacySettings, SessionFeedback, TrainingSession, UserProfile } from '@/types/domain'
+import type {
+  AdjustmentResolutionStatus,
+  Meal,
+  MotionAnalysis,
+  Plan,
+  PlanChange,
+  PrivacySettings,
+  SessionFeedback,
+  TrainingSession,
+  UserProfile
+} from '@/types/domain'
 import { ApiError, apiEnabled, clearAccessToken, getDataVersion, setDataVersion } from './api/http'
 import * as authApi from './api/auth'
 import type { AuthUser } from './api/auth'
@@ -13,9 +23,29 @@ import * as settingsApi from './api/settings'
 import * as remoteSync from './api/sync'
 import type { RemoteAdjustmentResolution } from './api/adjustments'
 import type { RemoteSyncSnapshot } from './api/sync'
-import { clearOutboxFor, enqueue, listOutbox, listOutboxFor, opOwner, pendingCount, removeOp, setOpInFlight, updateOp } from './outbox'
+import {
+  clearOutboxFor,
+  enqueue,
+  listOutbox,
+  listOutboxFor,
+  opOwner,
+  pendingCount,
+  removeOp,
+  setOpInFlight,
+  updateOp
+} from './outbox'
 import type { OutboxKind, OutboxOp } from './outbox'
-import { clearSyncMeta, readDataVersion, readSyncConflicts, readSyncMeta, readSyncOwner, writeDataVersion, writeSyncConflicts, writeSyncMeta, writeSyncOwner } from './storage'
+import {
+  clearSyncMeta,
+  readDataVersion,
+  readSyncConflicts,
+  readSyncMeta,
+  readSyncOwner,
+  writeDataVersion,
+  writeSyncConflicts,
+  writeSyncMeta,
+  writeSyncOwner
+} from './storage'
 
 export type SyncStatus = 'local' | 'idle' | 'syncing' | 'offline' | 'error' | 'unauthorized'
 
@@ -88,7 +118,7 @@ function persistConflicts() {
 }
 
 function loadConflicts() {
-  syncState.conflicts = readSyncConflicts<SyncConflict>().filter((item) => item && typeof item.id === 'string')
+  syncState.conflicts = readSyncConflicts<SyncConflict>().filter(item => item && typeof item.id === 'string')
 }
 
 export function addConflict(kind: SyncConflict['kind'], clientId: string, message: string, latestPlan?: Plan) {
@@ -96,22 +126,26 @@ export function addConflict(kind: SyncConflict['kind'], clientId: string, messag
   const id = `${kind}:${clientId}`
   syncState.conflicts = [
     { id, kind, clientId, message, at, latestPlan },
-    ...syncState.conflicts.filter((item) => item.id !== id)
+    ...syncState.conflicts.filter(item => item.id !== id)
   ].slice(0, 50)
   persistConflicts()
   handlers?.markConflict(kind, clientId, message)
 }
 
 export function clearConflict(id: string) {
-  syncState.conflicts = syncState.conflicts.filter((item) => item.id !== id)
+  syncState.conflicts = syncState.conflicts.filter(item => item.id !== id)
   persistConflicts()
 }
 
 export function retryConflict(conflict: SyncConflict) {
   for (const op of listOutbox()) {
-    if (op.clientId === conflict.clientId && op.status === 'failed') updateOp(op.id, {
-      status: 'pending', attempts: 0, nextAt: new Date().toISOString(), error: undefined
-    })
+    if (op.clientId === conflict.clientId && op.status === 'failed')
+      updateOp(op.id, {
+        status: 'pending',
+        attempts: 0,
+        nextAt: new Date().toISOString(),
+        error: undefined
+      })
   }
   clearConflict(conflict.id)
   resetRetry()
@@ -169,7 +203,9 @@ export function bootstrapSync(): Promise<void> {
     syncState.lastSyncAt = meta && meta.userId === restored.user.id ? meta.lastSyncAt : ''
     syncState.status = 'idle'
     await syncNow()
-  })().finally(() => { bootstrapPromise = null })
+  })().finally(() => {
+    bootstrapPromise = null
+  })
   return bootstrapPromise
 }
 
@@ -281,7 +317,9 @@ export function scheduleSync(delay = 800) {
 
 function isRetryable(error: unknown): boolean {
   if (error instanceof ApiError) return error.status === 0 || error.status === 429 || error.status >= 500
-  return error instanceof TypeError || (error instanceof DOMException && ['AbortError', 'TimeoutError'].includes(error.name))
+  return (
+    error instanceof TypeError || (error instanceof DOMException && ['AbortError', 'TimeoutError'].includes(error.name))
+  )
 }
 
 function scheduleRetry() {
@@ -321,7 +359,10 @@ function conflictKind(op: OutboxOp): SyncConflict['kind'] {
 }
 
 async function executeOp(op: OutboxOp): Promise<void> {
-  const hasNewer = () => listOutbox().some((item) => item.id !== op.id && item.clientId === op.clientId && item.kind.split('.')[0] === op.kind.split('.')[0])
+  const hasNewer = () =>
+    listOutbox().some(
+      item => item.id !== op.id && item.clientId === op.clientId && item.kind.split('.')[0] === op.kind.split('.')[0]
+    )
   switch (op.kind) {
     case 'profile.update': {
       const remote = await profileApi.putProfile(op.payload as UserProfile)
@@ -388,7 +429,13 @@ async function executeOp(op: OutboxOp): Promise<void> {
     }
     case 'plan.adjustment': {
       const payload = op.payload as { plan: Plan; baseVersion: number; changes: PlanChange[]; reason: string }
-      const adjustment = await plansApi.createAdjustment(payload.plan, payload.baseVersion, payload.changes, payload.reason, op.id)
+      const adjustment = await plansApi.createAdjustment(
+        payload.plan,
+        payload.baseVersion,
+        payload.changes,
+        payload.reason,
+        op.id
+      )
       const accepted = await plansApi.acceptAdjustment(adjustment.id, payload.baseVersion)
       handlers?.markPlanSynced(op.clientId, accepted.plan, hasNewer())
       return
@@ -402,7 +449,8 @@ async function executeOp(op: OutboxOp): Promise<void> {
       } catch (error) {
         // 404 = 服务端还是旧版本，没这个接口。保留这条 op 等下次再试，
         // 既不丢本机选择，也不把「服务端没升级」变成一条用户可见的冲突。
-        if (error instanceof ApiError && error.status === 404) throw new DeferredSyncError('服务端暂未支持建议处理记录同步')
+        if (error instanceof ApiError && error.status === 404)
+          throw new DeferredSyncError('服务端暂未支持建议处理记录同步')
         throw error
       }
       return
@@ -421,7 +469,7 @@ export async function flushOutbox() {
       // 队列是跨账号保留的：只处理当前账号（或没有归属的旧操作）。
       if (opOwner(op) && opOwner(op) !== userId) continue
       // 循环快照中的操作可能已被用户的新输入合并替换。
-      if (!listOutboxFor(userId).some((item) => item.id === op.id)) continue
+      if (!listOutboxFor(userId).some(item => item.id === op.id)) continue
       setOpInFlight(op.id, true)
       await executeOp(op)
       removeOp(op.id)
@@ -438,7 +486,12 @@ export async function flushOutbox() {
         break
       }
       if (error instanceof ApiError && error.code === 'conflict') {
-        addConflict(conflictKind(op), op.clientId, error.message, (error.detail as { latest?: Plan } | undefined)?.latest)
+        addConflict(
+          conflictKind(op),
+          op.clientId,
+          error.message,
+          (error.detail as { latest?: Plan } | undefined)?.latest
+        )
         removeOp(op.id)
         continue
       }
@@ -474,7 +527,12 @@ export async function flushOutbox() {
         break
       }
       const message = error instanceof Error ? error.message : '同步被服务器拒绝'
-      updateOp(op.id, { status: 'failed', attempts: op.attempts + 1, error: message, nextAt: retryDelay(op.attempts + 1) })
+      updateOp(op.id, {
+        status: 'failed',
+        attempts: op.attempts + 1,
+        error: message,
+        nextAt: retryDelay(op.attempts + 1)
+      })
       addConflict(conflictKind(op), op.clientId, message)
     } finally {
       setOpInFlight(op.id, false)
@@ -489,17 +547,33 @@ function pushLocal(firstSync: boolean) {
   const batch = handlers?.getUploadBatch(firstSync)
   if (!batch) return
   const queued = listOutboxFor(userId)
-  const has = (prefix: string, clientId: string) => queued.some((op) => op.kind.startsWith(prefix) && op.clientId === clientId)
-  if (batch.profile && !has('profile.', batch.profile.id)) enqueue('profile.update', batch.profile.id, batch.profile, userId)
+  const has = (prefix: string, clientId: string) =>
+    queued.some(op => op.kind.startsWith(prefix) && op.clientId === clientId)
+  if (batch.profile && !has('profile.', batch.profile.id))
+    enqueue('profile.update', batch.profile.id, batch.profile, userId)
   if (batch.privacy && !has('privacy.', 'privacy')) enqueue('privacy.update', 'privacy', batch.privacy, userId)
   for (const session of batch.sessions) {
     const id = session.clientId ?? session.id
     if (has('session.', id)) continue
     if (!session.serverId) enqueue('session.create', id, session, userId)
-    else enqueue('session.feedback', id, { session, feedback: {
-      sessionId: session.id, duration: session.actualDuration, distance: session.actualDistance, rpe: session.rpe,
-      discomfort: session.discomfort, reason: session.completionReason, notes: session.notes
-    } }, userId)
+    else
+      enqueue(
+        'session.feedback',
+        id,
+        {
+          session,
+          feedback: {
+            sessionId: session.id,
+            duration: session.actualDuration,
+            distance: session.actualDistance,
+            rpe: session.rpe,
+            discomfort: session.discomfort,
+            reason: session.completionReason,
+            notes: session.notes
+          }
+        },
+        userId
+      )
   }
   for (const meal of batch.meals) {
     const id = meal.clientId ?? meal.id
@@ -586,7 +660,7 @@ export async function exportRemote(format: 'json' | 'csv'): Promise<{ blob: Blob
   // 服务端单个作业最多跑 60 秒（超时会标 failed）；客户端要等得比它久，否则大账号永远拿不到文件
   const deadline = Date.now() + 75_000
   while (job.status === 'pending' && Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 500))
+    await new Promise(resolve => setTimeout(resolve, 500))
     job = await settingsApi.getExport(job.jobId)
   }
   if (job.status !== 'completed') throw new Error(job.error || '导出任务未完成')

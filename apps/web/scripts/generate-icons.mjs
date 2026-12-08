@@ -15,7 +15,10 @@ const BRAND_BG = '#14384D'
 
 async function renderBadge(size) {
   // librsvg 默认按 72dpi 解析 SVG，显式给足密度保证大尺寸不失真
-  return sharp(source, { density: 72 * (size / 64) }).resize(size, size).png().toBuffer()
+  return sharp(source, { density: 72 * (size / 64) })
+    .resize(size, size)
+    .png()
+    .toBuffer()
 }
 
 async function writeSolid(size, scale, file) {
@@ -31,7 +34,10 @@ async function writeSolid(size, scale, file) {
 }
 
 async function writeBadge(size, file) {
-  await sharp(source, { density: 72 * (size / 64) }).resize(size, size).png().toFile(join(outDir, file))
+  await sharp(source, { density: 72 * (size / 64) })
+    .resize(size, size)
+    .png()
+    .toFile(join(outDir, file))
 }
 
 // 通用图标（purpose any）：徽章原样，圆角外留透明

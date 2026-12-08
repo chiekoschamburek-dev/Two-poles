@@ -11,16 +11,16 @@
         :aria-label="dialLabel"
       >
         <span class="dial-big">{{ week.pairedDays }}</span>
-        <span class="dial-cap">天同记</span>
+        <span class="dial-cap">天都有记录</span>
       </TwoPoleDial>
     </div>
 
     <div class="b-copy">
-      <span class="micro">合 · 今日同期对照</span>
+      <span class="micro">运动与饮食记录</span>
       <p class="b-line">
-        今天已记录运动 <b>{{ day.sessionMinutes }}</b> 分钟、饮食 <b>{{ day.recordedSlots }}/3</b> 餐；本周运动 <b>{{ week.sessionDays }}</b> 天、饮食 <b>{{ week.mealDays }}</b> 天。
+        今天已记录运动 <b>{{ day.sessionMinutes }}</b> 分钟、饮食 <b>{{ day.recordedSlots }}/3</b> 餐。本周有运动记录
+        <b>{{ week.sessionDays }}</b> 天、饮食记录 <b>{{ week.mealDays }}</b> 天。
       </p>
-      <small>只做同期对照，不推断因果；未记录不等于没发生。</small>
     </div>
 
     <div class="b-signals">
@@ -38,7 +38,7 @@
       </button>
     </div>
 
-    <BaseButton variant="secondary" size="sm" @click="emit('open')">展开协同</BaseButton>
+    <BaseButton variant="secondary" size="sm" @click="emit('open')">查看对照</BaseButton>
   </section>
 </template>
 
@@ -61,8 +61,9 @@ const emit = defineEmits<{
 }>()
 
 const topSignals = computed(() => props.signals.slice(0, 2))
-const dialLabel = computed(() =>
-  `本周运动 ${props.week.sessionDays} 天、饮食 ${props.week.mealDays} 天；两边都有记录 ${props.week.pairedDays} 天`
+const dialLabel = computed(
+  () =>
+    `本周运动 ${props.week.sessionDays} 天、饮食 ${props.week.mealDays} 天；两边都有记录 ${props.week.pairedDays} 天`
 )
 </script>
 
@@ -95,14 +96,14 @@ const dialLabel = computed(() =>
   line-height: 1;
   color: var(--color-ink);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.04em;
+  letter-spacing: var(--tracking-display);
 }
 .dial-cap {
   display: block;
   margin-top: 2px;
-  font-size: 8.5px;
+  font-size: 9px;
   color: var(--color-text-muted);
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tracking-eyebrow);
 }
 
 .b-copy {
@@ -113,7 +114,7 @@ const dialLabel = computed(() =>
 }
 .b-line {
   margin: 3px 0 0;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.55;
   color: var(--color-text-secondary);
 }
@@ -122,12 +123,6 @@ const dialLabel = computed(() =>
   font-weight: 600;
   color: var(--color-ink);
   font-variant-numeric: tabular-nums;
-}
-.b-copy small {
-  display: block;
-  margin-top: 2px;
-  font-size: 10px;
-  color: var(--color-text-muted);
 }
 
 .b-signals {
@@ -145,7 +140,9 @@ const dialLabel = computed(() =>
   border: 1px solid transparent;
   text-align: left;
   color: var(--color-text-secondary);
-  transition: background var(--motion-fast), border-color var(--motion-fast);
+  transition:
+    background var(--motion-fast),
+    border-color var(--motion-fast);
 }
 .signal:hover {
   background: var(--color-neutral-soft);
@@ -158,13 +155,19 @@ const dialLabel = computed(() =>
   border-radius: 50%;
   background: var(--color-text-muted);
 }
-.signal.movement .sig-dot { background: var(--pole-movement); }
-.signal.nutrition .sig-dot { background: var(--pole-nutrition); }
-.signal.caution .sig-dot { background: var(--color-caution); }
+.signal.movement .sig-dot {
+  background: var(--pole-movement);
+}
+.signal.nutrition .sig-dot {
+  background: var(--pole-nutrition);
+}
+.signal.caution .sig-dot {
+  background: var(--color-caution);
+}
 .sig-text {
   flex: 1;
   min-width: 0;
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.45;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -176,8 +179,16 @@ const dialLabel = computed(() =>
 }
 
 @media (max-width: 1279px) {
-  .bridge { gap: 12px; padding: 10px 13px; }
-  .b-line { font-size: 12px; }
-  .signal { padding-left: 4px; padding-right: 4px; }
+  .bridge {
+    gap: 12px;
+    padding: 10px 13px;
+  }
+  .b-line {
+    font-size: 12px;
+  }
+  .signal {
+    padding-left: 4px;
+    padding-right: 4px;
+  }
 }
 </style>

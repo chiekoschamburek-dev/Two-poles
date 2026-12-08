@@ -4,7 +4,7 @@
       <div class="photo-dialog" role="dialog" aria-modal="true" aria-labelledby="meal-photo-title">
         <header class="photo-head">
           <div>
-            <span class="micro">PHOTO</span>
+            <span class="micro">照片</span>
             <h2 id="meal-photo-title">{{ label || '这次记录的照片' }}</h2>
           </div>
           <button class="x" type="button" aria-label="关闭" @click="close">✕</button>
@@ -57,16 +57,20 @@ function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape') close()
 }
 
-watch(() => props.open, (open) => {
-  if (open) {
-    scrollLock = lockBodyScroll()
-    window.addEventListener('keydown', onKeydown)
-  } else {
-    unlockBodyScroll(scrollLock)
-    scrollLock = null
-    window.removeEventListener('keydown', onKeydown)
-  }
-}, { immediate: true })
+watch(
+  () => props.open,
+  open => {
+    if (open) {
+      scrollLock = lockBodyScroll()
+      window.addEventListener('keydown', onKeydown)
+    } else {
+      unlockBodyScroll(scrollLock)
+      scrollLock = null
+      window.removeEventListener('keydown', onKeydown)
+    }
+  },
+  { immediate: true }
+)
 
 function release() {
   if (objectUrl) {
@@ -131,34 +135,148 @@ function close() {
 </script>
 
 <style scoped>
-.photo-scrim{position:fixed;inset:0;z-index:var(--z-modal-backdrop);background:rgba(17,22,26,.72);backdrop-filter:blur(4px);display:grid;place-items:center;padding:24px}
-.photo-dialog{width:min(1060px,100%);max-height:94vh;display:flex;flex-direction:column;background:var(--color-card);border:1px solid var(--color-border);border-radius:var(--radius-xl);overflow:hidden;box-shadow:0 30px 90px -40px rgba(0,0,0,.7)}
-.photo-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:16px 20px;border-bottom:1px solid var(--color-divider)}
-.photo-head h2{font-size:17px;margin:5px 0 0;overflow-wrap:anywhere}
-.x{width:32px;height:32px;border-radius:9px;color:var(--color-text-muted);font-size:14px;flex:none}
-.x:hover{background:var(--color-neutral-soft);color:var(--color-ink)}
-.photo-stage{flex:1;min-height:0;display:grid;place-items:center;background:#0d1114;overflow:auto;padding:10px}
-.photo-stage img{display:block;max-width:100%;max-height:78vh;width:auto;height:auto;object-fit:contain}
-.loading,.empty{display:grid;gap:10px;place-items:center;color:#cbd5dc;padding:40px;font-size:13px}
-.loading p,.empty{margin:0}
-.empty{color:var(--color-text-muted)}
-.spin{display:inline-block;width:22px;height:22px;border-radius:50%;border:2px solid rgba(255,255,255,.18);border-top-color:#e8edf1;animation:spin 900ms linear infinite}
-@keyframes spin{to{transform:rotate(360deg)}}
-.photo-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px;border-top:1px solid var(--color-divider);background:var(--color-neutral-soft);flex-wrap:wrap}
-.caption{font-size:11px;line-height:1.6;color:var(--color-text-muted)}
-.photo-foot :deep(button){width:auto}
-@media(max-width:640px){
-  .photo-scrim{padding:0}
-  /* dvh 跟随浏览器地址栏收放；vh 会按"工具栏隐藏时"的最大视口算，把图片底部切掉 */
-  .photo-dialog{width:100%;height:100dvh;max-height:100dvh;border-radius:0;border:0}
-  .photo-head{padding:14px 16px}
-  .photo-stage img{max-height:calc(100dvh - 150px)}
-  .photo-foot{padding:10px 16px}
+.photo-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal-backdrop);
+  background: rgba(17, 22, 26, 0.72);
+  backdrop-filter: blur(4px);
+  display: grid;
+  place-items: center;
+  padding: 24px;
 }
-@supports not (height:100dvh){
-  @media(max-width:640px){
-    .photo-dialog{height:100vh;max-height:100vh}
-    .photo-stage img{max-height:calc(100vh - 150px)}
+.photo-dialog {
+  width: min(1060px, 100%);
+  max-height: 94vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  box-shadow: 0 30px 90px -40px rgba(0, 0, 0, 0.7);
+}
+.photo-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--color-divider);
+}
+.photo-head h2 {
+  font-size: 18px;
+  margin: 5px 0 0;
+  overflow-wrap: anywhere;
+}
+.x {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  color: var(--color-text-muted);
+  font-size: 14px;
+  flex: none;
+}
+.x:hover {
+  background: var(--color-neutral-soft);
+  color: var(--color-ink);
+}
+.photo-stage {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  background: var(--stage-bg);
+  overflow: auto;
+  padding: 10px;
+}
+.photo-stage img {
+  display: block;
+  max-width: 100%;
+  max-height: 78vh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+.loading,
+.empty {
+  display: grid;
+  gap: 10px;
+  place-items: center;
+  color: var(--stage-on-muted);
+  padding: 40px;
+  font-size: 13px;
+}
+.loading p,
+.empty {
+  margin: 0;
+}
+.empty {
+  color: var(--color-text-muted);
+}
+.spin {
+  display: inline-block;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  border-top-color: var(--stage-on);
+  animation: spin 900ms linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.photo-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--color-divider);
+  background: var(--color-neutral-soft);
+  flex-wrap: wrap;
+}
+.caption {
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--color-text-muted);
+}
+.photo-foot :deep(button) {
+  width: auto;
+}
+@media (max-width: 640px) {
+  .photo-scrim {
+    padding: 0;
+  }
+  /* dvh 跟随浏览器地址栏收放；vh 会按"工具栏隐藏时"的最大视口算，把图片底部切掉 */
+  .photo-dialog {
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    border: 0;
+  }
+  .photo-head {
+    padding: 14px 16px;
+  }
+  .photo-stage img {
+    max-height: calc(100dvh - 150px);
+  }
+  .photo-foot {
+    padding: 10px 16px;
+  }
+}
+@supports not (height: 100dvh) {
+  @media (max-width: 640px) {
+    .photo-dialog {
+      height: 100vh;
+      max-height: 100vh;
+    }
+    .photo-stage img {
+      max-height: calc(100vh - 150px);
+    }
   }
 }
 </style>

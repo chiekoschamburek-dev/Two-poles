@@ -109,25 +109,73 @@ const tickLines = Array.from({ length: 12 }, (_, i) => {
   text-align: center;
 }
 
-.track { fill: none; stroke-width: 9; stroke-linecap: round; }
-.pole-a, .pole-b { fill: none; stroke-width: 9; stroke-linecap: round; }
-.inner { fill: none; stroke-width: 1; }
+.track {
+  fill: none;
+  stroke-width: 9;
+  stroke-linecap: round;
+}
+.pole-a,
+.pole-b {
+  fill: none;
+  stroke-width: 9;
+  stroke-linecap: round;
+}
+.inner {
+  fill: none;
+  stroke-width: 1;
+}
 
 /* ink：深底上两极提亮一档，否则读不出形状 */
-.ink .track { stroke: rgba(255, 255, 255, 0.1); }
-.ink .ticks { stroke: rgba(255, 255, 255, 0.16); }
-.ink .pole-a { stroke: var(--brand-pole-a-dark); }
-.ink .pole-b { stroke: var(--brand-pole-b-dark); }
-.ink .inner { stroke: rgba(255, 255, 255, 0.07); }
-.ink .anchor-a { fill: #0d1114; stroke: var(--brand-pole-a-dark); stroke-width: 2; }
-.ink .anchor-b { fill: #0d1114; stroke: var(--brand-pole-b-dark); stroke-width: 2; }
+.ink .track {
+  stroke: var(--ink-panel-line);
+}
+.ink .ticks {
+  stroke: var(--stage-line);
+}
+.ink .pole-a {
+  stroke: var(--brand-pole-a-dark);
+}
+.ink .pole-b {
+  stroke: var(--brand-pole-b-dark);
+}
+.ink .inner {
+  stroke: var(--ink-panel-line);
+}
+.ink .anchor-a {
+  fill: var(--ink-panel-bottom);
+  stroke: var(--brand-pole-a-dark);
+  stroke-width: 2;
+}
+.ink .anchor-b {
+  fill: var(--ink-panel-bottom);
+  stroke: var(--brand-pole-b-dark);
+  stroke-width: 2;
+}
 
 /* paper：浅底保持原始品牌色，不为了对比度提亮 */
-.paper .track { stroke: var(--color-border); }
-.paper .ticks { stroke: var(--hair-strong); }
-.paper .pole-a { stroke: var(--brand-pole-a); }
-.paper .pole-b { stroke: var(--brand-pole-b); }
-.paper .inner { stroke: var(--color-divider); }
-.paper .anchor-a { fill: var(--color-card); stroke: var(--brand-pole-a); stroke-width: 2; }
-.paper .anchor-b { fill: var(--color-card); stroke: var(--brand-pole-b); stroke-width: 2; }
+.paper .track {
+  stroke: var(--color-border);
+}
+.paper .ticks {
+  stroke: var(--hair-strong);
+}
+.paper .pole-a {
+  stroke: var(--brand-pole-a);
+}
+.paper .pole-b {
+  stroke: var(--brand-pole-b);
+}
+.paper .inner {
+  stroke: var(--color-divider);
+}
+.paper .anchor-a {
+  fill: var(--color-card);
+  stroke: var(--brand-pole-a);
+  stroke-width: 2;
+}
+.paper .anchor-b {
+  fill: var(--color-card);
+  stroke: var(--brand-pole-b);
+  stroke-width: 2;
+}
 </style>

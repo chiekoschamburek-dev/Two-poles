@@ -56,7 +56,7 @@ function segmentsOf(values: (number | null)[], times: number[], maxGapMs: number
 /** 单侧显著度：在段内向两侧走到谷底，取较浅的一侧（scipy 口径的简化版） */
 function prominenceAt(values: number[], index: number, kind: 'max' | 'min', segment: Segment): number {
   const value = values[index]
-  const worse = (a: number, b: number) => kind === 'max' ? Math.min(a, b) : Math.max(a, b)
+  const worse = (a: number, b: number) => (kind === 'max' ? Math.min(a, b) : Math.max(a, b))
   let leftBasin = value
   for (let cursor = index - 1; cursor >= segment.start; cursor--) {
     if (kind === 'max' ? values[cursor] > value : values[cursor] < value) break
@@ -91,9 +91,9 @@ export function findPeaks(values: (number | null)[], times: number[], options: P
         while (end + 1 < segment.endExclusive && values[end + 1] === value) end++
       }
       const hasLeft = index > segment.start
-      const left = hasLeft ? values[index - 1] as number : value
+      const left = hasLeft ? (values[index - 1] as number) : value
       const hasRight = end < segment.endExclusive - 1
-      const right = hasRight ? values[end + 1] as number : value
+      const right = hasRight ? (values[end + 1] as number) : value
       const center = Math.floor((index + end) / 2)
       index = end
       if (!includeEdges && (!hasLeft || !hasRight)) continue
@@ -126,5 +126,5 @@ export function findPeaks(values: (number | null)[], times: number[], options: P
 /** 取显著度最大的峰；没有峰返回 null */
 export function tallestPeak(peaks: Peak[]): Peak | null {
   if (!peaks.length) return null
-  return peaks.reduce((best, peak) => peak.prominence > best.prominence ? peak : best, peaks[0])
+  return peaks.reduce((best, peak) => (peak.prominence > best.prominence ? peak : best), peaks[0])
 }

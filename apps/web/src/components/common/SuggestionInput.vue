@@ -29,7 +29,9 @@
         :class="{ active: index === active }"
         @mousedown.prevent="pick(option)"
         @mouseenter="active = index"
-      >{{ option }}</li>
+      >
+        {{ option }}
+      </li>
     </ul>
   </div>
 </template>
@@ -49,13 +51,16 @@ import { ChevronDown } from 'lucide-vue-next'
  * 所以这里用一层自绘 listbox：聚焦/点击即展开全部候选，输入后按子串过滤，
  * 上下键移动、回车选中、Esc 关闭；回车只在候选面板展开时被拦截，避免误提交。
  */
-const props = withDefaults(defineProps<{
-  modelValue: string
-  suggestions: string[]
-  label: string
-  placeholder?: string
-  maxlength?: number
-}>(), {})
+const props = withDefaults(
+  defineProps<{
+    modelValue: string
+    suggestions: string[]
+    label: string
+    placeholder?: string
+    maxlength?: number
+  }>(),
+  { placeholder: '', maxlength: undefined }
+)
 
 const emit = defineEmits<{ (e: 'update:modelValue', value: string): void }>()
 
@@ -144,22 +149,58 @@ function onFocusOut() {
 </script>
 
 <style scoped>
-.sugg{position:relative}
-.sugg input{
-  width:100%;padding:11px 40px 11px 13px;border:1px solid var(--color-border);border-radius:12px;
-  font-size:14px;font-family:inherit;color:var(--color-ink);background:var(--surface-field);
+.sugg {
+  position: relative;
 }
-.sugg input:focus{outline:none;border-color:var(--color-accent);box-shadow:0 0 0 3px var(--color-accent-soft)}
-.chev{position:absolute;top:calc(50% - 8px);right:13px;pointer-events:none;color:var(--color-text-muted)}
-.menu{
-  position:absolute;z-index:60;top:calc(100% + 6px);left:0;right:0;margin:0;padding:5px;
-  list-style:none;max-height:280px;overflow:auto;
-  background:var(--color-card);border:1px solid var(--color-border);border-radius:12px;
-  box-shadow:var(--shadow-lg);
+.sugg input {
+  width: 100%;
+  padding: 11px 40px 11px 13px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  font-size: 14px;
+  font-family: inherit;
+  color: var(--color-ink);
+  background: var(--surface-field);
 }
-.menu li{
-  padding:9px 10px;border-radius:8px;font-size:13px;line-height:1.4;
-  color:var(--color-text-secondary);cursor:pointer;
+.sugg input:focus {
+  outline: none;
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
 }
-.menu li.active,.menu li:hover{background:var(--color-accent-soft);color:var(--color-accent)}
+.chev {
+  position: absolute;
+  top: calc(50% - 8px);
+  right: 13px;
+  pointer-events: none;
+  color: var(--color-text-muted);
+}
+.menu {
+  position: absolute;
+  z-index: var(--z-local-popover);
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 5px;
+  list-style: none;
+  max-height: 280px;
+  overflow: auto;
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+}
+.menu li {
+  padding: 9px 10px;
+  border-radius: var(--radius-base);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.menu li.active,
+.menu li:hover {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
 </style>

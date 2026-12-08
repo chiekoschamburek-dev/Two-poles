@@ -33,8 +33,14 @@ export const LANDMARK_INDEX = {
   toe: { left: 31, right: 32 }
 } as const
 
-const LEFT = { shoulder: 11, elbow: 13, wrist: 15, hip: 23, knee: 25, ankle: 27 }
-const RIGHT = { shoulder: 12, elbow: 14, wrist: 16, hip: 24, knee: 26, ankle: 28 }
+export const JOINT_POINTS = {
+  knee: ['hip', 'knee', 'ankle'],
+  elbow: ['shoulder', 'elbow', 'wrist'],
+  hip: ['shoulder', 'hip', 'knee']
+} as const
+
+export type PoseJoint = keyof typeof JOINT_POINTS
+export type PoseSide = 'left' | 'right'
 
 /**
  * 帧级可见度口径：8 个双侧核心点均值，缺失按 0。
@@ -50,14 +56,23 @@ export function clampVisibility(value: unknown): number {
 }
 
 export function frameVisibility(landmarks: NormalizedLandmark[]): number {
-  return CORE_VISIBILITY_INDICES.reduce((sum, index) => sum + clampVisibility(landmarks[index]?.visibility), 0)
-    / CORE_VISIBILITY_INDICES.length
+  return (
+    CORE_VISIBILITY_INDICES.reduce((sum, index) => sum + clampVisibility(landmarks[index]?.visibility), 0) /
+    CORE_VISIBILITY_INDICES.length
+  )
 }
 
 export const EMPTY_POSE_METRICS: PoseMetrics = {
-  kneeAngle: null, hipAngle: null, elbowAngle: null, visibility: 0,
-  kneeVisibility: 0, elbowVisibility: 0, hipVisibility: 0,
-  kneeSide: null, elbowSide: null, hipSide: null
+  kneeAngle: null,
+  hipAngle: null,
+  elbowAngle: null,
+  visibility: 0,
+  kneeVisibility: 0,
+  elbowVisibility: 0,
+  hipVisibility: 0,
+  kneeSide: null,
+  elbowSide: null,
+  hipSide: null
 }
 
 /**
@@ -73,7 +88,12 @@ function safeAspect(aspect?: number): number {
  * 未取整的关节角。运动学求导不能吃取整后的角度：15fps 下 1° 的量化误差
  * 一阶差分就是 15°/s，二阶会放大到 225°/s²，足以让曲线完全失真。
  */
-export function angleAtExact(a: GeometryPoint, vertex: GeometryPoint, b: GeometryPoint, aspect?: number): number | null {
+export function angleAtExact(
+  a: GeometryPoint,
+  vertex: GeometryPoint,
+  b: GeometryPoint,
+  aspect?: number
+): number | null {
   if (![a.x, a.y, vertex.x, vertex.y, b.x, b.y].every(Number.isFinite)) return null
   const scale = safeAspect(aspect)
   const v1x = (a.x - vertex.x) * scale
@@ -92,7 +112,11 @@ export function angleAt(a: GeometryPoint, vertex: GeometryPoint, b: GeometryPoin
 }
 
 /** 躯干与竖直方向的夹角，未取整；肩在髋下时按 90° 处理，与既有口径一致。 */
-export function trunkAngleAt(shoulder: GeometryPoint | null, hip: GeometryPoint | null, aspect?: number): number | null {
+export function trunkAngleAt(
+  shoulder: GeometryPoint | null,
+  hip: GeometryPoint | null,
+  aspect?: number
+): number | null {
   if (!shoulder || !hip) return null
   if (![shoulder.x, shoulder.y, hip.x, hip.y].every(Number.isFinite)) return null
   const dx = (shoulder.x - hip.x) * safeAspect(aspect)
@@ -118,27 +142,37 @@ export function jointScore(vertex: GeometryPoint & { visibility?: number }): num
   return clampVisibility(vertex.visibility)
 }
 
+export function pointInFrame(point: GeometryPoint): boolean {
+  return point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1
+}
+
+export function jointReadings(landmarks: NormalizedLandmark[], joint: PoseJoint, aspect?: number) {
+  function read(side: PoseSide) {
+    const points = JOINT_POINTS[joint].map(point => landmarks[LANDMARK_INDEX[point][side]])
+    const angle = points.every(Boolean) ? angleAt(points[0], points[1], points[2], aspect) : null
+    return {
+      side,
+      angle,
+      visibility: angle === null ? 0 : jointVisibility(points),
+      vertexScore: angle === null ? 0 : jointScore(points[1]),
+      inFrame: angle !== null && points.every(pointInFrame)
+    }
+  }
+  return { left: read('left'), right: read('right') }
+}
+
 export function computeMetrics(landmarks: NormalizedLandmark[], aspect?: number): PoseMetrics {
   if (landmarks.length < 28) {
     return { ...EMPTY_POSE_METRICS }
   }
   const visibility = frameVisibility(landmarks)
-  const joint = (left: number[], right: number[]) => {
-    const read = (indices: number[], side: 'left' | 'right') => {
-      const points = indices.map(i => landmarks[i])
-      const angle = points.every(Boolean) ? angleAt(points[0], points[1], points[2], aspect) : null
-      // 选侧看顶点（indices[1]），对外可见度仍取三点最小值
-      const score = angle === null ? 0 : jointScore(points[1])
-      const visibility = angle === null ? 0 : jointVisibility(points)
-      return { angle, visibility, side, score }
-    }
-    const l = read(left, 'left')
-    const r = read(right, 'right')
-    return r.score > l.score ? r : l
+  const byVertex = (joint: PoseJoint) => {
+    const { left, right } = jointReadings(landmarks, joint, aspect)
+    return right.vertexScore > left.vertexScore ? right : left
   }
-  const knee = joint([LEFT.hip, LEFT.knee, LEFT.ankle], [RIGHT.hip, RIGHT.knee, RIGHT.ankle])
-  const elbow = joint([LEFT.shoulder, LEFT.elbow, LEFT.wrist], [RIGHT.shoulder, RIGHT.elbow, RIGHT.wrist])
-  const hip = joint([LEFT.shoulder, LEFT.hip, LEFT.knee], [RIGHT.shoulder, RIGHT.hip, RIGHT.knee])
+  const knee = byVertex('knee')
+  const elbow = byVertex('elbow')
+  const hip = byVertex('hip')
   return {
     visibility,
     kneeAngle: knee.angle,

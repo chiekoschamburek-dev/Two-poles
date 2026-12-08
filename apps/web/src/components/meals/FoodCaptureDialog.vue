@@ -13,36 +13,43 @@
         <div class="dlg-body">
           <!-- 拍照 / 选图 -->
           <template v-if="view === 'capture'">
-            <div class="privacy" :class="{ upload: mode === 'cloud' }">
+            <div v-if="mode && !statusLoading" class="privacy" :class="{ upload: mode === 'cloud' }">
               <ShieldCheck :size="18" />
               <div>
                 <strong>{{ mode === 'cloud' ? '这张照片会发送到模型服务' : '照片只在本机识别' }}</strong>
-                <p v-if="mode === 'cloud'">
-                  识别服务：{{ cloudModelLabel }}。照片会发送到该服务用于本次识别；识别结果和可选的本机照片（缩略图 + 原图）会保存在这台设备。关闭本机照片时只保留识别结果。
-                </p>
-                <p v-else>
-                  照片只在浏览器里解码，不上传。识别结果和可选的本机照片（缩略图 + 原图）会保存在这台设备；关闭本机照片时只保留识别结果。本机模型只覆盖 {{ LOCAL_CLASS_COUNT }} 类常见食物，认不出时可手动补录。
-                </p>
+                <p v-if="mode === 'cloud'">{{ cloudModelLabel }}。确认后可发送压缩照片进行识别。</p>
+                <p v-else>支持 {{ LOCAL_CLASS_COUNT }} 种常见食物，照片不会上传。</p>
               </div>
             </div>
 
-            <div v-if="statusLoading" class="state checking">
+            <div v-if="statusLoading" class="state checking" role="status">
               <span class="spin" aria-hidden="true"></span>
-              <p>正在检查模型配置…</p>
+              <p>正在检查 AI 识别服务…</p>
             </div>
 
             <template v-else>
-              <p v-if="proxyFallback" class="alert" role="alert">
-                线上模型代理未生效：/api/llm/* 返回了页面而不是接口。
-                <span>请确认 ESA 函数入口（apps/api/llm.js）已发布；本次可以先用本机识别或手动补录。</span>
-              </p>
+              <div v-if="!cloudAvailable" class="fallback-row">
+                <span role="status">{{ cloudStatusMessage }}</span>
+                <button type="button" class="text-btn" @click="loadStatus">重新检查</button>
+              </div>
 
-              <div v-if="cloudAvailable" class="mode-tabs" role="group" aria-label="选择识别方式">
-                <button type="button" :class="{ on: mode === 'cloud' }" :aria-pressed="mode === 'cloud'" @click="setMode('cloud')">
-                  模型识别
+              <div class="mode-tabs" role="group" aria-label="选择识别方式">
+                <button
+                  type="button"
+                  :class="{ on: mode === 'cloud' }"
+                  :aria-pressed="mode === 'cloud'"
+                  :disabled="!cloudAvailable"
+                  @click="setMode('cloud')"
+                >
+                  AI 识别
                 </button>
-                <button type="button" :class="{ on: mode === 'local' }" :aria-pressed="mode === 'local'" @click="setMode('local')">
-                  仅本机识别
+                <button
+                  type="button"
+                  :class="{ on: mode === 'local' }"
+                  :aria-pressed="mode === 'local'"
+                  @click="setMode('local')"
+                >
+                  本机识别 · {{ LOCAL_CLASS_COUNT }} 种食物
                 </button>
               </div>
 
@@ -59,9 +66,11 @@
                 </div>
               </div>
 
-              <div v-else class="capture-actions">
+              <div v-else-if="mode" class="capture-actions">
                 <BaseButton size="lg" :icon="Camera" :disabled="blocked" @click="startCamera">拍照</BaseButton>
-                <BaseButton variant="secondary" size="lg" :icon="Image" :disabled="blocked" @click="pickFile">选择图片</BaseButton>
+                <BaseButton variant="secondary" size="lg" :icon="Image" :disabled="blocked" @click="pickFile"
+                  >选择图片</BaseButton
+                >
               </div>
 
               <p v-if="mode === 'cloud' && !consent" class="fine center">勾选上面的说明后才能拍照或选图。</p>
@@ -70,25 +79,32 @@
                 {{ cameraError }}
                 <span>可以改为「选择图片」或「手动补录」。</span>
               </p>
-
-              <div class="fallback-row">
-                <button type="button" class="text-btn" @click="startManual">手动补录</button>
-                <span>相机不可用、权限被拒或不想拍照时使用；只需填食物名称。</span>
-              </div>
             </template>
 
-            <input ref="fileEl" type="file" accept="image/*" class="file-input" @change="onFile" />
+            <div class="fallback-row">
+              <button type="button" class="text-btn" @click="startManual">手动补录</button>
+            </div>
+
+            <input ref="fileEl" type="file" accept="image/*" class="file-input" :disabled="blocked" @change="onFile" />
           </template>
 
           <!-- 处理中 -->
           <div v-else-if="view === 'analyzing'" class="state processing" aria-live="polite">
             <img v-if="prepared" :src="prepared" alt="正在识别的食物照片" class="processing-img" />
             <span class="spin" aria-hidden="true"></span>
-            <p>{{ processingStage === 'reading'
-              ? '正在读取并压缩照片…'
-              : mode === 'cloud' ? '正在请求模型识别食物…' : '正在本机识别食物…' }}</p>
+            <p>
+              {{
+                processingStage === 'reading'
+                  ? '正在读取并压缩照片…'
+                  : mode === 'cloud'
+                    ? '正在请求模型识别食物…'
+                    : '正在本机识别食物…'
+              }}
+            </p>
             <small v-if="processingStage === 'reading'">大图先在本机压缩，尚未发送给模型。</small>
-            <small v-else-if="mode === 'cloud'">照片只用于这一次识别，不保存；通常几秒到半分钟，最长等待 2 分钟，可随时取消。</small>
+            <small v-else-if="mode === 'cloud'"
+              >照片只用于这一次识别，不保存；通常几秒到半分钟，最长等待 2 分钟，可随时取消。</small
+            >
             <small v-else>首次需要加载约 6.9 MB 模型；照片不会上传。</small>
             <button type="button" class="text-btn processing-cancel" @click="cancelProcessing">取消识别</button>
           </div>
@@ -100,13 +116,22 @@
               <li v-for="w in warnings" :key="w">{{ w }}</li>
             </ul>
             <div class="err-actions">
-              <BaseButton v-if="prepared" size="sm" :icon="RotateCcw" @click="retry">重试识别</BaseButton>
-              <BaseButton v-if="mode === 'cloud' && prepared" variant="secondary" size="sm" @click="useLocal">改用本机识别</BaseButton>
+              <BaseButton
+                v-if="prepared && (mode !== 'local' || analysisErrorCode !== 'empty')"
+                size="sm"
+                :icon="RotateCcw"
+                @click="retry"
+                >重试识别</BaseButton
+              >
+              <BaseButton v-if="mode === 'cloud' && prepared" variant="secondary" size="sm" @click="useLocal"
+                >改用本机识别</BaseButton
+              >
               <BaseButton variant="secondary" size="sm" @click="backToCapture">换一张</BaseButton>
               <BaseButton variant="ghost" size="sm" :icon="PenLine" @click="startManual">手动补录</BaseButton>
             </div>
-            <small>失败时不会生成记录，也不会用猜测补齐。</small>
-            <small v-if="mode === 'cloud'">如果设置页的模型不支持图片输入，请换一个支持图片的模型，或改用本机识别/手动补录。</small>
+            <small v-if="mode === 'cloud'"
+              >如果设置页的模型不支持图片输入，请换一个支持图片的模型，或改用本机识别/手动补录。</small
+            >
           </div>
 
           <!-- 结果 / 手动补录 -->
@@ -129,12 +154,16 @@
                     :class="{ on: mealType === opt.id }"
                     :aria-pressed="mealType === opt.id"
                     @click="mealType = opt.id"
-                  >{{ opt.label }}</button>
+                  >
+                    {{ opt.label }}
+                  </button>
                 </div>
                 <p class="fine">
-                  {{ isManual
-                    ? '只填名称也能保存；份量留空时标为部分记录，系统不会替你觉得克数。'
-                    : `识别来源：${recognizedModel}。结果可能认错或漏认，低置信度项已标出；默认保存即可，想改再展开。` }}
+                  {{
+                    isManual
+                      ? '只填名称也能保存；份量留空时标为部分记录，系统不会替你觉得克数。'
+                      : `识别来源：${recognizedModel}。结果可能认错或漏认，低置信度项已标出；默认保存即可，想改再展开。`
+                  }}
                 </p>
               </div>
             </div>
@@ -169,7 +198,9 @@
                   class="text-btn remove-item"
                   :aria-label="`删除识别错误的${item.foodName || '这一项'}`"
                   @click="removeResultItem(item)"
-                >删除</button>
+                >
+                  删除
+                </button>
               </li>
             </ul>
 
@@ -183,7 +214,12 @@
                   :aria-label="`第 ${index + 1} 项食物名称`"
                   @input="onName(item)"
                 />
-                <select v-model="item.category" class="e-cat" :aria-label="`第 ${index + 1} 项类别`" @change="onCategory(item)">
+                <select
+                  v-model="item.category"
+                  class="e-cat"
+                  :aria-label="`第 ${index + 1} 项类别`"
+                  @change="onCategory(item)"
+                >
                   <option v-for="c in FOOD_CATEGORIES" :key="c" :value="c">{{ c }}</option>
                 </select>
                 <input
@@ -205,10 +241,17 @@
                   :disabled="items.length === 1"
                   :aria-label="`删除第 ${index + 1} 项`"
                   @click="removeRow(index)"
-                ><X :size="15" /></button>
+                >
+                  <X :size="15" />
+                </button>
                 <span v-if="item.source === 'photo'" class="e-meta">
                   照片识别{{ item.uncertain ? ' · 待确认' : wasUnsure(item) ? ' · 已确认' : '' }}
-                  <button v-if="item.uncertain" type="button" class="text-btn inline-confirm" @click="confirmItem(item)">
+                  <button
+                    v-if="item.uncertain"
+                    type="button"
+                    class="text-btn inline-confirm"
+                    @click="confirmItem(item)"
+                  >
                     确认无误
                   </button>
                 </span>
@@ -252,9 +295,11 @@
 
             <p v-if="formError" class="error" role="alert">{{ formError }}</p>
             <p class="fine">
-              {{ saveThumb && !isManual
-                ? '保存后本机保留识别结果、缩略图和原图；原图只在本机存储。'
-                : '保存后只保留识别结果，不保存照片。' }}
+              {{
+                saveThumb && !isManual
+                  ? '保存后本机保留识别结果、缩略图和原图；原图只在本机存储。'
+                  : '保存后只保留识别结果，不保存照片。'
+              }}
               记录会出现在今天的列表里，刷新后仍在。
             </p>
           </template>
@@ -300,7 +345,12 @@ import {
   recognizeFoodWithModel,
   recognizeLocally
 } from '@/services/foodRecognition'
-import type { FoodRecognitionResult, RecognizedFood } from '@/services/foodRecognition'
+import type {
+  FoodRecognitionResult,
+  RecognitionErrorCode,
+  RecognitionProvider,
+  RecognizedFood
+} from '@/services/foodRecognition'
 import { canUseLlm, usingDefault } from '@/services/llm'
 import { saveMealPhoto } from '@/services/mealPhotos'
 import { lockBodyScroll, unlockBodyScroll } from '@/services/scrollLock'
@@ -341,11 +391,12 @@ const UNIT_OPTIONS = Object.keys(UNIT_GRAMS)
 
 const view = ref<View>('capture')
 const statusLoading = ref(false)
-const mode = ref<'cloud' | 'local'>('local')
+const mode = ref<RecognitionProvider | null>(null)
 const consent = ref(false)
 const cameraActive = ref(false)
 const cameraError = ref('')
 const analysisError = ref('')
+const analysisErrorCode = ref<RecognitionErrorCode | null>(null)
 const warnings = ref<string[]>([])
 const prepared = ref('')
 const items = ref<EditableItem[]>([])
@@ -381,19 +432,24 @@ const cloudModelLabel = computed(() => {
   }
   const name = store.llmConfig.model || '设置页模型'
   let host = ''
-  try { host = new URL(store.llmConfig.baseUrl).host } catch { /* 没填完整时只显示模型名 */ }
+  try {
+    host = new URL(store.llmConfig.baseUrl).host
+  } catch {
+    /* 没填完整时只显示模型名 */
+  }
   return host ? `${name}（${host}）` : name
 })
-const blocked = computed(() => mode.value === 'cloud' && !consent.value)
-/** /api/llm/* 没进 ESA 函数，而是被静态托管回退成 index.html */
-const proxyFallback = computed(() => store.llmDefault.route === 'spa-fallback')
+const blocked = computed(() => statusLoading.value || !mode.value || (mode.value === 'cloud' && !consent.value))
+const cloudStatusMessage = computed(() => {
+  if (store.llmDefault.route === 'ok') return '尚未配置 AI 识别服务。'
+  if (store.llmDefault.route === 'spa-fallback') return '当前站点未接通 AI 识别服务。'
+  return '暂时连不上 AI 识别服务。'
+})
 const isTodayDate = computed(() => props.date === toISODate(new Date()))
 const showEnergyEstimate = computed(() => store.privacy.showEnergyEstimate)
 const recognizedModel = computed(() => {
   if (!recognized.value) return ''
-  return recognized.value.provider === 'cloud'
-    ? `模型识别 · ${recognized.value.model}`
-    : LOCAL_MODEL_LABEL
+  return recognized.value.provider === 'cloud' ? `模型识别 · ${recognized.value.model}` : LOCAL_MODEL_LABEL
 })
 
 const heading = computed(() => {
@@ -404,9 +460,9 @@ const heading = computed(() => {
   return '确认这一餐'
 })
 const eyebrow = computed(() => {
-  if (view.value === 'manual') return 'MANUAL LOG'
-  if (view.value === 'error') return 'RECOGNITION FAILED'
-  return 'PHOTO LOG'
+  if (view.value === 'manual') return '手动记录'
+  if (view.value === 'error') return '识别失败'
+  return '拍照记录'
 })
 
 const filledItems = computed(() => items.value.filter(i => i.foodName.trim()))
@@ -415,9 +471,11 @@ const categories = computed(() => {
   return FOOD_CATEGORIES.filter(c => present.has(c))
 })
 const categoriesText = computed(() => categories.value.join('、') || '未识别')
-const uncertainNames = computed(() => filledItems.value
-  .filter(i => !i.userConfirmed && (i.uncertain || i.category === '其他' || isMixed(i.foodName)))
-  .map(i => i.foodName.trim()))
+const uncertainNames = computed(() =>
+  filledItems.value
+    .filter(i => !i.userConfirmed && (i.uncertain || i.category === '其他' || isMixed(i.foodName)))
+    .map(i => i.foodName.trim())
+)
 const noPortionCount = computed(() => filledItems.value.filter(i => i.portionSize === '').length)
 const hasAnyNutrition = computed(() => filledItems.value.some(i => !!i.nutrition))
 const modelEnergyTotal = computed(() => {
@@ -430,18 +488,19 @@ const modelEnergyTotal = computed(() => {
 const missingToday = computed(() => {
   if (!filledItems.value.length) return []
   const dayCategories = new Set(
-    store.meals
-      .filter(m => m.date === props.date)
-      .flatMap(m => m.items.map(i => i.category))
+    store.meals.filter(m => m.date === props.date).flatMap(m => m.items.map(i => i.category))
   )
   for (const c of categories.value) dayCategories.add(c)
   return FOOD_CATEGORIES.slice(0, 8).filter(c => !dayCategories.has(c))
 })
 
-watch(() => props.open, (open) => {
-  if (open) reset()
-  else cleanup()
-})
+watch(
+  () => props.open,
+  open => {
+    if (open) reset()
+    else cleanup()
+  }
+)
 
 onBeforeUnmount(cleanup)
 
@@ -472,7 +531,7 @@ function reset() {
   window.addEventListener('keydown', onKeydown)
   view.value = props.initialView === 'manual' ? 'manual' : 'capture'
   statusLoading.value = false
-  mode.value = 'local'
+  mode.value = null
   consent.value = false
   cameraError.value = ''
   analysisError.value = ''
@@ -497,23 +556,30 @@ function reset() {
 }
 
 async function loadStatus() {
+  const session = ++runId
+  stopCamera()
   statusLoading.value = true
   if (usingDefault(store.llmConfig) && !store.llmDefault.available) {
     await store.refreshLlmStatus()
   }
-  if (!props.open) return
-  mode.value = canUseLlm(store.llmConfig, store.llmDefault) ? 'cloud' : 'local'
+  if (!props.open || session !== runId) return
+  if (!mode.value && cloudAvailable.value) mode.value = 'cloud'
   statusLoading.value = false
 }
 
-function setMode(next: 'cloud' | 'local') {
+function setMode(next: RecognitionProvider) {
   if (next === 'cloud' && !cloudAvailable.value) return
+  if (mode.value === next) return
+  runId++
   stopCamera()
   cameraError.value = ''
+  consent.value = false
   mode.value = next
 }
 
 function startManual() {
+  runId++
+  statusLoading.value = false
   stopCamera()
   originalPhoto.value = null
   view.value = 'manual'
@@ -576,10 +642,13 @@ function removeResultItem(item: EditableItem) {
 
 /** 确认过的条目仍显示"已确认"，让低置信度不再看起来像没处理 */
 function wasUnsure(item: EditableItem): boolean {
-  return item.userConfirmed && item.source === 'photo'
-    && (item.category === '其他'
-      || isMixed(item.foodName)
-      || (item.confidence !== undefined && item.confidence < LOW_CONFIDENCE))
+  return (
+    item.userConfirmed &&
+    item.source === 'photo' &&
+    (item.category === '其他' ||
+      isMixed(item.foodName) ||
+      (item.confidence !== undefined && item.confidence < LOW_CONFIDENCE))
+  )
 }
 
 function dropNutrition(item: EditableItem) {
@@ -626,8 +695,8 @@ async function onFile(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
-  if (!file) return
-  const session = runId
+  if (!file || blocked.value) return
+  const session = ++runId
   originalPhoto.value = file
   prepared.value = ''
   analysisError.value = ''
@@ -640,11 +709,7 @@ async function onFile(event: Event) {
   // 先让“正在读取”画出来，再开始解码大图
   await nextTick()
   try {
-    const dataUrl = await withTimeout(
-      prepareFoodPhoto(file),
-      20_000,
-      '读取这张照片超时，请换一张或先压缩图片再试。'
-    )
+    const dataUrl = await withTimeout(prepareFoodPhoto(file), 20_000, '读取这张照片超时，请换一张或先压缩图片再试。')
     if (!props.open || session !== runId) return
     await analyze(dataUrl)
   } catch (err) {
@@ -657,8 +722,14 @@ function withTimeout<T>(task: Promise<T>, ms: number, message: string): Promise<
   return new Promise((resolve, reject) => {
     const timer = window.setTimeout(() => reject(new FoodRecognitionError(message, 'image')), ms)
     task.then(
-      value => { window.clearTimeout(timer); resolve(value) },
-      error => { window.clearTimeout(timer); reject(error) }
+      value => {
+        window.clearTimeout(timer)
+        resolve(value)
+      },
+      error => {
+        window.clearTimeout(timer)
+        reject(error)
+      }
     )
   })
 }
@@ -709,6 +780,7 @@ function stopCamera() {
 }
 
 async function captureFrame() {
+  if (blocked.value) return
   const video = videoEl.value
   if (!video || !video.videoWidth || !video.videoHeight) {
     cameraError.value = '相机画面还没准备好，请稍等一秒再拍。'
@@ -724,6 +796,7 @@ async function captureFrame() {
     return
   }
   ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+  const session = ++runId
   stopCamera()
   try {
     // toDataURL 是同步编码，手机上会卡住整页；改用异步 toBlob
@@ -732,17 +805,18 @@ async function captureFrame() {
       10_000,
       '照片编码超时，请重试或改用「选择图片」。'
     )
-    if (!props.open) return
+    if (!props.open || session !== runId) return
     originalPhoto.value = dataUrl
     void analyze(dataUrl)
   } catch (err) {
-    cameraError.value = err instanceof FoodRecognitionError
-      ? err.message
-      : '浏览器无法生成这张照片，请改用「选择图片」。'
+    if (!props.open || session !== runId) return
+    cameraError.value =
+      err instanceof FoodRecognitionError ? err.message : '浏览器无法生成这张照片，请改用「选择图片」。'
   }
 }
 
 async function analyze(dataUrl: string) {
+  if (blocked.value) return
   activeRequest?.abort()
   const controller = new AbortController()
   activeRequest = controller
@@ -760,9 +834,10 @@ async function analyze(dataUrl: string) {
   view.value = 'analyzing'
   const id = ++runId
   try {
-    const result = mode.value === 'cloud'
-      ? await recognizeFoodWithModel(dataUrl, store.llmConfig, controller.signal)
-      : await recognizeLocally(dataUrl, controller.signal)
+    const result =
+      mode.value === 'cloud'
+        ? await recognizeFoodWithModel(dataUrl, store.llmConfig, controller.signal)
+        : await recognizeLocally(dataUrl, controller.signal)
     if (id !== runId) return
     recognized.value = result
     items.value = result.items.map(itemFromRecognized)
@@ -793,6 +868,7 @@ function cancelProcessing() {
 }
 
 function fail(err: unknown) {
+  analysisErrorCode.value = err instanceof FoodRecognitionError ? err.code : null
   if (err instanceof FoodRecognitionError) {
     analysisError.value = err.message
     warnings.value = err.warnings
@@ -834,7 +910,8 @@ function backToCapture() {
   formError.value = ''
   typeEditing.value = false
   editorOpen.value = false
-  if (!cloudAvailable.value) mode.value = 'local'
+  if (mode.value === 'cloud' && !cloudAvailable.value) mode.value = null
+  if (!mode.value) void loadStatus()
 }
 
 function requestClose() {
@@ -934,118 +1011,673 @@ async function save() {
 </script>
 
 <style scoped>
-.scrim{position:fixed;inset:0;z-index:var(--z-modal-backdrop);background:rgba(17,22,26,.46);backdrop-filter:blur(3px);display:grid;place-items:center;padding:24px}
-.dlg{width:min(740px,100%);max-height:min(88vh,940px);display:flex;flex-direction:column;background:var(--color-card);border-radius:var(--radius-xl);border:1px solid var(--color-border);box-shadow:0 30px 80px -40px rgba(11,16,20,.65);overflow:hidden;outline:none}
-.dlg-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:20px 22px 14px;border-bottom:1px solid var(--color-divider)}
-.dlg-head h2{font-size:19px;margin:6px 0 0;letter-spacing:-.01em}
-.x{width:32px;height:32px;border-radius:9px;color:var(--color-text-muted);font-size:14px;flex:none}
-.x:hover{background:var(--color-neutral-soft);color:var(--color-ink)}
-.dlg-body{overflow-y:auto;padding:18px 22px;flex:1;min-height:0;display:grid;gap:14px;align-content:start}
-.privacy{display:flex;gap:11px;align-items:flex-start;padding:13px 14px;border-radius:var(--radius-md);background:var(--color-accent-soft);color:var(--color-ink);box-shadow:inset 0 0 0 1px var(--color-accent-line)}
-.privacy.upload{background:var(--color-caution-soft);box-shadow:inset 0 0 0 1px rgba(138,90,0,.25);color:var(--color-ink)}
-.privacy>svg{flex:none;margin-top:2px;color:var(--color-accent)}
-.privacy.upload>svg{color:var(--color-caution)}
-.privacy strong{display:block;font-size:13px}
-.privacy p{margin:4px 0 0;font-size:11.5px;line-height:1.7;color:var(--color-text-secondary)}
-.mode-tabs{display:inline-flex;align-self:start;padding:3px;border-radius:10px;background:var(--color-neutral-soft);box-shadow:inset 0 0 0 1px var(--color-border)}
-.mode-tabs button{padding:7px 13px;border-radius:8px;font-size:12px;font-weight:600;color:var(--color-text-secondary)}
-.mode-tabs button.on{background:var(--color-card);color:var(--color-ink);box-shadow:0 1px 4px rgba(21,24,27,.12),inset 0 0 0 1px var(--color-border)}
-.consent{display:flex;align-items:flex-start;gap:9px;font-size:12px;line-height:1.6;color:var(--color-text-secondary);padding:10px 12px;border-radius:var(--radius-sm);background:var(--color-neutral-soft)}
-.consent input{margin-top:2px;width:15px;height:15px;accent-color:var(--color-accent);flex:none}
-.save-photo{display:flex;align-items:flex-start;gap:9px;padding:10px 12px;border-radius:var(--radius-sm);background:var(--color-neutral-soft);box-shadow:inset 0 0 0 1px var(--color-border);color:var(--color-text-secondary);line-height:1.6}
-.save-photo input{margin-top:2px;width:15px;height:15px;accent-color:var(--color-accent);flex:none}
-.save-photo b{display:block;font-size:12px;color:var(--color-ink)}
-.save-photo small{display:block;font-size:11px;line-height:1.6;color:var(--color-text-muted);margin-top:2px}
-.capture-actions{display:flex;gap:10px;flex-wrap:wrap}
-.capture-actions :deep(button){flex:1;min-width:160px}
-.camera{display:grid;gap:10px}
-.camera video{width:100%;max-height:46vh;border-radius:14px;background:#0d1114;object-fit:cover}
-.camera-actions{display:flex;gap:10px;flex-wrap:wrap}
-.camera-actions :deep(button){flex:1}
-.state{display:grid;gap:8px;justify-items:center;text-align:center;padding:30px 16px}
-.state p{margin:0;font-size:14px;color:var(--color-ink)}
-.state small{font-size:11.5px;line-height:1.7;color:var(--color-text-muted);display:block;max-width:440px}
-.state.checking{padding:18px}
-.processing-img{width:132px;height:132px;object-fit:cover;border-radius:14px;margin-bottom:4px;box-shadow:0 8px 24px -14px rgba(21,24,27,.5)}
-.processing-cancel{margin-top:2px}
-.spin{display:inline-block;width:22px;height:22px;border-radius:50%;border:2px solid var(--color-accent-soft);border-top-color:var(--color-accent);animation:spin 900ms linear infinite}
-@keyframes spin{to{transform:rotate(360deg)}}
-.alert{margin:0;padding:10px 12px;border-radius:var(--radius-sm);background:var(--color-caution-soft);color:var(--color-caution);font-size:12px;line-height:1.7}
-.alert span{display:block;color:var(--color-text-secondary);margin-top:2px}
-.fallback-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-top:2px}
-.fallback-row span{font-size:11.5px;color:var(--color-text-muted);line-height:1.6}
-.text-btn{font-family:inherit;font-size:12px;font-weight:600;color:var(--color-accent);padding:3px 2px;border-radius:5px;white-space:nowrap}
-.text-btn:hover{text-decoration:underline}
-.text-btn.confirm-item{font-size:10.5px;padding:2px 7px;background:var(--color-accent-soft);border:1px solid var(--color-accent-line)}
-.text-btn.confirm-item:hover{color:var(--color-on-accent);background:var(--color-accent);text-decoration:none}
-.text-btn.inline-confirm{font-size:10.5px;margin-left:6px;padding:0}
-.text-btn.remove-item{font-size:10.5px;padding:2px 7px;color:var(--color-danger);background:var(--color-danger-soft);border:1px solid transparent;margin-left:auto}
-.text-btn.remove-item:hover{text-decoration:none;border-color:var(--color-danger)}
-.fine{font-size:11.5px;color:var(--color-text-muted);line-height:1.7;margin:0}
-.fine.center{text-align:center}
-.file-input{display:none}
-.err{color:var(--color-danger)}
-.err p{color:var(--color-danger);font-weight:600}
-.warns{list-style:none;margin:0;padding:0;display:grid;gap:4px}
-.warns li{font-size:11.5px;line-height:1.65;color:var(--color-caution);padding-left:14px;position:relative}
-.warns li::before{content:'·';position:absolute;left:2px;top:-1px;font-weight:700}
-.err-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
-.err-actions :deep(button){width:auto}
-.result-top{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}
-.thumb{width:116px;height:116px;object-fit:cover;border-radius:13px;flex:none;background:var(--color-divider);box-shadow:inset 0 0 0 1px rgba(21,24,27,.06)}
-.result-meta{flex:1;min-width:210px;display:grid;gap:8px}
-.type-row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
-.type-badge{display:inline-flex;align-items:center;height:28px;padding:0 11px;border-radius:999px;background:var(--color-accent-soft);color:var(--color-accent);font-size:12.5px;font-weight:700;box-shadow:inset 0 0 0 1px var(--color-accent-line)}
-.type-note{font-size:11.5px;color:var(--color-text-muted)}
-.type-pick{display:flex;gap:6px;flex-wrap:wrap}
-.type-pick button{padding:6px 11px;border-radius:999px;font-size:11.5px;font-weight:600;color:var(--color-text-secondary);background:var(--color-card);box-shadow:inset 0 0 0 1px var(--color-border)}
-.type-pick button.on{color:var(--color-accent);background:var(--color-accent-soft);box-shadow:inset 0 0 0 1px var(--color-accent-line)}
-.items-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:7px;border-bottom:1px solid var(--color-border)}
-.items-head span{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--color-text-muted)}
-.result-items{list-style:none;margin:0;padding:0;display:grid}
-.result-items li{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;padding:10px 0;border-bottom:1px dashed var(--color-divider);font-size:13px}
-.result-items li:last-child{border-bottom:0}
-.result-items li.unsure{background:linear-gradient(90deg,var(--color-caution-soft),transparent 72%);margin:0 -8px;padding-left:8px;padding-right:8px;border-radius:7px}
-.nm{font-weight:600;color:var(--color-ink);overflow-wrap:anywhere}
-.cat{font-size:11px;color:var(--color-text-muted);white-space:nowrap}
-.portion{font-family:var(--font-num);font-size:11.5px;color:var(--color-text-secondary);font-variant-numeric:tabular-nums;white-space:nowrap}
-.flag{font-size:10.5px;font-weight:600;color:var(--color-caution);border:1px solid rgba(138,90,0,.28);padding:2px 6px;border-radius:5px;white-space:nowrap}
-.flag.ok{color:var(--color-success);border-color:var(--color-accent-line);background:var(--color-success-soft)}
-.energy{font-family:var(--font-num);font-size:10.5px;color:var(--color-text-muted);font-variant-numeric:tabular-nums}
-.editor{display:grid;gap:8px;padding:12px;border:1px dashed var(--color-accent-line);border-radius:13px;background:var(--color-neutral-soft)}
-.edit-row{display:grid;grid-template-columns:minmax(0,1fr) 96px 70px 64px 30px;gap:6px;align-items:center}
-.edit-row input,.edit-row select{padding:9px 10px;border:1px solid var(--color-border);border-radius:9px;font-size:12.5px;font-family:inherit;color:var(--color-ink);background:var(--surface-field);min-width:0}
-.e-meta{grid-column:1/-1;font-size:10.5px;color:var(--color-text-muted);margin:-1px 0 2px 2px}
-.e-del{width:30px;height:30px;display:grid;place-items:center;border-radius:7px;color:var(--color-text-muted)}
-.e-del:hover:not(:disabled){background:var(--color-danger-soft);color:var(--color-danger)}
-.e-del:disabled{opacity:.35;cursor:not-allowed}
-.add-row{display:inline-flex;align-items:center;gap:5px;justify-self:start;padding:6px 10px;border-radius:8px;font-size:11.5px;font-weight:600;color:var(--color-accent);background:var(--color-accent-soft)}
-.summary{display:grid;gap:6px;padding:12px 13px;border-radius:var(--radius-md);background:var(--color-neutral-soft);box-shadow:inset 0 0 0 1px var(--color-border)}
-.summary p{margin:0;display:flex;gap:8px;flex-wrap:wrap;font-size:12px;line-height:1.65;color:var(--color-text-secondary)}
-.summary strong{flex:none;color:var(--color-ink)}
-.summary-note{color:var(--color-text-muted)!important;font-size:11px!important}
-.error{margin:0;padding:10px 12px;border-radius:var(--radius-sm);background:var(--color-danger-soft);color:var(--color-danger);font-size:12.5px;line-height:1.6}
-.dlg-foot{display:flex;align-items:center;gap:10px;padding:14px 22px;border-top:1px solid var(--color-divider);background:var(--color-neutral-soft);flex-wrap:wrap}
-.spacer{flex:1}
-.dlg-foot :deep(button){width:auto}
-@media(max-width:640px){
-  .scrim{padding:0}
-  .dlg{width:100%;max-height:94vh;border-radius:18px 18px 0 0;align-self:end}
-  .dlg-head{padding:16px 16px 12px}
-  .dlg-body{padding:14px 16px}
-  .dlg-foot{padding:12px 16px;justify-content:stretch;flex-wrap:nowrap;gap:8px}
-  .dlg-foot .spacer{display:none}
-  .dlg-foot :deep(button){flex:1 1 0;min-width:0;padding:0 8px;font-size:13px}
-  .capture-actions{flex-direction:column}
-  .capture-actions :deep(button){width:100%;min-width:0}
-  .thumb{width:88px;height:88px}
-  .result-meta{min-width:0}
-  .edit-row{grid-template-columns:minmax(0,1fr) 84px 30px;grid-template-areas:"name name del" "cat size unit"}
-  .e-name{grid-area:name}
-  .e-cat{grid-area:cat}
-  .e-size{grid-area:size}
-  .e-unit{grid-area:unit}
-  .e-del{grid-area:del;justify-self:end}
-  .e-meta{grid-column:1/-1}
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal-backdrop);
+  background: rgba(17, 22, 26, 0.46);
+  backdrop-filter: blur(3px);
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+.dlg {
+  width: min(740px, 100%);
+  max-height: min(88vh, 940px);
+  display: flex;
+  flex-direction: column;
+  background: var(--color-card);
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-modal);
+  overflow: hidden;
+  outline: none;
+}
+.dlg-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 22px 14px;
+  border-bottom: 1px solid var(--color-divider);
+}
+.dlg-head h2 {
+  font-size: 22px;
+  margin: 6px 0 0;
+  letter-spacing: var(--tracking-tight);
+}
+.x {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  color: var(--color-text-muted);
+  font-size: 14px;
+  flex: none;
+}
+.x:hover {
+  background: var(--color-neutral-soft);
+  color: var(--color-ink);
+}
+.dlg-body {
+  overflow-y: auto;
+  padding: 18px 22px;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+.privacy {
+  display: flex;
+  gap: 11px;
+  align-items: flex-start;
+  padding: 13px 14px;
+  border-radius: var(--radius-md);
+  background: var(--color-accent-soft);
+  color: var(--color-ink);
+  box-shadow: inset 0 0 0 1px var(--color-accent-line);
+}
+.privacy.upload {
+  background: var(--color-caution-soft);
+  box-shadow: inset 0 0 0 1px rgba(138, 90, 0, 0.25);
+  color: var(--color-ink);
+}
+.privacy > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--color-accent);
+}
+.privacy.upload > svg {
+  color: var(--color-caution);
+}
+.privacy strong {
+  display: block;
+  font-size: 13px;
+}
+.privacy p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--color-text-secondary);
+}
+.mode-tabs {
+  display: inline-flex;
+  align-self: start;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  background: var(--color-neutral-soft);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}
+.mode-tabs button {
+  padding: 7px 13px;
+  border-radius: var(--radius-base);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+.mode-tabs button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.mode-tabs button.on {
+  background: var(--color-card);
+  color: var(--color-ink);
+  box-shadow:
+    0 1px 4px rgba(21, 24, 27, 0.12),
+    inset 0 0 0 1px var(--color-border);
+}
+.consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--color-text-secondary);
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--color-neutral-soft);
+}
+.consent input {
+  margin-top: 2px;
+  width: 15px;
+  height: 15px;
+  accent-color: var(--color-accent);
+  flex: none;
+}
+.save-photo {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--color-neutral-soft);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  color: var(--color-text-secondary);
+  line-height: 1.6;
+}
+.save-photo input {
+  margin-top: 2px;
+  width: 15px;
+  height: 15px;
+  accent-color: var(--color-accent);
+  flex: none;
+}
+.save-photo b {
+  display: block;
+  font-size: 12px;
+  color: var(--color-ink);
+}
+.save-photo small {
+  display: block;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--color-text-muted);
+  margin-top: 2px;
+}
+.capture-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.capture-actions :deep(button) {
+  flex: 1;
+  min-width: 160px;
+}
+.camera {
+  display: grid;
+  gap: 10px;
+}
+.camera video {
+  width: 100%;
+  max-height: 46vh;
+  border-radius: var(--radius-xl);
+  background: var(--stage-bg);
+  object-fit: cover;
+}
+.camera-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.camera-actions :deep(button) {
+  flex: 1;
+}
+.state {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  text-align: center;
+  padding: 30px 16px;
+}
+.state p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--color-ink);
+}
+.state small {
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--color-text-muted);
+  display: block;
+  max-width: 440px;
+}
+.state.checking {
+  padding: 18px;
+}
+.processing-img {
+  width: 132px;
+  height: 132px;
+  object-fit: cover;
+  border-radius: var(--radius-xl);
+  margin-bottom: 4px;
+  box-shadow: 0 8px 24px -14px rgba(21, 24, 27, 0.5);
+}
+.processing-cancel {
+  margin-top: 2px;
+}
+.spin {
+  display: inline-block;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--color-accent-soft);
+  border-top-color: var(--color-accent);
+  animation: spin 900ms linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.alert {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--color-caution-soft);
+  color: var(--color-caution);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.alert span {
+  display: block;
+  color: var(--color-text-secondary);
+  margin-top: 2px;
+}
+.fallback-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 2px;
+}
+.fallback-row span {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  line-height: 1.6;
+}
+.text-btn {
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-accent);
+  padding: 3px 2px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+}
+.text-btn:hover {
+  text-decoration: underline;
+}
+.text-btn.confirm-item {
+  font-size: 11px;
+  padding: 2px 7px;
+  background: var(--color-accent-soft);
+  border: 1px solid var(--color-accent-line);
+}
+.text-btn.confirm-item:hover {
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+  text-decoration: none;
+}
+.text-btn.inline-confirm {
+  font-size: 11px;
+  margin-left: 6px;
+  padding: 0;
+}
+.text-btn.remove-item {
+  font-size: 11px;
+  padding: 2px 7px;
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
+  border: 1px solid transparent;
+  margin-left: auto;
+}
+.text-btn.remove-item:hover {
+  text-decoration: none;
+  border-color: var(--color-danger);
+}
+.fine {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  line-height: 1.7;
+  margin: 0;
+}
+.fine.center {
+  text-align: center;
+}
+.file-input {
+  display: none;
+}
+.err {
+  color: var(--color-danger);
+}
+.err p {
+  color: var(--color-danger);
+  font-weight: 600;
+}
+.warns {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.warns li {
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--color-caution);
+  padding-left: 14px;
+  position: relative;
+}
+.warns li::before {
+  content: '·';
+  position: absolute;
+  left: 2px;
+  top: -1px;
+  font-weight: 700;
+}
+.err-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.err-actions :deep(button) {
+  width: auto;
+}
+.result-top {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.thumb {
+  width: 116px;
+  height: 116px;
+  object-fit: cover;
+  border-radius: var(--radius-lg);
+  flex: none;
+  background: var(--color-divider);
+  box-shadow: inset 0 0 0 1px rgba(21, 24, 27, 0.06);
+}
+.result-meta {
+  flex: 1;
+  min-width: 210px;
+  display: grid;
+  gap: 8px;
+}
+.type-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.type-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px var(--color-accent-line);
+}
+.type-note {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+.type-pick {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.type-pick button {
+  padding: 6px 11px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  background: var(--color-card);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}
+.type-pick button.on {
+  color: var(--color-accent);
+  background: var(--color-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--color-accent-line);
+}
+.items-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--color-border);
+}
+.items-head span {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: var(--tracking-eyebrow);
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+.result-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.result-items li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 0;
+  border-bottom: 1px dashed var(--color-divider);
+  font-size: 13px;
+}
+.result-items li:last-child {
+  border-bottom: 0;
+}
+.result-items li.unsure {
+  background: linear-gradient(90deg, var(--color-caution-soft), transparent 72%);
+  margin: 0 -8px;
+  padding-left: 8px;
+  padding-right: 8px;
+  border-radius: var(--radius-base);
+}
+.nm {
+  font-weight: 600;
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+.cat {
+  font-size: 11px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.portion {
+  font-family: var(--font-num);
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.flag {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-caution);
+  border: 1px solid rgba(138, 90, 0, 0.28);
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+}
+.flag.ok {
+  color: var(--color-success);
+  border-color: var(--color-accent-line);
+  background: var(--color-success-soft);
+}
+.energy {
+  font-family: var(--font-num);
+  font-size: 11px;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.editor {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px dashed var(--color-accent-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-neutral-soft);
+}
+.edit-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px 70px 64px 30px;
+  gap: 6px;
+  align-items: center;
+}
+.edit-row input,
+.edit-row select {
+  padding: 9px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  font-family: inherit;
+  color: var(--color-ink);
+  background: var(--surface-field);
+  min-width: 0;
+}
+.e-meta {
+  grid-column: 1/-1;
+  font-size: 11px;
+  color: var(--color-text-muted);
+  margin: -1px 0 2px 2px;
+}
+.e-del {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-base);
+  color: var(--color-text-muted);
+}
+.e-del:hover:not(:disabled) {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+.e-del:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.add-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  justify-self: start;
+  padding: 6px 10px;
+  border-radius: var(--radius-base);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+.summary {
+  display: grid;
+  gap: 6px;
+  padding: 12px 13px;
+  border-radius: var(--radius-md);
+  background: var(--color-neutral-soft);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}
+.summary p {
+  margin: 0;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--color-text-secondary);
+}
+.summary strong {
+  flex: none;
+  color: var(--color-ink);
+}
+.summary-note {
+  color: var(--color-text-muted) !important;
+  font-size: 11px !important;
+}
+.error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.dlg-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 22px;
+  border-top: 1px solid var(--color-divider);
+  background: var(--color-neutral-soft);
+  flex-wrap: wrap;
+}
+.spacer {
+  flex: 1;
+}
+.dlg-foot :deep(button) {
+  width: auto;
+}
+@media (max-width: 640px) {
+  .scrim {
+    padding: 0;
+  }
+  .dlg {
+    width: 100%;
+    max-height: 94vh;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    align-self: end;
+  }
+  .dlg-head {
+    padding: 16px 16px 12px;
+  }
+  .dlg-body {
+    padding: 14px 16px;
+  }
+  .dlg-foot {
+    padding: 12px 16px;
+    justify-content: stretch;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  .dlg-foot .spacer {
+    display: none;
+  }
+  .dlg-foot :deep(button) {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0 8px;
+    font-size: 13px;
+  }
+  .capture-actions {
+    flex-direction: column;
+  }
+  .capture-actions :deep(button) {
+    width: 100%;
+    min-width: 0;
+  }
+  .thumb {
+    width: 88px;
+    height: 88px;
+  }
+  .result-meta {
+    min-width: 0;
+  }
+  .edit-row {
+    grid-template-columns: minmax(0, 1fr) 84px 30px;
+    grid-template-areas: 'name name del' 'cat size unit';
+  }
+  .e-name {
+    grid-area: name;
+  }
+  .e-cat {
+    grid-area: cat;
+  }
+  .e-size {
+    grid-area: size;
+  }
+  .e-unit {
+    grid-area: unit;
+  }
+  .e-del {
+    grid-area: del;
+    justify-self: end;
+  }
+  .e-meta {
+    grid-column: 1/-1;
+  }
 }
 </style>

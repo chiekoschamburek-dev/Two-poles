@@ -11,9 +11,23 @@ import type { MotionFrame, RepAnalysis, MotionPoint } from '@/services/motionAna
 import type { JointName } from '@/services/motionConfig'
 
 export type MotionEvent =
-  | { type: 'rep-complete'; ts: number; index: number; interval: RepInterval; summary: RepAnalysis | null; mode: 'realtime' | 'offline' }
+  | {
+      type: 'rep-complete'
+      ts: number
+      index: number
+      interval: RepInterval
+      summary: RepAnalysis | null
+      mode: 'realtime' | 'offline'
+    }
   | { type: 'phase-change'; ts: number; from: ExercisePhase; to: ExercisePhase; joint: JointName; angle: number | null }
-  | { type: 'amplitude-change'; ts: number; joint: JointName; angle: number; smoothed: number; zone: 'start' | 'between' | 'end' }
+  | {
+      type: 'amplitude-change'
+      ts: number
+      joint: JointName
+      angle: number
+      smoothed: number
+      zone: 'start' | 'between' | 'end'
+    }
   | { type: 'keypoints-lost'; ts: number; visibility: number; reason: 'occluded' | 'gap' | 'side-switch' }
   | { type: 'keypoints-restored'; ts: number; visibility: number }
   | { type: 'gate'; ts: number; text: string | null }
@@ -45,8 +59,16 @@ export function thresholdsFor(rule: RepRule, calibratedNeutral: number | null = 
 
 export function zoneFor(angle: number, thresholds: RepThresholds): 'start' | 'between' | 'end' {
   return thresholds.increasing
-    ? (angle >= thresholds.low ? 'end' : angle <= thresholds.high ? 'start' : 'between')
-    : (angle <= thresholds.low ? 'end' : angle >= thresholds.high ? 'start' : 'between')
+    ? angle >= thresholds.low
+      ? 'end'
+      : angle <= thresholds.high
+        ? 'start'
+        : 'between'
+    : angle <= thresholds.low
+      ? 'end'
+      : angle >= thresholds.high
+        ? 'start'
+        : 'between'
 }
 
 export interface SnapshotContext {
@@ -78,8 +100,12 @@ export function eventsFromSnapshot(
 
   if (next.counted && next.lastRep) {
     events.push({
-      type: 'rep-complete', ts, index: next.count, interval: next.lastRep,
-      summary: context.summary ?? null, mode
+      type: 'rep-complete',
+      ts,
+      index: next.count,
+      interval: next.lastRep,
+      summary: context.summary ?? null,
+      mode
     })
   }
   if (previous && previous.phase !== next.phase) {
@@ -110,7 +136,11 @@ export function eventsFromSnapshot(
   return events
 }
 
-function tripleFor(frame: MotionFrame, joint: JointName, side: 'left' | 'right'): [MotionPoint, MotionPoint, MotionPoint] | null {
+function tripleFor(
+  frame: MotionFrame,
+  joint: JointName,
+  side: 'left' | 'right'
+): [MotionPoint, MotionPoint, MotionPoint] | null {
   const hip = frame.points.hip[side]
   const knee = frame.points.knee[side]
   const ankle = frame.points.ankle[side]
@@ -126,9 +156,14 @@ function tripleFor(frame: MotionFrame, joint: JointName, side: 'left' | 'right')
 export function jointSample(frame: MotionFrame, joint: JointName): { angle: number | null; visibility: number } {
   const sides = frame.points[joint]
   if (!sides) return { angle: null, visibility: 0 }
-  const side = sides.right && sides.left
-    ? (sides.right.visibility > sides.left.visibility ? 'right' : 'left')
-    : (sides.right ? 'right' : 'left')
+  const side =
+    sides.right && sides.left
+      ? sides.right.visibility > sides.left.visibility
+        ? 'right'
+        : 'left'
+      : sides.right
+        ? 'right'
+        : 'left'
   const triple = tripleFor(frame, joint, side)
   if (!triple) return { angle: null, visibility: 0 }
   const [a, v, b] = triple
@@ -177,14 +212,30 @@ export function eventsFromFrames(
     } else {
       window.length = 0
     }
-    const summary = snapshot.counted && snapshot.lastRep
-      ? (analyzeRep ? analyzeRep(frames, snapshot.lastRep, intervals.length + 1) : null)
-      : null
+    const summary =
+      snapshot.counted && snapshot.lastRep
+        ? analyzeRep
+          ? analyzeRep(frames, snapshot.lastRep, intervals.length + 1)
+          : null
+        : null
     if (snapshot.counted && snapshot.lastRep) intervals.push(snapshot.lastRep)
-    events.push(...eventsFromSnapshot(previous, snapshot, {
-      ts: frame.timeMs, joint, angle: sample.angle, smoothed, visibility: sample.visibility,
-      mode: 'offline', thresholds, summary
-    }, previousZone))
+    events.push(
+      ...eventsFromSnapshot(
+        previous,
+        snapshot,
+        {
+          ts: frame.timeMs,
+          joint,
+          angle: sample.angle,
+          smoothed,
+          visibility: sample.visibility,
+          mode: 'offline',
+          thresholds,
+          summary
+        },
+        previousZone
+      )
+    )
     if (smoothed !== null) previousZone = zoneFor(smoothed, thresholds)
     previous = snapshot
   }
@@ -210,6 +261,8 @@ export function createFrameBuffer(cap = REALTIME_BUFFER_CAP): FrameBuffer {
     },
     all: () => frames,
     since: startMs => frames.filter(frame => frame.timeMs >= startMs),
-    clear() { frames.length = 0 }
+    clear() {
+      frames.length = 0
+    }
   }
 }

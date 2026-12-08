@@ -9,16 +9,14 @@
           class="wk-modal"
           role="dialog"
           aria-modal="true"
-          aria-label="今日 Tips"
+          aria-label="今日提示"
           tabindex="-1"
         >
           <div class="wk-modal-bar">
-            <span class="micro">Daily tips</span>
+            <span class="micro">每日提示</span>
             <div class="wk-controls">
-              <button type="button" class="wk-no-more" data-wellness-dismiss @click="dismiss">
-                今日不再出现
-              </button>
-              <button type="button" class="wk-x" aria-label="关闭今日 Tips" @click="closeModal">
+              <button type="button" class="wk-no-more" data-wellness-dismiss @click="dismiss">今日不再出现</button>
+              <button type="button" class="wk-x" aria-label="关闭今日提示" @click="closeModal">
                 <X :size="17" />
               </button>
             </div>
@@ -46,12 +44,12 @@
         class="wk-float"
         role="dialog"
         aria-modal="true"
-        aria-label="今日 Tips 小卡片"
+        aria-label="今日提示 小卡片"
         tabindex="-1"
       >
         <div class="wk-float-bar">
-          <span class="micro">Daily tips</span>
-          <button type="button" class="wk-x" aria-label="关闭今日 Tips 小卡片" @click="closeCard">
+          <span class="micro">每日提示</span>
+          <button type="button" class="wk-x" aria-label="关闭今日提示 小卡片" @click="closeCard">
             <X :size="16" />
           </button>
         </div>
@@ -156,21 +154,25 @@ function cleanupFloat() {
   }
 }
 
-watch(modalOpen, async (open) => {
-  if (open) {
-    previousActive = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    modalLock = lockBodyScroll()
-    window.addEventListener('keydown', onModalKeydown)
-    modalListening = true
-    await nextTick()
-    modalPanel.value?.focus()
-  } else {
-    cleanupModal()
-    previousActive?.focus?.()
-  }
-}, { immediate: true })
+watch(
+  modalOpen,
+  async open => {
+    if (open) {
+      previousActive = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      modalLock = lockBodyScroll()
+      window.addEventListener('keydown', onModalKeydown)
+      modalListening = true
+      await nextTick()
+      modalPanel.value?.focus()
+    } else {
+      cleanupModal()
+      previousActive?.focus?.()
+    }
+  },
+  { immediate: true }
+)
 
-watch(cardOpen, async (open) => {
+watch(cardOpen, async open => {
   if (open) {
     window.addEventListener('keydown', onFloatKeydown)
     floatListening = true
@@ -218,7 +220,7 @@ onBeforeUnmount(() => {
   background: var(--color-bg);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-xl);
-  box-shadow: 0 30px 80px -40px rgba(11, 16, 20, 0.65);
+  box-shadow: var(--shadow-modal);
   outline: none;
 }
 .wk-modal-bar {
@@ -242,11 +244,13 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-sm);
   border: 1px solid var(--color-border);
   background: var(--color-card);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--color-text-secondary);
   white-space: nowrap;
-  transition: border-color var(--motion-fast), color var(--motion-fast);
+  transition:
+    border-color var(--motion-fast),
+    color var(--motion-fast);
 }
 .wk-no-more:hover {
   border-color: var(--color-caution);
@@ -262,7 +266,9 @@ onBeforeUnmount(() => {
   background: var(--color-card);
   color: var(--color-text-secondary);
   flex: none;
-  transition: border-color var(--motion-fast), color var(--motion-fast);
+  transition:
+    border-color var(--motion-fast),
+    color var(--motion-fast);
 }
 .wk-x:hover {
   border-color: var(--color-ink);
@@ -329,7 +335,9 @@ onBeforeUnmount(() => {
 }
 .wk-scrim-enter-active .wk-modal,
 .wk-scrim-leave-active .wk-modal {
-  transition: transform var(--motion-base) var(--easing-ease-out), opacity var(--motion-base) var(--easing-ease-out);
+  transition:
+    transform var(--motion-base) var(--easing-ease-out),
+    opacity var(--motion-base) var(--easing-ease-out);
 }
 .wk-scrim-enter-from,
 .wk-scrim-leave-to {
@@ -352,7 +360,9 @@ onBeforeUnmount(() => {
 
 .wk-pop-enter-active,
 .wk-pop-leave-active {
-  transition: opacity var(--motion-base) var(--easing-ease-out), transform var(--motion-base) var(--easing-ease-out);
+  transition:
+    opacity var(--motion-base) var(--easing-ease-out),
+    transform var(--motion-base) var(--easing-ease-out);
 }
 .wk-pop-enter-from,
 .wk-pop-leave-to {

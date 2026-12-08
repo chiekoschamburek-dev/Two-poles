@@ -40,6 +40,13 @@ V2.1 只在踝点可用且有连续运动证据的区间估计步态周期。触
 
 `motionAnalysis.ts` 仍是编排层（读帧 → 调引擎 → 组结果 → 规则），但**新增逻辑应优先放进 `motion-engine/`**，不要再让它变胖。
 
+## 视频测量与复盘
+
+- 上传后依次读取视频、粗扫、识别动作和视角、精扫并生成结果。动作和视角可信时自动开始，存疑时按页面提示确认。支持当前浏览器可解码的 MP4、MOV 和 WebM，并可从缺少元数据时长的 WebM 恢复视频时长。
+- 过滤孤立的姿态飞点。侧面持续遮挡时优先锁定可见侧，遮挡期间无法可靠测量的关节留空。深蹲等重复动作按实际阶段呈现时间，可对照同阶段画面并跳转到原片。
+- 跑姿结果包含步频、触地节律和可观测的摆臂指标。速度基于画面中的相对位移与步幅代理，缺少距离校准时不换算为公里时速。跑步与步行存疑时，先显示可测的步态数据，动作相关关注项待确认后生成。
+- 用户可在本机回放当前视频，需要排查时可手动导出含姿态关键点的 JSON。历史记录继续保存摘要与证据，逐帧序列仅在设置中开启「保存动作数据」后留在本机。
+
 ## 六层证据
 
 `pose → action → view → event → metric → finding`，每层记录"测到了什么、为什么这么判、哪些没评"。用途：
@@ -53,6 +60,7 @@ V2.1 只在踝点可用且有连续运动证据的区间估计步态周期。触
 - `apps/web/scripts/motion-eval/truth/*.json`：人工标注的真实素材，`annotationStatus: provisional`、`reviewedBy: null`（**agent 标注，未人工复核**）。原 7 条里有 4 条素材已不可恢复；其中 `test_squat` 由 MM-Fit（CC BY 4.0）深蹲片段替代并重新标注，其余 3 条归档在 `truth/legacy/`。
 - `apps/web/scripts/motion-eval/fixtures/`：冻结的逐帧序列 + `manifest.json`（sha256）；`--gate` 先校验再评测，防止改真值让测试变绿。
 - 命令：`npm run eval:replay -- --gate`。当前 **9 条夹具全部通过**：原 7 条中 6 条已从 Wikimedia Commons 找回原件（brisk-walk / easy-run / sit-to-stand / deadlift-demo / peso-muerto / peso-muerto-sumo），`test_squat` 用 MM-Fit 深蹲替代，另有 deadlift-gym / deadlift-home 两条补充硬拉样本。
+- `npm run eval:upload -- --gate` 构建 Web 应用并用 Chrome 上传两条带初标的 MP4，以及无时长和损坏的 WebM，用于验证真实上传链路。`npm run eval:trace -- <文件>` 可在本机复跑从分析页导出的关键点记录。
 - 离线计数的最短一次动作时长取 `OFFLINE_TIMING.minRepMs = 500ms`：快速徒手深蹲的真实动作段只有 600–670ms，旧硬编码 700ms 会把它们全部丢弃。
 - **采样口径**：粗扫、精扫、正式分析每趟都重建 tracker 并使用新的时间基（否则时间戳会被压成 1ms/帧）；采样网格从 `step` 起，与评测夹具的采集口径同相位；计次类分析区间在活跃窗口前后各留 2s，避免切掉第一次的起始站姿。端到端 `eval:motion --gate` 与 replay 对 9 条素材结果一致。
 - **容差**：步态周期允许 ±1–2（2D 姿态下人工标注不确定度，写在 truth 的 `gaitCyclesTolerance` 与 notes）；**重复次数仍要求精确**。

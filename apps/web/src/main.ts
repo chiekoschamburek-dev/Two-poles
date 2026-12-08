@@ -14,7 +14,7 @@ const pinia = createPinia()
 const pageRetryParam = '__page_retry'
 const routeLoadFailures = new WeakSet<Error>()
 
-window.addEventListener('vite:preloadError', (event) => {
+window.addEventListener('vite:preloadError', event => {
   const cause = (event as Event & { payload: unknown }).payload
   if (cause instanceof Error) routeLoadFailures.add(cause)
 })
