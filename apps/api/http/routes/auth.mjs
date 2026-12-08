@@ -52,17 +52,41 @@ export function createAuthRoutes(api) {
         return sendJson(res, result.status, result.body, result.headers)
       }
       if (path === '/auth/register' && method === 'POST') {
+        // 注册比其它 auth 请求更容易被用来枚举账号，单独收紧到 5 次/分钟/IP。
+        if (!allow(`auth:register:${ip}`, 5, 60_000)) fail('rate_limited', 429, '注册请求过于频繁，请稍后再试')
         const identifier = normalizeIdentifier(body.identifier)
         assert(identifier, '请输入有效的邮箱或手机号')
         const password = typeof body.password === 'string' ? body.password : ''
         assert(password.length >= 8 && password.length <= 200, '密码至少 8 位')
-        const exists = db.prepare('SELECT id FROM users WHERE identifier_hash = ?').get(hashIdentifier(identifier, identifierSecret))
-        assert(!exists, '该账号已注册')
+        const identifierHash = hashIdentifier(identifier, identifierSecret)
+        // 先做一次同样重的哈希计算，让“已存在”和“不存在”两条路径耗时接近；
+        // 否则可以直接靠响应时间判断账号是否存在。真实哈希共用同一个结果。
+        const registrationHash = await hashPassword(password)
+        const exists = db
+          .prepare('SELECT * FROM users WHERE identifier_hash = ? AND deleted_at IS NULL')
+          .get(identifierHash)
+        if (exists) {
+          // 已经注册过的账号：密码对就直接登录，密码错也只给通用错误。
+          // 这样“注册”不再是一个确认账号是否存在的接口——要区分得先猜对密码，
+          // 而猜密码会被下面的失败计数限流。
+          if (loginBlocked(identifier)) fail('rate_limited', 429, '尝试次数过多，请稍后再试')
+          if (await verifyPassword(password, exists.password_hash)) {
+            loginFailures.delete(identifier)
+            audit(db, exists.id, 'auth.register.existing-login')
+            const result = issueSession(res, exists)
+            // existing：这个账号本来就存在，走的是“密码对就登录”，界面别再说“账号已创建”
+            return sendJson(res, result.status, { ...result.body, existing: true }, result.headers)
+          }
+          recordLoginFailure(identifier)
+          return sendJson(res, 409, {
+            code: 'register_failed',
+            message: '注册失败：这个账号不可用，请换一个，或直接用该账号登录'
+          })
+        }
         const id = randomUUID()
         const now = nowIso()
-        const passwordHash = await hashPassword(password)
         db.prepare('INSERT INTO users (id, type, identifier_hash, password_hash, created_at) VALUES (?, ?, ?, ?, ?)')
-          .run(id, 'registered', hashIdentifier(identifier, identifierSecret), passwordHash, now)
+          .run(id, 'registered', identifierHash, registrationHash, now)
         const user = db.prepare('SELECT * FROM users WHERE id = ?').get(id)
         audit(db, id, 'auth.register')
         const result = issueSession(res, user)
@@ -101,6 +125,7 @@ export function createAuthRoutes(api) {
         }, { 'Set-Cookie': refreshCookie(rotated.refreshToken, secureCookies) })
       }
       if (path === '/auth/bind' && method === 'POST') {
+        if (!allow(`auth:bind:${ip}`, 5, 60_000)) fail('rate_limited', 429, '绑定请求过于频繁，请稍后再试')
         const current = userFromRequest(req, db, secret)
         if (!current) return sendJson(res, 401, { code: 'unauthorized', message: '请先登录' })
         if (current.type !== 'anonymous') fail('validation_failed', 400, '只有设备账号可以绑定正式账号')
@@ -108,12 +133,22 @@ export function createAuthRoutes(api) {
         assert(identifier, '请输入有效的邮箱或手机号')
         const password = typeof body.password === 'string' ? body.password : ''
         assert(password.length >= 8 && password.length <= 200, '密码至少 8 位')
-        const taken = db.prepare('SELECT id FROM users WHERE identifier_hash = ? AND id != ?')
-          .get(hashIdentifier(identifier, identifierSecret), current.id)
-        assert(!taken, '该账号已注册')
+        const identifierHash = hashIdentifier(identifier, identifierSecret)
+        // 与注册同理：先做同样重的哈希，再查重；错误文案只说“不可用”，
+        // 不再直接回“该账号已注册”。能区分的前提是猜对密码，而猜密码会被失败计数限流。
         const passwordHash = await hashPassword(password)
+        const taken = db.prepare('SELECT id FROM users WHERE identifier_hash = ? AND id != ?').get(identifierHash, current.id)
+        if (taken) {
+          if (loginBlocked(identifier)) fail('rate_limited', 429, '尝试次数过多，请稍后再试')
+          recordLoginFailure(identifier)
+          audit(db, current.id, 'auth.bind.taken')
+          return sendJson(res, 409, {
+            code: 'register_failed',
+            message: '绑定失败：这个账号不可用，请换一个邮箱或手机号'
+          })
+        }
         db.prepare('UPDATE users SET type = ?, identifier_hash = ?, password_hash = ? WHERE id = ?')
-          .run('registered', hashIdentifier(identifier, identifierSecret), passwordHash, current.id)
+          .run('registered', identifierHash, passwordHash, current.id)
         audit(db, current.id, 'auth.bind')
         const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(current.id)
         return sendJson(res, 200, { user: userJson(updated) })

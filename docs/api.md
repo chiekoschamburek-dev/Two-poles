@@ -74,6 +74,18 @@ PowerShell 使用 `$env:VITE_API_BASE_URL='same-origin'` 后再运行 `npm run d
 
 约定：统一错误包体 `{ code, message, detail? }`；训练/餐食/计划/调整创建支持 `Idempotency-Key`（同一个 key 换了方法或路径视为新请求，不会回放上一个接口的响应）；access 只在内存，refresh 只在 HttpOnly cookie。刷新时撤销旧 token 与写入新 token 在同一事务内完成，同一 token 在 10 秒宽限期内被再次使用按并发刷新处理（不会把另一个标签页踢下线），超过宽限期按重放返回 401。密码用异步 scrypt，哈希串带参数版本（`scrypt$N$r$p$salt$hash`），旧的两段式哈希仍可验证。普通资源按用户隔离；训练/餐食删除为软删并出现在 `/sync.deleted`，软删过的 clientId 不能重建，重试会拿到 `409 conflict` 而不是假成功。
 
+### 注册与账号枚举
+
+`POST /auth/register` 不再是“账号是否存在”的确认接口：
+
+- 账号不存在：创建并返回 `existing: false`；
+- 账号已存在且密码正确：直接登录，返回 `existing: true`（界面提示“这个账号已经存在”，而不是“账号已创建”）；
+- 账号已存在但密码错误：返回 `409 register_failed`，文案只说“这个账号不可用”，不含“已注册”字样；同时计入该账号的失败次数。
+
+两条路径都会先做一次同样重的 scrypt，避免用响应时间判断账号是否存在。注册与绑定分别限流 5 次/分钟/IP，猜密码还会触发 `loginBlocked` 的失败计数。
+
+**残余面**：没有邮箱/短信验证，所以“注册成功 vs 不可用”本身仍然能区分账号是否存在；上面的措施把枚举成本压到需要限流下的并发探测，并去掉了直接的确认文案。要彻底消除需要引入验证流程，不在当前范围。
+
 账号数据纪元：响应头 `X-Data-Version`（`/sync` body 里也有 `dataVersion`）标识当前账号的数据版本。`POST /data/wipe` 硬删除数据并把纪元 +1；其它设备下次同步发现纪元变大时，必须清掉本机当前账号副本再全量拉取。清除前排队的写入带的是旧纪元，服务端返回 `409 data_stale`。从未清除过的账号（纪元 0）仍兼容不带 `x-data-version` 头的旧客户端。
 
 `PATCH /sessions/:id/feedback`、`PATCH /meals/:id` 与 `PATCH /analyses/:id` 都只写请求体里真正出现的字段：没带的字段保持原值，显式传 `null` 才是清空（分析记录的 `sessionId` 省略即保持绑定）。登录按账号统计**失败次数**：连续 10 次密码错误后 60 秒内返回 429，成功登录会清零，所以正常反复登录不会被锁。

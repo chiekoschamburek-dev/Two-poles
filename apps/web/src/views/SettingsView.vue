@@ -1066,13 +1066,16 @@ async function submitAuth() {
   }
   authBusy.value = true
   try {
+    let existing = false
     if (authMode.value === 'login') await remoteLogin(authIdentifier.value, authPassword.value)
-    else await remoteRegister(authIdentifier.value, authPassword.value)
+    else existing = (await remoteRegister(authIdentifier.value, authPassword.value)).existing
     authPassword.value = ''
     store.showToast({
       type: 'success',
-      title: authMode.value === 'login' ? '已登录' : '账号已创建',
-      message: `已拉取服务端数据；${syncState.pending} 条本机变更待补传`,
+      title: existing ? '这个账号已经存在' : authMode.value === 'login' ? '已登录' : '账号已创建',
+      message: existing
+        ? `密码正确，已直接登录并拉取服务端数据；${syncState.pending} 条本机变更待补传`
+        : `已拉取服务端数据；${syncState.pending} 条本机变更待补传`,
       duration: 3000
     })
   } catch (error) {

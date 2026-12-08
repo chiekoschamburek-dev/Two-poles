@@ -239,9 +239,11 @@ async function afterAuth(result: authApi.AuthResult) {
   await syncNow()
 }
 
-export async function register(identifier: string, password: string) {
+export async function register(identifier: string, password: string): Promise<{ existing: boolean }> {
   await syncPromise
-  await afterAuth(await authApi.register(identifier, password))
+  const result = await authApi.register(identifier, password)
+  await afterAuth(result)
+  return { existing: !!result.existing }
 }
 
 export async function login(identifier: string, password: string) {

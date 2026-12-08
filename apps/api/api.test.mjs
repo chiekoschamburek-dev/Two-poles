@@ -851,12 +851,23 @@ test('registered accounts can login, refresh, logout and delete', async () => {
   assert.equal(registered.status, 200)
   assert.equal(registered.body.user.type, 'registered')
   const registeredCookie = registered.setCookie
+  // 已注册的账号再次“注册”：密码对就直接登录，不再回“该账号已注册”
   const duplicate = await request('/auth/register', {
     method: 'POST',
     token: '',
     body: { identifier, password: 'correct-horse' }
   })
-  assert.equal(duplicate.status, 400)
+  assert.equal(duplicate.status, 200)
+  assert.equal(duplicate.body.user.id, registered.body.user.id)
+  // 密码不对只给通用错误，且不能带“已注册”这类确认信息
+  const wrong = await request('/auth/register', {
+    method: 'POST',
+    token: '',
+    body: { identifier, password: 'wrong-horse-1' }
+  })
+  assert.equal(wrong.status, 409)
+  assert.equal(wrong.body.code, 'register_failed')
+  assert.equal(/"已注册"/.test(JSON.stringify(wrong.body)), false)
 
   const login = await request('/auth/login', {
     method: 'POST',

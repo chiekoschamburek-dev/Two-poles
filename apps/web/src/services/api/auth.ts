@@ -11,6 +11,8 @@ export interface AuthResult {
   user: AuthUser
   accessToken: string
   expiresIn: number
+  /** 注册时该账号本来就存在，服务端按“密码对就登录”处理 */
+  existing?: boolean
 }
 
 function accept(result: AuthResult): AuthResult {
