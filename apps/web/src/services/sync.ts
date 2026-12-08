@@ -83,6 +83,8 @@ export interface SyncHandlers {
   /** 服务端数据纪元变大（其它设备清了账号数据）时，清掉本机当前账号的副本 */
   resetLocalData?: () => void
   markConflict: (kind: SyncConflict['kind'], clientId: string, message: string) => void
+  /** 冲突里的记录重新排队（409 已经把 outbox 项删掉，光靠 retryConflict 找不到 op） */
+  retryRecord?: (kind: 'session' | 'meal' | 'analysis', clientId: string) => boolean
 }
 
 export const syncState = reactive({
@@ -138,14 +140,22 @@ export function clearConflict(id: string) {
 }
 
 export function retryConflict(conflict: SyncConflict) {
+  let requeued = 0
   for (const op of listOutbox()) {
-    if (op.clientId === conflict.clientId && op.status === 'failed')
+    if (op.clientId === conflict.clientId && op.status === 'failed') {
       updateOp(op.id, {
         status: 'pending',
         attempts: 0,
         nextAt: new Date().toISOString(),
         error: undefined
       })
+      requeued += 1
+    }
+  }
+  // 409 冲突会把 outbox 项删掉，只清列表会让记录永远停在 _sync='conflict'。
+  // 没有旧 op 可重排时，让 store 把记录重新标成 pending 并入队。
+  if (!requeued && (conflict.kind === 'session' || conflict.kind === 'meal' || conflict.kind === 'analysis')) {
+    if (!handlers?.retryRecord?.(conflict.kind, conflict.clientId)) return
   }
   clearConflict(conflict.id)
   resetRetry()

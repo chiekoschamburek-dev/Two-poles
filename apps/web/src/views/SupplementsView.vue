@@ -166,7 +166,14 @@
 
     <Teleport to="body">
       <div v-if="formOpen" class="sup-scrim" @click.self="closeForm">
-        <div class="sup-dlg" role="dialog" aria-modal="true" aria-labelledby="sup-form-title">
+        <div
+          ref="formPanel"
+          class="sup-dlg"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="sup-form-title"
+          tabindex="-1"
+        >
           <header class="sup-dlg-head">
             <div>
               <span class="micro nut">补剂 · 每日</span>
@@ -241,6 +248,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { useModalA11y } from '@/composables/useModalA11y'
 import { useRoute } from 'vue-router'
 import { Pill, Plus, X } from 'lucide-vue-next'
 import PageHeader from '@/components/common/PageHeader.vue'
@@ -298,6 +306,8 @@ const newTime = ref('20:00')
 const error = ref('')
 const pendingDelete = ref<string | null>(null)
 const formOpen = ref(false)
+const formPanel = ref<HTMLElement | null>(null)
+useModalA11y({ open: formOpen, panel: formPanel, onClose: closeForm })
 let formScrollLock: symbol | null = null
 const nowTick = ref(Date.now())
 /** 测试提醒的计划送达时刻，用于在页面上倒计时，用户不必猜「约 30 秒」到底是多久 */

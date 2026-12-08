@@ -19,16 +19,17 @@ import PeriodReport from '@/components/reports/PeriodReport.vue'
 import { useAppStore } from '@/stores/app'
 import { buildMonthlyReport } from '@/services/reportRules'
 import { allPlannedDates } from '@/services/weekRules'
+import { useToday } from '@/composables/useToday'
 
 const props = defineProps<{ initialMonth?: string | null }>()
 const store = useAppStore()
-const now = new Date()
-const requested = props.initialMonth ? new Date(`${props.initialMonth}T00:00:00`) : now
-const base = Number.isNaN(requested.getTime()) ? now : requested
+const { now } = useToday()
+const requested = props.initialMonth ? new Date(`${props.initialMonth}T00:00:00`) : now.value
+const base = Number.isNaN(requested.getTime()) ? now.value : requested
 const refDate = ref(new Date(base.getFullYear(), base.getMonth(), 1))
 const monthLabel = computed(() => `${refDate.value.getFullYear()} 年 ${refDate.value.getMonth() + 1} 月`)
 const isCurrent = computed(
-  () => refDate.value.getFullYear() === now.getFullYear() && refDate.value.getMonth() === now.getMonth()
+  () => refDate.value.getFullYear() === now.value.getFullYear() && refDate.value.getMonth() === now.value.getMonth()
 )
 const canForward = computed(() => !isCurrent.value)
 const report = computed(() =>
@@ -37,7 +38,7 @@ const report = computed(() =>
     store.meals,
     refDate.value,
     { plannedDates: allPlannedDates([...store.planHistory, ...store.plans]) },
-    now
+    now.value
   )
 )
 const md = (iso: string): string => {
@@ -46,16 +47,16 @@ const md = (iso: string): string => {
 }
 const sub = computed(() => {
   const base = `${md(report.value.start)} — ${md(report.value.end)}`
-  return isCurrent.value ? `${base} · 截至 ${now.getMonth() + 1} 月 ${now.getDate()} 日` : base
+  return isCurrent.value ? `${base} · 截至 ${now.value.getMonth() + 1} 月 ${now.value.getDate()} 日` : base
 })
 
 function shiftMonth(step: number) {
   const next = new Date(refDate.value.getFullYear(), refDate.value.getMonth() + step, 1)
-  if (next > new Date(now.getFullYear(), now.getMonth(), 1)) return
+  if (next > new Date(now.value.getFullYear(), now.value.getMonth(), 1)) return
   refDate.value = next
 }
 function goCurrent() {
-  refDate.value = new Date(now.getFullYear(), now.getMonth(), 1)
+  refDate.value = new Date(now.value.getFullYear(), now.value.getMonth(), 1)
 }
 </script>
 

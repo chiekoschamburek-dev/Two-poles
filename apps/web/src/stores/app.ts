@@ -676,7 +676,8 @@ export const useAppStore = defineStore('app', () => {
       markAnalysisSynced,
       markAdjustmentResolved,
       markConflict,
-      resetLocalData: resetLocalDataForCurrentAccount
+      resetLocalData: resetLocalDataForCurrentAccount,
+      retryRecord: retryConflictRecord
     })
   }
 
@@ -804,6 +805,30 @@ export const useAppStore = defineStore('app', () => {
         : '账号数据已在其它设备清除，已重新拉取服务端数据。',
       duration: 7000
     })
+  }
+
+  /**
+   * 冲突记录重新排队。409 冲突在 addConflict 时已经把 outbox 项删掉，
+   * 只清冲突列表会让记录永远停在 _sync='conflict'，重试按钮必须先把它标回 pending。
+   */
+  function retryConflictRecord(kind: 'session' | 'meal' | 'analysis', clientId: string): boolean {
+    const matches = (item: { clientId?: string; id: string }) => (item.clientId ?? item.id) === clientId
+    if (kind === 'session') {
+      const item = allSessions.value.find(matches)
+      if (!item) return false
+      queueSessionSync(item)
+    } else if (kind === 'meal') {
+      const item = allMeals.value.find(matches)
+      if (!item) return false
+      queueMealSync(item)
+    } else {
+      const item = allAnalyses.value.find(matches)
+      if (!item) return false
+      queueAnalysisSync(item)
+    }
+    persistState()
+    refreshPending()
+    return true
   }
 
   /**

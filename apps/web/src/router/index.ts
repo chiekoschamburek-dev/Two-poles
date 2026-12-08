@@ -85,6 +85,13 @@ const routes: RouteRecordRaw[] = [
     name: 'settings',
     component: () => import('@/views/SettingsView.vue'),
     meta: { title: '个人设置' }
+  },
+  {
+    // 兜底：旧书签、拼错的地址不再落到空白路由
+    path: '/:pathMatch(.*)*',
+    name: 'not-found',
+    component: () => import('@/views/NotFoundView.vue'),
+    meta: { title: '页面不存在' }
   }
 ]
 

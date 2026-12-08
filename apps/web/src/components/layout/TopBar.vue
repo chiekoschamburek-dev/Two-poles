@@ -56,6 +56,7 @@ import { Menu, Settings } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '@/stores/app'
 import { shortDate } from '@/utils/time'
+import { useToday } from '@/composables/useToday'
 
 withDefaults(defineProps<{ menuOpen?: boolean }>(), { menuOpen: false })
 defineEmits<{ (e: 'toggle-menu'): void }>()
@@ -63,7 +64,8 @@ defineEmits<{ (e: 'toggle-menu'): void }>()
 const route = useRoute()
 const router = useRouter()
 const store = useAppStore()
-const dateLabel = shortDate(new Date())
+const { now } = useToday()
+const dateLabel = computed(() => shortDate(now.value))
 const initial = computed(() => store.userProfile?.nickname?.trim()?.charAt(0) || '我')
 
 /** 档案填了周期开始日期时，把"周期第几周"标出来 */
@@ -72,7 +74,7 @@ const cycleWeek = computed(() => {
   if (!start) return null
   const t = new Date(`${start}T00:00:00`).getTime()
   if (Number.isNaN(t)) return null
-  const days = Math.floor((Date.now() - t) / 86400000)
+  const days = Math.floor((now.value.getTime() - t) / 86400000)
   if (days < 0) return null
   return Math.floor(days / 7) + 1
 })

@@ -1,7 +1,7 @@
 <template>
   <Teleport to="body">
     <div v-if="open" class="scrim" @click.self="close">
-      <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="install-title">
+      <div ref="panelRef" class="dlg" role="dialog" aria-modal="true" aria-labelledby="install-title" tabindex="-1">
         <header class="dlg-head">
           <div>
             <h2 id="install-title">安装 App</h2>
@@ -116,12 +116,15 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { useModalA11y } from '@/composables/useModalA11y'
 import { Capacitor } from '@capacitor/core'
 import { Download, Monitor, Smartphone } from 'lucide-vue-next'
 import BaseButton from './BaseButton.vue'
 import { checkAppUpdate, dismissUpdate, downloadAndInstall, formatSize, type UpdateStatus } from '@/services/appUpdate'
 
 const props = defineProps<{ open: boolean }>()
+const panelRef = ref<HTMLElement | null>(null)
+useModalA11y({ open: computed(() => props.open), panel: panelRef, onClose: () => close() })
 const emit = defineEmits<{ close: [] }>()
 
 const isNative = Capacitor.isNativePlatform()

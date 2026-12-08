@@ -154,6 +154,7 @@ import {
 import { rulesFor } from '@/services/motionRules'
 import { PLANK_TRUNK_DEG } from '@/services/motion-engine/recognition/family'
 import { capFpsToSource, estimateFrameRate, snapFrameRate } from '@/services/motion-engine/pipeline/frameRate'
+import { isoWeekNumber } from '@/utils/time'
 import {
   MOTION_TEMPLATES,
   findingsTemplates,
@@ -7422,6 +7423,14 @@ ok('异常帧率不硬猜', snapFrameRate(8) === null && snapFrameRate(140) === 
 ok(
   '采样率不超过源帧率',
   capFpsToSource(30, 23.976) === 23.976 && capFpsToSource(15, 60) === 15 && capFpsToSource(30, null) === 30
+)
+
+// 首页与周报必须读同一份 ISO 周号：跨年夜、跨年周不能各算一套。
+ok(
+  'ISO 周号跨年口径一致',
+  isoWeekNumber(new Date(2026, 0, 1)) === 1 &&
+    isoWeekNumber(new Date(2025, 11, 29)) === 1 &&
+    isoWeekNumber(new Date(2026, 11, 31)) === 53
 )
 
 console.log(`\n通过 ${passed} 项，失败 ${failed} 项`)

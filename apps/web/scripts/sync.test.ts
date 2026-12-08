@@ -14,6 +14,7 @@ import {
   enqueueSync,
   flushOutbox,
   logout,
+  retryConflict,
   syncNow,
   syncState
 } from '@/services/sync'
@@ -581,5 +582,28 @@ test('冲突记录可以另存为新记录重新上传', async () => {
     syncState.conflicts.some(item => item.id === `session:${oldClientId}`),
     false
   )
+  clearOutbox()
+})
+
+test('冲突记录点重试会重新入队，不会停在 conflict', () => {
+  const store = useAppStore()
+  const local = store.addMeal({
+    date: '2026-11-05',
+    mealType: 'dinner' as const,
+    time: '18:30',
+    items: [{ foodName: '米饭', category: '谷薯类' as const, source: 'manual' as const }]
+  })
+  // 模拟 409：冲突项在列表里，但 outbox 的旧操作已经被删掉
+  clearOutbox()
+  addConflict('meal', local.clientId!, '服务端已删除')
+  assert.equal(local._sync, 'conflict')
+  const conflict = syncState.conflicts.find(item => item.clientId === local.clientId)!
+  retryConflict(conflict)
+  assert.equal(local._sync, 'pending', '重试必须把记录标回 pending')
+  assert.ok(
+    listOutbox().some(op => op.clientId === local.clientId),
+    '重试必须把记录重新入队'
+  )
+  clearAllConflicts()
   clearOutbox()
 })

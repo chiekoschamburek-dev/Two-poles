@@ -69,11 +69,12 @@ import BaseCard from '@/components/common/BaseCard.vue'
 import { useAppStore } from '@/stores/app'
 import { buildLongTermTrend } from '@/services/reportRules'
 import type { LongTermPoint } from '@/services/reportRules'
+import { useToday } from '@/composables/useToday'
 
 const emit = defineEmits<{ (e: 'openMonth', month: string): void }>()
 const store = useAppStore()
-const now = new Date()
-const points = computed(() => buildLongTermTrend(store.sessions, now, 6))
+const { now } = useToday()
+const points = computed(() => buildLongTermTrend(store.sessions, now.value, 6))
 const maxLoad = computed(() => Math.max(120, ...points.value.map(p => p.load ?? 0)))
 const PLOT_H = 132
 function barPx(p: LongTermPoint): number {

@@ -46,9 +46,7 @@
             {{ WEEK_LABELS[i] }}<i v-if="day.planned" class="dot"></i>
           </span>
         </div>
-        <p class="axis-note">
-          圆点＝按你当前档案过滤后、该日计划应训练的日子；无档案时退回周一 / 周三 / 周五基础模板。
-        </p>
+        <p class="axis-note">圆点＝计划里真实排了训练的日子；没有计划就没有圆点，也不按档案推算。</p>
       </BaseCard>
 
       <BaseCard variant="flush" class="chart-card">
@@ -155,32 +153,31 @@ import { useAppStore } from '@/stores/app'
 import type { TrainingSession, WeeklyReport } from '@/types/domain'
 import { FOOD_CATEGORIES } from '@/services/mealRules'
 import { WEEK_LABELS, buildWeeklyReport, loadOf, plannedDatesOf, weekDates, weekStart } from '@/services/weekRules'
-import { toISODate } from '@/utils/time'
+import { isoWeekNumber, toISODate } from '@/utils/time'
+import { useToday } from '@/composables/useToday'
 import { syncState } from '@/services/sync'
 import { weekly as fetchWeeklyReport } from '@/services/api/reports'
 
 const router = useRouter()
 const store = useAppStore()
 
-const now = new Date()
-const refDate = ref(new Date(now.getFullYear(), now.getMonth(), now.getDate()))
+const { now, today } = useToday()
+const refDate = ref(new Date(now.value.getFullYear(), now.value.getMonth(), now.value.getDate()))
 const start = computed(() => weekStart(refDate.value))
 const days = computed(() => weekDates(start.value))
-const isCurrentWeek = computed(() => toISODate(weekStart(now)) === toISODate(start.value))
-const todayIso = toISODate(now)
+const isCurrentWeek = computed(() => toISODate(weekStart(now.value)) === toISODate(start.value))
+/** 计划日唯一口径：计划条目里真实排了训练的那几天；报告与圆点共用。 */
+const plannedDates = computed(() => {
+  const isoDays = days.value.map(toISODate)
+  return plannedDatesOf([...store.planHistory, ...store.plans], isoDays[0], isoDays[6])
+})
 
 const rangeLabel = computed(() => {
   const a = days.value[0]
   const b = days.value[6]
   return `${a.getMonth() + 1}.${a.getDate()} — ${b.getMonth() + 1}.${b.getDate()}`
 })
-const weekNo = computed(() => {
-  const t = new Date(Date.UTC(start.value.getFullYear(), start.value.getMonth(), start.value.getDate()))
-  const day = t.getUTCDay() || 7
-  t.setUTCDate(t.getUTCDate() + 4 - day)
-  const yearStart = new Date(Date.UTC(t.getUTCFullYear(), 0, 1))
-  return Math.ceil(((t.getTime() - yearStart.getTime()) / 86400000 + 1) / 7)
-})
+const weekNo = computed(() => isoWeekNumber(start.value))
 
 type ReportView = WeeklyReport & {
   completionRate: number | null
@@ -230,9 +227,7 @@ watch(
 const report = computed<ReportView>(() => {
   if (remoteReport.value) return remoteReport.value
   // 计划日取计划条目：与 /reports/weekly 同口径，联网与离线不会给出两个覆盖率
-  const isoDays = days.value.map(toISODate)
-  const plannedDates = plannedDatesOf([...store.planHistory, ...store.plans], isoDays[0], isoDays[6])
-  return buildWeeklyReport(store.sessions, store.meals, refDate.value, { plannedDates })
+  return buildWeeklyReport(store.sessions, store.meals, refDate.value, { plannedDates: plannedDates.value })
 })
 const sessions = computed(() => {
   const iso = days.value.map(toISODate)
@@ -291,7 +286,7 @@ const dayStates = computed<DayState[]>(() =>
     const loads = ofDay.map(loadOf)
     const load =
       ofDay.length && loads.every(l => l !== null) ? loads.reduce<number>((sum, l) => sum + (l ?? 0), 0) : null
-    return { iso, load, hasSession: ofDay.length > 0, planned: [1, 3, 5].includes(d.getDay()) }
+    return { iso, load, hasSession: ofDay.length > 0, planned: plannedDates.value.includes(iso) }
   })
 )
 
@@ -307,11 +302,11 @@ function barClass(day: DayState, i: number) {
   return {
     zero: day.load === null && !day.hasSession,
     hatch: day.load === null && day.hasSession,
-    today: dayStates.value[i].iso === todayIso && day.load === null
+    today: dayStates.value[i].iso === today.value && day.load === null
   }
 }
 
-const isToday = (day: DayState) => day.iso === todayIso
+const isToday = (day: DayState) => day.iso === today.value
 
 const categoryRows = computed(() =>
   FOOD_CATEGORIES.slice(0, 8).map(name => {
@@ -343,7 +338,7 @@ function shiftWeek(step: number) {
 }
 
 function goToday() {
-  refDate.value = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  refDate.value = new Date(now.value.getFullYear(), now.value.getMonth(), now.value.getDate())
 }
 </script>
 

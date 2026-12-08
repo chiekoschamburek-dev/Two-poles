@@ -135,19 +135,19 @@ import {
   readDayFacts,
   type BridgeTarget
 } from '@/services/bridgeRules'
-import { shortDate, toISODate } from '@/utils/time'
+import { isoWeekNumber, shortDate } from '@/utils/time'
+import { useToday } from '@/composables/useToday'
 
 type Pole = 'movement' | 'nutrition'
 
 const store = useAppStore()
 const route = useRoute()
 const router = useRouter()
-const now = new Date()
-const today = toISODate(now)
-const dateLabel = shortDate(now)
+const { now, today } = useToday()
+const dateLabel = computed(() => shortDate(now.value))
 
-const todayFacts = computed(() => readDayFacts(store.sessions, store.meals, today))
-const weekFacts = computed(() => buildWeekFacts(store.sessions, store.meals, now))
+const todayFacts = computed(() => readDayFacts(store.sessions, store.meals, today.value))
+const weekFacts = computed(() => buildWeekFacts(store.sessions, store.meals, now.value))
 const signals = computed(() => buildBridgeSignals(todayFacts.value, weekFacts.value))
 
 const active = ref<Pole>('movement')
@@ -187,13 +187,7 @@ const peekNote = computed(() => {
     : `覆盖 ${todayFacts.value.coverage.length}/8 类 · 八类齐`
 })
 
-const weekNo = computed(() => {
-  const t = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()))
-  const day = t.getUTCDay() || 7
-  t.setUTCDate(t.getUTCDate() + 4 - day)
-  const yearStart = new Date(Date.UTC(t.getUTCFullYear(), 0, 1))
-  return Math.ceil(((t.getTime() - yearStart.getTime()) / 86400000 + 1) / 7)
-})
+const weekNo = computed(() => isoWeekNumber(now.value))
 
 function flash(pole: Pole) {
   linked.value = pole

@@ -28,13 +28,14 @@
 
     <WeekReport v-if="active === 'week'" />
     <RollingWeeksReport v-else-if="active === 'four-weeks'" />
-    <MonthReport v-else-if="active === 'month'" :initial-month="monthTarget" />
+    <MonthReport v-else-if="active === 'month'" :key="monthTarget ?? 'current'" :initial-month="monthTarget" />
     <LongTermReport v-else-if="active === 'long-term'" @open-month="openMonth" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import PageHeader from '@/components/common/PageHeader.vue'
 import WeekReport from './WeekReport.vue'
 import RollingWeeksReport from './RollingWeeksReport.vue'
@@ -43,25 +44,59 @@ import LongTermReport from './LongTermReport.vue'
 
 type ReportWindow = 'week' | 'four-weeks' | 'month' | 'long-term'
 
+const WINDOWS: readonly ReportWindow[] = ['week', 'four-weeks', 'month', 'long-term']
 const tabs: { id: ReportWindow; label: string }[] = [
   { id: 'week', label: '本周' },
   { id: 'four-weeks', label: '近四周' },
   { id: 'month', label: '本月' },
   { id: 'long-term', label: '长期' }
 ]
-const active = ref<ReportWindow>('week')
-const monthTarget = ref<string | null>(null)
+
+const route = useRoute()
+const router = useRouter()
+
+function windowFromQuery(): ReportWindow {
+  const value = String(route.query.window ?? '')
+  return WINDOWS.includes(value as ReportWindow) ? (value as ReportWindow) : 'week'
+}
+function monthFromQuery(): string | null {
+  const value = route.query.month
+  return typeof value === 'string' && /^\d{4}-\d{2}$/.test(value) ? value : null
+}
+
+// 时间窗写进 URL：刷新、分享、从长期图点进某个月都能复现，不再回到“本周”。
+const active = ref<ReportWindow>(windowFromQuery())
+const monthTarget = ref<string | null>(monthFromQuery())
+
+function syncQuery() {
+  const query: Record<string, string | string[] | null | undefined> = { ...route.query, window: active.value }
+  if (active.value === 'month' && monthTarget.value) query.month = monthTarget.value
+  else delete query.month
+  void router.replace({ query })
+}
 
 function selectTab(id: ReportWindow) {
   // 手动点“本月”回到当前月；从长期图点月份时由 openMonth 指定目标月
   if (id === 'month') monthTarget.value = null
   active.value = id
+  syncQuery()
 }
 
 function openMonth(month: string) {
   monthTarget.value = month
   active.value = 'month'
+  syncQuery()
 }
+
+watch(
+  () => route.query,
+  () => {
+    const next = windowFromQuery()
+    if (next !== active.value) active.value = next
+    const month = monthFromQuery()
+    if (month !== monthTarget.value) monthTarget.value = month
+  }
+)
 </script>
 
 <style scoped>

@@ -1,7 +1,7 @@
 <template>
   <Teleport to="body">
     <div v-if="open" class="scrim" @click.self="close">
-      <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="draft-title">
+      <div ref="panelRef" class="dlg" role="dialog" aria-modal="true" aria-labelledby="draft-title" tabindex="-1">
         <header class="dlg-head">
           <div>
             <span class="micro">AI 排课 · {{ modelLabel }}</span>
@@ -303,10 +303,13 @@ import type { FeedbackFields } from '@/services/planFeedback'
 import { activeExercises, findExercise } from '@/services/exercises'
 import { weekDates, weekStart } from '@/services/weekRules'
 import { toISODate } from '@/utils/time'
+import { useModalA11y } from '@/composables/useModalA11y'
 
 const store = useAppStore()
 const state = computed(() => store.planDraftState)
 const open = computed(() => state.value.status !== 'idle')
+const panelRef = ref<HTMLElement | null>(null)
+useModalA11y({ open, panel: panelRef, onClose: () => close() })
 
 /** 本地副本：用户改完再确认，取消不污染 store */
 const local = ref<PlanDraft | null>(null)
