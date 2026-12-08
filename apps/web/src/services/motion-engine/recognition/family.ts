@@ -12,6 +12,17 @@ import type { RecognitionFeatures } from './features'
 
 export type MotionFamily = 'strength' | 'locomotion' | 'isometric' | 'other' | 'unknown'
 
+/**
+ * 平板支撑的躯干角口径。识别层与测量层都从这里取数：
+ * - minFrame：单帧算不算“有支撑”；
+ * - minMean：整段均值算不算平板，也用于 confident。
+ * 两处曾经各写 50/55/60 三个数字，导致“已识别为平板”和“保持区间不足”同时出现。
+ */
+export const PLANK_TRUNK_DEG = {
+  minFrame: 50,
+  minMean: 55
+} as const
+
 export const FAMILY_THRESHOLDS = {
   /** 左右膝角相关低于该值才可能是交替步态 */
   locomotionMaxSync: 0.35,
@@ -22,7 +33,7 @@ export const FAMILY_THRESHOLDS = {
   /** 静态保持：膝/髋幅度、髋高变化上限与持续时长 */
   isometricMaxKneeRange: 14,
   isometricMaxHipDrop: 0.22,
-  isometricMinTrunk: 55,
+  isometricMinTrunk: PLANK_TRUNK_DEG.minMean,
   isometricMinDurationSec: 3,
   isometricMinSupportRatio: 0.5,
   /** 力量动作最小行程 */

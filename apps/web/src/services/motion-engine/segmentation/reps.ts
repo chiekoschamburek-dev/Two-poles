@@ -34,7 +34,8 @@ export interface AdaptiveRepSegmentation {
   amplitude: number
   /** 噪声基线（MAD），用于判断幅度是否真的可测 */
   noise: number
-  smoothed: number[]
+  /** 平滑后的主信号；缺测帧用 null，不用 NaN（NaN 会让下游 mean/min 静默变 NaN） */
+  smoothed: (number | null)[]
   intervals: RepInterval[]
   count: number
   partials: PartialRepetition[]
@@ -319,7 +320,7 @@ export function segmentRepsAdaptive(
     bottom: 0,
     amplitude: 0,
     noise: 0,
-    smoothed: smoothed.map(value => value ?? NaN),
+    smoothed,
     intervals: [],
     count: 0,
     partials: [],
@@ -394,7 +395,7 @@ export function segmentRepsAdaptive(
     bottom: round2(bottom),
     amplitude: round2(amplitude),
     noise: round2(mad),
-    smoothed: smoothed.map(value => value ?? NaN),
+    smoothed,
     intervals: trustedIntervals,
     count,
     partials,

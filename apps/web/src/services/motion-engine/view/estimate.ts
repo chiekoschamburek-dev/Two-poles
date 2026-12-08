@@ -185,13 +185,18 @@ function observabilityFor(category: EngineView, reliability: number): Record<str
   }
 }
 
-/** 逐区间视角：按 2s 窗口给每段定类，同一类别相邻段合并 */
-function buildSegments(upright: FrameMetrics[], durationMs: number): ViewSegment[] {
+/**
+ * 逐区间视角：按 2s 窗口给每段定类，同一类别相邻段合并。
+ * 窗口必须从首帧时间起算：精扫区间的 timeMs 是绝对时间（可能从 8s 开始），
+ * 从 0 起算会把整段证据压进一个窗口，其余窗口全 unknown。
+ */
+function buildSegments(upright: FrameMetrics[], originMs: number, durationMs: number): ViewSegment[] {
   const windowMs = VIEW_THRESHOLDS.segmentWindowMs
   const segments: ViewSegment[] = []
   if (durationMs <= 0) return segments
-  for (let start = 0; start < durationMs; start += windowMs) {
-    const end = Math.min(durationMs, start + windowMs)
+  const endOfRange = originMs + durationMs
+  for (let start = originMs; start < endOfRange; start += windowMs) {
+    const end = Math.min(endOfRange, start + windowMs)
     const rows = upright.filter(frame => frame.timeMs >= start && frame.timeMs < end)
     let category: EngineView = 'unknown'
     let reliability = 0
@@ -298,7 +303,7 @@ export function estimateView(frames: MotionFrame[], fps: number, options: ViewEs
     yawDeg: yawFromRatio(ratioMedian),
     reliability,
     temporalStability,
-    segments: buildSegments(upright, durationMs),
+    segments: buildSegments(upright, frames[0]?.timeMs ?? 0, durationMs),
     observability: observabilityFor(category, reliability),
     evidence
   }

@@ -8,7 +8,7 @@
 // - 跑步 vs 步行：步频只用于给出建议，具体动作由用户确认。
 
 import { extractRecognitionFeatures, type RecognitionFeatures } from './features'
-import { decideFamily, type MotionFamily } from './family'
+import { decideFamily, PLANK_TRUNK_DEG, type MotionFamily } from './family'
 
 export interface ActionCandidate {
   action: string
@@ -219,7 +219,7 @@ export function recognizeAction(
       { action: 'plank', family: 'isometric', score: round2(decision.scores.isometric), margin: null }
     ])
     action = 'plank'
-    confident = features.durationSec >= 3 && (features.trunkMean ?? 0) >= 60
+    confident = features.durationSec >= 3 && (features.trunkMean ?? 0) >= PLANK_TRUNK_DEG.minMean
   } else {
     action = 'unknown'
     confident = false

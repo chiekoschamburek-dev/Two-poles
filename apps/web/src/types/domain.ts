@@ -209,6 +209,8 @@ export interface RepMeasurementQuality {
   timingObservable: boolean
   /** 有原始数值但证据不够的指标。缺失值仍以 null 表示。 */
   withheld: RepMeasurement[]
+  /** 测量口径的补充说明，例如底部关键帧不可靠时改用了哪一帧。 */
+  notes?: string[]
 }
 
 export interface SquatRepPhases {

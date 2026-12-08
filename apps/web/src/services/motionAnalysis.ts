@@ -37,6 +37,7 @@ import {
   suggestedViewFromEstimate,
   viewToAnalysisView
 } from '@/services/motion-engine/view/estimate'
+import { PLANK_TRUNK_DEG } from '@/services/motion-engine/recognition/family'
 import { ACTION_CONFIDENCE, recognizeAction } from '@/services/motion-engine/recognition/actions'
 import {
   segmentRepsAdaptive,
@@ -611,7 +612,8 @@ export function analyzeRep(
     primaryCoverage: Math.round(primaryCoverage * 1000) / 1000,
     hasSampleGap,
     timingObservable: false,
-    withheld: []
+    withheld: [],
+    notes: []
   }
   const measure = (name: RepMeasurement, value: number | null, supported: boolean): number | null => {
     if (value === null || !Number.isFinite(value)) return null
@@ -622,7 +624,7 @@ export function analyzeRep(
   let bottomFrame: MotionFrame | null = null
   let bottomAngle: number | null = null
   let bottomVisible = false
-  if (squat) {
+  if (squat && squat.phases.bottomMs !== null) {
     bottomFrame = frames.find(frame => frame.timeMs === squat.phases.bottomMs) ?? null
     if (bottomFrame) {
       const reading = jointAngle(bottomFrame, joint, fixedSide)
@@ -630,6 +632,9 @@ export function analyzeRep(
       bottomVisible = measuredAngle(reading)
     }
   } else {
+    // 深蹲底部被遮挡时 phases.bottomMs 为 null；退回逐帧扫描最接近最低角的可见帧，
+    // 至少给出这一次的深度与幅度，而不是“计了数但所有测量都是空”。
+    if (squat) quality.notes?.push('底部关键帧不可靠，已改用区间内最低角度的可见帧')
     for (const [i, frame] of repFrames.entries()) {
       const sample = samples[i]
       const { angle } = sample
@@ -957,8 +962,8 @@ export function holdMeasurementSide(frame: MotionFrame): 'left' | 'right' {
 }
 
 export const HOLD_SEGMENT_THRESHOLDS = {
-  /** 躯干与竖直方向夹角；站立准备约 0°，平板接近 90° */
-  minTrunkAngle: 50,
+  /** 躯干与竖直方向夹角；站立准备约 0°，平板接近 90°。与识别层共用同一口径。 */
+  minTrunkAngle: PLANK_TRUNK_DEG.minFrame,
   /** 膝盖基本伸直；屈膝准备位不算支撑 */
   minKneeAngle: 140,
   /** 肩-髋-踝不能折成锐角；允许一定程度的塌腰 */

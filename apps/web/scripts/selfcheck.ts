@@ -138,6 +138,7 @@ import {
   measureJointAngle,
   ruleRequirementFailure,
   applyRecurrenceGate,
+  HOLD_SEGMENT_THRESHOLDS,
   type MotionFrame,
   type MotionFrameSeries,
   type RepAnalysis
@@ -151,6 +152,7 @@ import {
   poseInputSize
 } from '@/services/analysisRuntime'
 import { rulesFor } from '@/services/motionRules'
+import { PLANK_TRUNK_DEG } from '@/services/motion-engine/recognition/family'
 import {
   MOTION_TEMPLATES,
   findingsTemplates,
@@ -6128,6 +6130,25 @@ ok(
   JSON.stringify(mixedEstimate.segments)
 )
 
+// 精扫区间可能从 8 秒开始：窗口必须按首帧绝对时间切，不能从 0 起算。
+const offsetSegmentFrames = mixedSegmentFrames.map(frame => ({ ...frame, timeMs: frame.timeMs + 8000 }))
+const offsetEstimate = estimateView(offsetSegmentFrames, 15)
+ok(
+  '逐区间视角按首帧时间起算',
+  offsetEstimate.segments.length > 0 &&
+    Math.abs(offsetEstimate.segments[0].startMs - offsetSegmentFrames[0].timeMs) < 0.001 &&
+    Math.abs(offsetEstimate.segments.at(-1)!.endMs - offsetSegmentFrames.at(-1)!.timeMs) < 0.001,
+  JSON.stringify(offsetEstimate.segments)
+)
+
+// 平板支撑的躯干角只能有一处口径：单帧支撑与均值判定都从 PLANK_TRUNK_DEG 取。
+ok(
+  '平板支撑躯干阈值只有一处来源',
+  HOLD_SEGMENT_THRESHOLDS.minTrunkAngle === PLANK_TRUNK_DEG.minFrame &&
+    PLANK_TRUNK_DEG.minMean >= PLANK_TRUNK_DEG.minFrame,
+  JSON.stringify({ hold: HOLD_SEGMENT_THRESHOLDS.minTrunkAngle, ...PLANK_TRUNK_DEG })
+)
+
 const obliquePrecheck = precheckMotion({ fps: 15, frames: obliqueViewFrames })
 ok(
   '斜侧是合法视角，不再被预检拒绝',
@@ -6556,7 +6577,7 @@ ok(
     evidenceResult.evidence.view?.category === 'side',
   JSON.stringify(evidenceResult.evidence)
 )
-ok('引擎版本为 V2 口径', MOTION_ENGINE_VERSION === 'motion-engine-v2.10')
+ok('引擎版本为 V2 口径', MOTION_ENGINE_VERSION === 'motion-engine-v2.11')
 const holeEvidence = compactEvidence(
   {
     ...evidenceResult.evidence!,
