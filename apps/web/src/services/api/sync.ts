@@ -1,5 +1,5 @@
 import { request } from './http'
-import type { Meal, MotionAnalysis, Plan, PrivacySettings, TrainingSession, UserProfile } from '@/types/domain'
+import type { Meal, MotionAnalysis, Plan, PrivacySettings, TrainingSession, UserProfile, WeighIn } from '@/types/domain'
 import type { RemoteAdjustmentResolution } from './adjustments'
 
 export interface DeletedRecord {
@@ -12,6 +12,7 @@ export interface SyncHasMore {
   meals: boolean
   analyses: boolean
   plans: boolean
+  weighIns: boolean
   adjustmentResolutions: boolean
 }
 
@@ -25,6 +26,8 @@ export interface RemoteSyncSnapshot {
   meals: Meal[]
   plans: Plan[]
   analyses: MotionAnalysis[]
+  /** 体重记录；旧服务端不返回，视为空 */
+  weighIns?: WeighIn[]
   /** 已处理的调整建议；缺省视为空，旧服务端不会返回这一项 */
   adjustmentResolutions?: RemoteAdjustmentResolution[]
   deleted: {
@@ -32,6 +35,7 @@ export interface RemoteSyncSnapshot {
     meals: DeletedRecord[]
     plans: DeletedRecord[]
     analyses: DeletedRecord[]
+    weighIns?: DeletedRecord[]
   }
   /** 分页标记；旧服务端不返回，按“没有更多”处理 */
   hasMore?: Partial<SyncHasMore>
@@ -79,6 +83,7 @@ export async function pullAll(since?: string): Promise<RemoteSyncSnapshot> {
     meals: new Set<string>(),
     analyses: new Set<string>(),
     plans: new Set<string>(),
+    weighIns: new Set<string>(),
     adjustmentResolutions: new Set<string>()
   }
   for (let page = 0; page < MAX_PAGES; page += 1) {
@@ -90,6 +95,7 @@ export async function pullAll(since?: string): Promise<RemoteSyncSnapshot> {
         meals: [],
         analyses: [],
         plans: [],
+        weighIns: [],
         adjustmentResolutions: []
       }
     }
@@ -97,6 +103,7 @@ export async function pullAll(since?: string): Promise<RemoteSyncSnapshot> {
     appendUnique(merged.meals, chunk.meals ?? [], seen.meals)
     appendUnique(merged.analyses, chunk.analyses ?? [], seen.analyses)
     appendUnique(merged.plans, chunk.plans ?? [], seen.plans)
+    appendUnique(merged.weighIns!, chunk.weighIns ?? [], seen.weighIns)
     appendUnique(merged.adjustmentResolutions!, chunk.adjustmentResolutions ?? [], seen.adjustmentResolutions)
     merged.serverTime = chunk.serverTime
     merged.dataVersion = chunk.dataVersion ?? merged.dataVersion

@@ -102,6 +102,14 @@ export function createReportsRoutes(api) {
             user.id
           )
       const plans = planPage.rows.map((row) => planJson(row, readItems(db, 'plan_items', 'plan_id', row.id)))
+      const weightPage = since
+        ? page(
+            `SELECT * FROM body_metrics
+             WHERE user_id = ? AND updated_at > ?
+             ORDER BY date ASC`,
+            user.id, since
+          )
+        : page('SELECT * FROM body_metrics WHERE user_id = ? ORDER BY date ASC', user.id)
       const resolutionPage = since
         ? page(
             `SELECT * FROM adjustment_resolutions
@@ -120,9 +128,10 @@ export function createReportsRoutes(api) {
             sessions: sessionRows.filter((row) => row.deleted_at).map((row) => ({ id: row.id, clientId: row.client_id })),
             meals: mealRows.filter((row) => row.deleted_at).map((row) => ({ id: row.id, clientId: row.client_id })),
             plans: [],
-            analyses: analysisRows.filter((row) => row.deleted_at).map((row) => ({ id: row.id, clientId: row.client_id }))
+            analyses: analysisRows.filter((row) => row.deleted_at).map((row) => ({ id: row.id, clientId: row.client_id })),
+            weighIns: weightPage.rows.filter((row) => row.deleted_at).map((row) => ({ id: row.id, clientId: row.client_id }))
           }
-        : { sessions: [], meals: [], plans: [], analyses: [] }
+        : { sessions: [], meals: [], plans: [], analyses: [], weighIns: [] }
       db.prepare(`
         INSERT INTO sync_state (user_id, last_sync_at) VALUES (?, ?)
         ON CONFLICT(user_id) DO UPDATE SET last_sync_at = excluded.last_sync_at
@@ -136,6 +145,18 @@ export function createReportsRoutes(api) {
         meals: mealRows.filter((row) => !row.deleted_at).map((row) => mealJson(row, readItems(db, 'meal_items', 'meal_record_id', row.id))),
         analyses: analysisRows.filter((row) => !row.deleted_at).map(analysisJson),
         plans,
+        weighIns: weightPage.rows.filter((row) => !row.deleted_at).map((row) => ({
+          id: row.id,
+          serverId: row.id,
+          clientId: row.client_id,
+          userId: row.user_id,
+          date: row.date,
+          weightKg: row.weight_kg,
+          bodyFatPct: row.body_fat_pct ?? undefined,
+          note: row.note ?? undefined,
+          createdAt: row.created_at,
+          updatedAt: row.updated_at
+        })),
         adjustmentResolutions: resolutionPage.rows.map((row) => ({
           key: row.resolution_key,
           status: row.status,
@@ -147,6 +168,7 @@ export function createReportsRoutes(api) {
           meals: mealPage.hasMore,
           analyses: analysisPage.hasMore,
           plans: planPage.hasMore,
+          weighIns: weightPage.hasMore,
           adjustmentResolutions: resolutionPage.hasMore
         }
       })

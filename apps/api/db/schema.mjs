@@ -57,6 +57,8 @@ CREATE INDEX IF NOT EXISTS idx_sessions_user_updated ON training_sessions(user_i
 CREATE INDEX IF NOT EXISTS idx_meals_user_updated ON meal_records(user_id, updated_at);
 CREATE INDEX IF NOT EXISTS idx_motion_analyses_user_updated ON motion_analyses(user_id, updated_at);
 CREATE INDEX IF NOT EXISTS idx_plans_user_updated ON plans(user_id, updated_at);
+CREATE INDEX IF NOT EXISTS idx_body_metrics_user_date ON body_metrics(user_id, date);
+CREATE INDEX IF NOT EXISTS idx_body_metrics_user_updated ON body_metrics(user_id, updated_at);
 `
 
 export const SCHEMA = `
@@ -148,6 +150,22 @@ CREATE TABLE IF NOT EXISTS training_sessions (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   deleted_at TEXT,
+  UNIQUE (user_id, client_id)
+);
+
+CREATE TABLE IF NOT EXISTS body_metrics (
+  id TEXT PRIMARY KEY,
+  client_id TEXT NOT NULL,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  date TEXT NOT NULL,
+  weight_kg REAL NOT NULL CHECK(weight_kg >= 20 AND weight_kg <= 400),
+  body_fat_pct REAL CHECK(body_fat_pct IS NULL OR (body_fat_pct >= 3 AND body_fat_pct <= 70)),
+  note TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  deleted_at TEXT,
+  -- 一天一条：同一天再次录入是修正，不是新记录
+  UNIQUE (user_id, date),
   UNIQUE (user_id, client_id)
 );
 

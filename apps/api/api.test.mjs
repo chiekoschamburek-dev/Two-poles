@@ -1328,7 +1328,7 @@ test('sync 首次全量支持分页，且不把历史墓碑塞给新设备', asy
   assert.ok([200, 204].includes(removed.status))
   const fresh = await request('/sync', { token: tombToken })
   assert.equal(fresh.body.sessions.length, 1)
-  assert.deepEqual(fresh.body.deleted, { sessions: [], meals: [], plans: [], analyses: [] })
+  assert.deepEqual(fresh.body.deleted, { sessions: [], meals: [], plans: [], analyses: [], weighIns: [] })
 })
 
 test('墓碑超过保留期会被硬删，避免历史快照无限增长', async () => {
@@ -1404,6 +1404,59 @@ test('软删除会同时更新 updated_at，增量同步才能带回墓碑', asy
     '删除必须出现在增量同步的墓碑里'
   )
   assert.equal(incremental.body.sessions.length, 0)
+})
+
+test('体重一天一条，同一天再次提交是修正', async () => {
+  const account = await request('/auth/device', { method: 'POST', token: '', cookie: '' })
+  const token = account.body.accessToken
+  const first = await request('/body-metrics', {
+    method: 'POST',
+    token,
+    body: { date: '2026-02-01', weightKg: 70.4, clientId: 'w-day', bodyFatPct: 18 }
+  })
+  assert.equal(first.status, 201)
+  assert.equal(first.body.weighIn.weightKg, 70.4)
+  // 同一天换一个 clientId 再提交：按 date upsert，仍然是同一条
+  const second = await request('/body-metrics', {
+    method: 'POST',
+    token,
+    body: { date: '2026-02-01', weightKg: 69.8, clientId: 'w-day-2' }
+  })
+  assert.equal(second.status, 200)
+  assert.equal(second.body.weighIn.weightKg, 69.8)
+  assert.equal(second.body.weighIn.bodyFatPct, undefined, '未提交的体脂率被清空')
+
+  const list = await request('/body-metrics', { token })
+  assert.equal(list.body.weighIns.length, 1)
+  const since = (await request('/sync', { token })).body.serverTime
+  await new Promise(resolve => setTimeout(resolve, 10))
+  const removed = await request(`/body-metrics/${second.body.weighIn.id}`, { method: 'DELETE', token })
+  assert.equal(removed.status, 204)
+
+  const incremental = await request(`/sync?since=${encodeURIComponent(since)}`, { token })
+  assert.deepEqual(incremental.body.deleted.weighIns.map(item => item.clientId), ['w-day'])
+  assert.equal(incremental.body.weighIns.length, 0)
+  const after = await request('/body-metrics', { token })
+  assert.equal(after.body.weighIns.length, 0)
+})
+
+test('体重数值越界被拒绝', async () => {
+  const account = await request('/auth/device', { method: 'POST', token: '', cookie: '' })
+  const token = account.body.accessToken
+  const tooHeavy = await request('/body-metrics', {
+    method: 'POST',
+    token,
+    body: { date: '2026-02-02', weightKg: 700, clientId: 'w-bad' }
+  })
+  assert.equal(tooHeavy.status, 400)
+  const badFat = await request('/body-metrics', {
+    method: 'POST',
+    token,
+    body: { date: '2026-02-03', weightKg: 70, bodyFatPct: 90, clientId: 'w-fat' }
+  })
+  assert.equal(badFat.status, 400)
+  const noDate = await request('/body-metrics', { method: 'POST', token, body: { weightKg: 70, clientId: 'w-date' } })
+  assert.equal(noDate.status, 400)
 })
 
 test.after(async () => {

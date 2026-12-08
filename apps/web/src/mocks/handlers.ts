@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw'
 import type { AuthUser } from '@/services/api/auth'
 import type { RemoteSyncSnapshot } from '@/services/api/sync'
-import type { Meal, MotionAnalysis, Plan, PrivacySettings, TrainingSession, UserProfile } from '@/types/domain'
+import type { Meal, MotionAnalysis, Plan, PrivacySettings, TrainingSession, UserProfile, WeighIn } from '@/types/domain'
 import { buildWeeklyReport, plannedDatesOf } from '@/services/weekRules'
 
 /** 仅供开发联调的单账号内存适配器；测试和浏览器使用同一份 v1 契约。 */
@@ -16,6 +16,7 @@ export function createMockApi() {
     sessions: [] as TrainingSession[],
     meals: [] as Meal[],
     analyses: [] as MotionAnalysis[],
+    weighIns: [] as WeighIn[],
     plans: [] as Plan[],
     /** 已处理的调整建议：跨设备共享，按 updatedAt 判胜 */
     resolutions: [] as { key: string; status: 'accepted' | 'dismissed'; updatedAt: string }[],
@@ -23,7 +24,8 @@ export function createMockApi() {
       sessions: [] as { id: string; clientId?: string }[],
       meals: [] as { id: string; clientId?: string }[],
       plans: [],
-      analyses: [] as { id: string; clientId?: string }[]
+      analyses: [] as { id: string; clientId?: string }[],
+      weighIns: [] as { id: string; clientId?: string }[]
     },
     idempotency: new Map<string, unknown>(),
     adjustments: new Map<
@@ -112,10 +114,45 @@ export function createMockApi() {
           meals: state.meals,
           analyses: state.analyses,
           plans: state.plans,
+          weighIns: state.weighIns,
           adjustmentResolutions: state.resolutions,
           deleted: state.deleted
         }
         return HttpResponse.json(snapshot)
+      }
+      if (path === '/body-metrics' && method === 'POST') {
+        const date = typeof body.date === 'string' ? body.date : ''
+        if (!date) return error(400, 'validation_failed', '体重记录缺少日期')
+        const weight = Number(body.weightKg)
+        if (!Number.isFinite(weight) || weight < 20 || weight > 400) {
+          return error(400, 'validation_failed', '体重必须在 20–400 kg 之间')
+        }
+        // 一天一条：同一天再次提交是修正
+        const existing = state.weighIns.find(item => item.date === date)
+        if (existing) {
+          Object.assign(existing, { ...body, id: existing.id, updatedAt: stamp() })
+          return HttpResponse.json({ weighIn: existing })
+        }
+        const item = {
+          ...body,
+          id: crypto.randomUUID(),
+          clientId: body.clientId ?? body.id,
+          userId: user.id,
+          updatedAt: stamp()
+        }
+        state.weighIns.push(item as never)
+        return HttpResponse.json({ weighIn: item }, { status: 201 })
+      }
+      if (path === '/body-metrics' && method === 'GET') {
+        return HttpResponse.json({ weighIns: state.weighIns })
+      }
+      if (path.startsWith('/body-metrics/') && method === 'DELETE') {
+        const id = decodeURIComponent(path.split('/')[2] ?? '')
+        const index = state.weighIns.findIndex(item => item.id === id || item.clientId === id)
+        if (index < 0) return error(404, 'not_found', '体重记录不存在')
+        const [removed] = state.weighIns.splice(index, 1)
+        if (removed) state.deleted.weighIns.push({ id: removed.id, clientId: removed.clientId })
+        return new HttpResponse(null, { status: 204 })
       }
       for (const resource of ['sessions', 'meals', 'analyses'] as const) {
         if (path === `/${resource}` && method === 'GET') return HttpResponse.json({ [resource]: state[resource] })

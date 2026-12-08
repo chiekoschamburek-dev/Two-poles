@@ -32,6 +32,7 @@ import { createAccountRoutes } from './routes/account.mjs'
 import { createSessionsRoutes } from './routes/sessions.mjs'
 import { createAnalysesRoutes } from './routes/analyses.mjs'
 import { createMealsRoutes } from './routes/meals.mjs'
+import { createBodyMetricsRoutes } from './routes/bodyMetrics.mjs'
 import { createPlansRoutes } from './routes/plans.mjs'
 import { createReportsRoutes } from './routes/reports.mjs'
 import { createExportRoutes } from './routes/export.mjs'
@@ -728,6 +729,7 @@ function wipeUser(db, userId, deleteUser) {
     db.prepare('DELETE FROM meal_records WHERE user_id = ?').run(userId)
     db.prepare('DELETE FROM training_sessions WHERE user_id = ?').run(userId)
     db.prepare('DELETE FROM motion_analyses WHERE user_id = ?').run(userId)
+    db.prepare('DELETE FROM body_metrics WHERE user_id = ?').run(userId)
     db.prepare('DELETE FROM plan_adjustments WHERE user_id = ?').run(userId)
     db.prepare('DELETE FROM adjustment_resolutions WHERE user_id = ?').run(userId)
     db.prepare('DELETE FROM plans WHERE user_id = ?').run(userId)
@@ -1184,6 +1186,7 @@ export function createApiServer(options = {}) {
     createSessionsRoutes(api),
     createAnalysesRoutes(api),
     createMealsRoutes(api),
+    createBodyMetricsRoutes(api),
     createPlansRoutes(api),
     createReportsRoutes(api),
     createExportRoutes(api),

@@ -1182,6 +1182,7 @@ function conflictLabel(kind: string): string {
   if (kind === 'meal') return '餐食记录'
   if (kind === 'plan') return '计划版本'
   if (kind === 'analysis') return '分析记录'
+  if (kind === 'weighIn') return '体重记录'
   if (kind === 'adjustment') return '调整建议'
   return '档案'
 }

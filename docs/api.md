@@ -64,7 +64,8 @@ PowerShell 使用 `$env:VITE_API_BASE_URL='same-origin'` 后再运行 `npm run d
 - `GET/POST /meals`、`PATCH/DELETE /meals/:id`、`GET /meals/:id/thumb`（缩略图单独取）
 - `GET /plans/current`、`POST /plans`、`POST /plans/adjustments`（body 带 planId，也支持 `/plans/:id/adjustments`）、`POST /plans/adjustments/:id/accept`
 - `GET /reports/weekly`
-- `GET /sync?since=`
+- `GET /sync?since=&limit=&offset=`（增量带墓碑；首次全量分页，`hasMore` 标明还有没有下一页）
+- `GET/POST /body-metrics`、`DELETE /body-metrics/:id`（体重一天一条，同一天再次 POST 按 date 修正，不新增行）
 - `GET/PUT /settings/privacy`
 - `PUT /adjustment-resolutions`（body：`{ key, status, updatedAt }`；按 updatedAt 做 last-write-wins，重复同一时间戳是幂等的）
 - `GET/POST /export`、`GET /export/:id`、`GET /export/:id/download`

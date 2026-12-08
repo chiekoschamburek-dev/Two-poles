@@ -585,6 +585,37 @@ test('冲突记录可以另存为新记录重新上传', async () => {
   clearOutbox()
 })
 
+test('体重记录会入队并在同步后标记为已同步', async () => {
+  await deviceLogin()
+  const store = useAppStore()
+  const saved = store.addWeighIn({ date: '2026-11-06', weightKg: 68.4 })
+  assert.ok(saved, '体重应写入本机')
+  assert.ok(
+    listOutbox().some(op => op.clientId === saved!.clientId),
+    '体重应进入 outbox'
+  )
+  await syncNow()
+  const local = store.weighIns.find(item => item.date === '2026-11-06')
+  assert.ok(local?.serverId, '同步后应带上 serverId')
+  assert.equal(local?._sync, 'synced')
+
+  // 同一天再记一次：服务端按 date upsert，本机也只保留一条
+  store.addWeighIn({ date: '2026-11-06', weightKg: 67.9 })
+  await syncNow()
+  assert.equal(store.weighIns.filter(item => item.date === '2026-11-06').length, 1)
+  assert.equal(store.weighIns.find(item => item.date === '2026-11-06')?.weightKg, 67.9)
+
+  // 删除后增量同步带回墓碑
+  const target = store.weighIns.find(item => item.date === '2026-11-06')!
+  store.removeWeighIn(target.id)
+  await syncNow()
+  assert.equal(
+    store.weighIns.some(item => item.date === '2026-11-06'),
+    false
+  )
+  clearOutbox()
+})
+
 test('冲突记录点重试会重新入队，不会停在 conflict', () => {
   const store = useAppStore()
   const local = store.addMeal({

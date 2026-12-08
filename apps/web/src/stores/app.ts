@@ -364,6 +364,7 @@ export const useAppStore = defineStore('app', () => {
         findings: item.findings.map(finding => ({ ...finding })),
         metrics: item.metrics.map(metric => ({ ...metric }))
       })),
+      weighIns: allWeighIns.value.filter(needs).map(item => ({ ...item })),
       // 建议处理记录：首次同步全量补传，之后只传本次同步窗口里更新过的。
       // 服务端按 updatedAt 做 LWW，重复上传同一条是幂等的，不会被误判成新改动。
       adjustmentResolutions: Object.entries(adjustmentResolutions.value)
@@ -392,6 +393,8 @@ export const useAppStore = defineStore('app', () => {
       for (const item of allMeals.value)
         if (!item.userId || item.userId === 'demo-user' || item.userId === previousId) item.userId = remote.id
       for (const item of allAnalyses.value)
+        if (!item.userId || item.userId === 'demo-user' || item.userId === previousId) item.userId = remote.id
+      for (const item of allWeighIns.value)
         if (!item.userId || item.userId === 'demo-user' || item.userId === previousId) item.userId = remote.id
       for (const item of [...allPlans.value, ...allPlanHistory.value])
         if (!item.userId || item.userId === 'demo-user' || item.userId === previousId) item.userId = remote.id
@@ -426,6 +429,20 @@ export const useAppStore = defineStore('app', () => {
     persistState()
   }
 
+  function markWeighInSynced(clientId: string, remote: WeighIn, pending: boolean) {
+    const local = allWeighIns.value.find(
+      item => (item.clientId ?? item.id) === clientId || item.id === clientId || item.serverId === remote.id
+    )
+    if (!local) return
+    local.serverId = remote.serverId ?? remote.id
+    // 服务端按 date upsert：同一天两条在本机也合并成一条，避免出现重复行
+    const duplicate = allWeighIns.value.find(item => item !== local && item.date === local.date)
+    if (duplicate) allWeighIns.value = allWeighIns.value.filter(item => item !== duplicate)
+    if (!pending) local.updatedAt = remote.updatedAt ?? local.updatedAt
+    local._sync = pending ? 'pending' : 'synced'
+    persistState()
+  }
+
   function markPlanSynced(clientId: string, remote: Plan, pending: boolean) {
     const local = [...allPlans.value, ...allPlanHistory.value].find(
       item => (item.clientId ?? item.id) === clientId || item.id === clientId || item.serverId === remote.id
@@ -452,7 +469,7 @@ export const useAppStore = defineStore('app', () => {
   }
 
   function markConflict(
-    kind: 'session' | 'meal' | 'analysis' | 'plan' | 'adjustment' | 'profile',
+    kind: 'session' | 'meal' | 'analysis' | 'plan' | 'adjustment' | 'profile' | 'weighIn',
     clientId: string,
     _message: string
   ) {
@@ -469,6 +486,9 @@ export const useAppStore = defineStore('app', () => {
       if (local) local._sync = 'conflict'
     } else if (kind === 'analysis') {
       const local = allAnalyses.value.find(item => (item.clientId ?? item.id) === clientId || item.id === clientId)
+      if (local) local._sync = 'conflict'
+    } else if (kind === 'weighIn') {
+      const local = allWeighIns.value.find(item => (item.clientId ?? item.id) === clientId || item.id === clientId)
       if (local) local._sync = 'conflict'
     } else if (kind === 'plan') {
       const local = [...allPlans.value, ...allPlanHistory.value].find(
@@ -497,8 +517,8 @@ export const useAppStore = defineStore('app', () => {
         op => op.kind === `${kind}.delete` && (op.clientId === remote.clientId || op.clientId === remote.id)
       )
     const keepDeleted = (
-      kind: 'session' | 'meal' | 'analysis',
-      item: TrainingSession | Meal | MotionAnalysis,
+      kind: 'session' | 'meal' | 'analysis' | 'weighIn',
+      item: TrainingSession | Meal | MotionAnalysis | WeighIn,
       keys: Set<string>
     ) => {
       if (![item.id, item.serverId ?? '', item.clientId ?? ''].some(key => keys.has(key))) return true
@@ -609,6 +629,46 @@ export const useAppStore = defineStore('app', () => {
       }
     }
 
+    // 体重：服务端一天一条，本机也按 date 合并，避免同一天出现两行
+    const deletedWeighIns = deletedKeys(snapshot.deleted?.weighIns ?? [])
+    if (deletedWeighIns.size) {
+      allWeighIns.value = allWeighIns.value.filter(item => keepDeleted('weighIn', item, deletedWeighIns))
+    }
+    for (const remote of snapshot.weighIns ?? []) {
+      if (deleting('weighIn', remote)) continue
+      const local = allWeighIns.value.find(
+        item =>
+          (item.clientId ?? item.id) === (remote.clientId ?? remote.id) ||
+          item.serverId === remote.id ||
+          item.id === remote.id ||
+          item.date === remote.date
+      )
+      if (local && (local._sync === 'pending' || local._sync === 'conflict')) {
+        local.serverId = remote.serverId ?? remote.id
+        continue
+      }
+      if (local) {
+        Object.assign(local, remote, {
+          id: local.id,
+          clientId: local.clientId ?? remote.clientId,
+          serverId: remote.serverId ?? remote.id,
+          _sync: 'synced'
+        })
+      } else {
+        allWeighIns.value.push({ ...remote, _sync: 'synced' })
+      }
+    }
+    // 同一天可能同时存在本机的旧行与远端的行：本机待上传的优先，否则优先已有 serverId 的
+    const rank = (item: WeighIn) => (item._sync === 'pending' || item._sync === 'conflict' ? 2 : item.serverId ? 1 : 0)
+    const byDate = new Map<string, WeighIn>()
+    for (const item of allWeighIns.value) {
+      const current = byDate.get(item.date)
+      if (!current || rank(item) > rank(current)) byDate.set(item.date, item)
+    }
+    if (byDate.size !== allWeighIns.value.length) {
+      allWeighIns.value = allWeighIns.value.filter(item => byDate.get(item.date) === item)
+    }
+
     // 「已处理调整建议」按 updatedAt 取较新的一条：
     // 两台设备都可能对同一条建议点过，不能让后拉到的记录盖掉本机刚做的选择。
     if (Array.isArray(snapshot.adjustmentResolutions) && snapshot.adjustmentResolutions.length) {
@@ -686,6 +746,7 @@ export const useAppStore = defineStore('app', () => {
       markMealSynced,
       markPlanSynced,
       markAnalysisSynced,
+      markWeighInSynced,
       markAdjustmentResolved,
       markConflict,
       resetLocalData: resetLocalDataForCurrentAccount,
@@ -723,6 +784,7 @@ export const useAppStore = defineStore('app', () => {
     for (const item of allSessions.value) adopt(item)
     for (const item of allMeals.value) adopt(item)
     for (const item of allAnalyses.value) adopt(item)
+    for (const item of allWeighIns.value) adopt(item)
     if (moved) {
       persistState()
       refreshPending()
@@ -748,7 +810,9 @@ export const useAppStore = defineStore('app', () => {
     const keptMeals = allMeals.value.filter(item => !isForeign(item) && isLocalOnly(item))
     const keptAnalyses = allAnalyses.value.filter(item => !isForeign(item) && isLocalOnly(item))
     const keptPlans = [...allPlans.value, ...allPlanHistory.value].filter(item => !isForeign(item) && isLocalOnly(item))
-    const preserved = keptSessions.length + keptMeals.length + keptAnalyses.length + keptPlans.length
+    const keptWeighIns = allWeighIns.value.filter(item => !isForeign(item) && isLocalOnly(item))
+    const preserved =
+      keptSessions.length + keptMeals.length + keptAnalyses.length + keptPlans.length + keptWeighIns.length
     if (preserved) {
       writeResetBackup({
         at: new Date().toISOString(),
@@ -763,6 +827,7 @@ export const useAppStore = defineStore('app', () => {
       for (const item of keptMeals) addConflict('meal', keyOf(item), message)
       for (const item of keptAnalyses) addConflict('analysis', keyOf(item), message)
       for (const item of keptPlans) addConflict('plan', keyOf(item), message)
+      for (const item of keptWeighIns) addConflict('weighIn', keyOf(item), message)
     }
     const removedMeals = allMeals.value.filter(item => !isForeign(item) && !isLocalOnly(item))
     const removedAnalyses = allAnalyses.value.filter(item => !isForeign(item) && !isLocalOnly(item))
@@ -788,6 +853,7 @@ export const useAppStore = defineStore('app', () => {
     allAnalyses.value = allAnalyses.value.filter(keep)
     allPlans.value = allPlans.value.filter(keep)
     allPlanHistory.value = allPlanHistory.value.filter(keep)
+    allWeighIns.value = allWeighIns.value.filter(keep)
     if (allProfile.value && !isForeign({ userId: allProfile.value.id })) allProfile.value = null
     privacy.value = {
       cameraEnabled: true,
@@ -823,7 +889,7 @@ export const useAppStore = defineStore('app', () => {
    * 冲突记录重新排队。409 冲突在 addConflict 时已经把 outbox 项删掉，
    * 只清冲突列表会让记录永远停在 _sync='conflict'，重试按钮必须先把它标回 pending。
    */
-  function retryConflictRecord(kind: 'session' | 'meal' | 'analysis', clientId: string): boolean {
+  function retryConflictRecord(kind: 'session' | 'meal' | 'analysis' | 'weighIn', clientId: string): boolean {
     const matches = (item: { clientId?: string; id: string }) => (item.clientId ?? item.id) === clientId
     if (kind === 'session') {
       const item = allSessions.value.find(matches)
@@ -833,6 +899,10 @@ export const useAppStore = defineStore('app', () => {
       const item = allMeals.value.find(matches)
       if (!item) return false
       queueMealSync(item)
+    } else if (kind === 'weighIn') {
+      const item = allWeighIns.value.find(matches)
+      if (!item) return false
+      queueWeighInSync(item)
     } else {
       const item = allAnalyses.value.find(matches)
       if (!item) return false
@@ -847,7 +917,7 @@ export const useAppStore = defineStore('app', () => {
    * 冲突记录换个 clientId 重新创建：用于“服务端已删除/拒绝”的冲突。
    * 服务端不允许用已删除的 clientId 复活，换号重发是唯一能把本机内容送上去的路径。
    */
-  function resaveConflictRecord(kind: 'session' | 'meal' | 'analysis', clientId: string): boolean {
+  function resaveConflictRecord(kind: 'session' | 'meal' | 'analysis' | 'weighIn', clientId: string): boolean {
     const matches = (item: { clientId?: string; id: string }) => (item.clientId ?? item.id) === clientId
     if (kind === 'session') {
       const target = allSessions.value.find(matches)
@@ -863,6 +933,13 @@ export const useAppStore = defineStore('app', () => {
       delete target.serverId
       target._sync = 'pending'
       queueMealCreate(target)
+    } else if (kind === 'weighIn') {
+      const target = allWeighIns.value.find(matches)
+      if (!target) return false
+      target.clientId = newId()
+      delete target.serverId
+      target._sync = 'pending'
+      queueWeighInSync(target)
     } else {
       const target = allAnalyses.value.find(matches)
       if (!target) return false
@@ -961,6 +1038,22 @@ export const useAppStore = defineStore('app', () => {
       ...meal,
       items: meal.items.map(item => ({ ...item }))
     })
+  }
+
+  /** 体重：服务端按 date upsert，所以新建与改值都走同一条 create */
+  function queueWeighInSync(entry: WeighIn) {
+    if (!syncState.apiEnabled || !syncState.user) return true
+    if (belongsToOtherAccount(entry)) return true
+    entry.clientId = entry.clientId ?? entry.id
+    entry.updatedAt = new Date().toISOString()
+    entry._sync = 'pending'
+    return enqueueSync('weighIn.create', entry.clientId, { ...entry })
+  }
+
+  function queueWeighInDelete(entry: WeighIn) {
+    if (!syncState.apiEnabled || !syncState.user) return true
+    if (belongsToOtherAccount(entry)) return true
+    return enqueueSync('weighIn.delete', entry.clientId ?? entry.id, { ...entry })
   }
 
   function queuePlanSync(plan: Plan) {
@@ -2018,7 +2111,9 @@ export const useAppStore = defineStore('app', () => {
       existing.bodyFatPct = bodyFatPct
       existing.note = note
       existing.updatedAt = now
+      queueWeighInSync(existing)
       persistState()
+      refreshPending()
       return existing
     }
     const entry: WeighIn = {
@@ -2032,15 +2127,19 @@ export const useAppStore = defineStore('app', () => {
       clientId: newId()
     }
     allWeighIns.value.push(entry)
+    queueWeighInSync(entry)
     persistState()
+    refreshPending()
     return entry
   }
 
   function removeWeighIn(id: string) {
     const index = allWeighIns.value.findIndex(item => item.id === id)
     if (index < 0) return
-    allWeighIns.value.splice(index, 1)
+    const [removed] = allWeighIns.value.splice(index, 1)
+    if (removed) queueWeighInDelete(removed)
     persistState()
+    refreshPending()
   }
 
   function addAnalysis(record: MotionAnalysis) {

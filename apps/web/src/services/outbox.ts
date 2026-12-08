@@ -9,6 +9,8 @@ export type OutboxKind =
   | 'meal.create'
   | 'meal.update'
   | 'meal.delete'
+  | 'weighIn.create'
+  | 'weighIn.delete'
   | 'plan.create'
   | 'plan.adjustment'
   | 'adjustment.resolve'

@@ -8,7 +8,8 @@ import type {
   PrivacySettings,
   SessionFeedback,
   TrainingSession,
-  UserProfile
+  UserProfile,
+  WeighIn
 } from '@/types/domain'
 import { ApiError, apiEnabled, clearAccessToken, getDataVersion, setDataVersion } from './api/http'
 import * as authApi from './api/auth'
@@ -18,6 +19,7 @@ import * as sessionsApi from './api/sessions'
 import * as mealsApi from './api/meals'
 import * as plansApi from './api/plans'
 import * as analysesApi from './api/analyses'
+import * as bodyMetricsApi from './api/bodyMetrics'
 import * as adjustmentsApi from './api/adjustments'
 import * as settingsApi from './api/settings'
 import * as remoteSync from './api/sync'
@@ -51,7 +53,7 @@ export type SyncStatus = 'local' | 'idle' | 'syncing' | 'offline' | 'error' | 'u
 
 export interface SyncConflict {
   id: string
-  kind: 'session' | 'meal' | 'analysis' | 'plan' | 'adjustment' | 'profile'
+  kind: 'session' | 'meal' | 'analysis' | 'plan' | 'adjustment' | 'profile' | 'weighIn'
   clientId: string
   message: string
   at: string
@@ -65,6 +67,7 @@ export interface UploadBatch {
   meals: Meal[]
   plans: Plan[]
   analyses?: MotionAnalysis[]
+  weighIns?: WeighIn[]
   /** 待上报的「已处理调整建议」；缺省视为没有 */
   adjustmentResolutions?: { key: string; status: AdjustmentResolutionStatus; updatedAt: string }[]
 }
@@ -78,13 +81,14 @@ export interface SyncHandlers {
   markMealSynced: (clientId: string, meal: Meal, pending: boolean) => void
   markPlanSynced: (clientId: string, plan: Plan, pending: boolean) => void
   markAnalysisSynced?: (clientId: string, analysis: MotionAnalysis, pending: boolean) => void
+  markWeighInSynced?: (clientId: string, entry: WeighIn, pending: boolean) => void
   /** 服务端回写了「已处理调整建议」的胜出结果，本机按它覆盖 */
   markAdjustmentResolved?: (resolution: RemoteAdjustmentResolution) => void
   /** 服务端数据纪元变大（其它设备清了账号数据）时，清掉本机当前账号的副本 */
   resetLocalData?: () => void
   markConflict: (kind: SyncConflict['kind'], clientId: string, message: string) => void
   /** 冲突里的记录重新排队（409 已经把 outbox 项删掉，光靠 retryConflict 找不到 op） */
-  retryRecord?: (kind: 'session' | 'meal' | 'analysis', clientId: string) => boolean
+  retryRecord?: (kind: 'session' | 'meal' | 'analysis' | 'weighIn', clientId: string) => boolean
 }
 
 export const syncState = reactive({
@@ -154,7 +158,13 @@ export function retryConflict(conflict: SyncConflict) {
   }
   // 409 冲突会把 outbox 项删掉，只清列表会让记录永远停在 _sync='conflict'。
   // 没有旧 op 可重排时，让 store 把记录重新标成 pending 并入队。
-  if (!requeued && (conflict.kind === 'session' || conflict.kind === 'meal' || conflict.kind === 'analysis')) {
+  if (
+    !requeued &&
+    (conflict.kind === 'session' ||
+      conflict.kind === 'meal' ||
+      conflict.kind === 'analysis' ||
+      conflict.kind === 'weighIn')
+  ) {
     if (!handlers?.retryRecord?.(conflict.kind, conflict.clientId)) return
   }
   clearConflict(conflict.id)
@@ -364,6 +374,7 @@ class DeferredSyncError extends Error {}
 function conflictKind(op: OutboxOp): SyncConflict['kind'] {
   if (op.kind.startsWith('session')) return 'session'
   if (op.kind.startsWith('meal')) return 'meal'
+  if (op.kind.startsWith('weighIn')) return 'weighIn'
   if (op.kind.startsWith('analysis')) return 'analysis'
   if (op.kind.startsWith('plan')) return 'plan'
   if (op.kind.startsWith('adjustment')) return 'adjustment'
@@ -428,6 +439,19 @@ async function executeOp(op: OutboxOp): Promise<void> {
     case 'analysis.delete': {
       try {
         await analysesApi.remove(op.payload as MotionAnalysis)
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 404) throw error
+      }
+      return
+    }
+    case 'weighIn.create': {
+      const remote = await bodyMetricsApi.save(op.payload as WeighIn)
+      handlers?.markWeighInSynced?.(op.clientId, remote, hasNewer())
+      return
+    }
+    case 'weighIn.delete': {
+      try {
+        await bodyMetricsApi.remove(op.payload as WeighIn)
       } catch (error) {
         if (!(error instanceof ApiError) || error.status !== 404) throw error
       }
@@ -600,6 +624,11 @@ function pushLocal(firstSync: boolean) {
     const id = analysis.clientId ?? analysis.id
     if (has('analysis.', id)) continue
     enqueue(analysis.serverId ? 'analysis.update' : 'analysis.create', id, analysis, userId)
+  }
+  for (const weighIn of batch.weighIns ?? []) {
+    const id = weighIn.clientId ?? weighIn.id
+    // 服务端按 date upsert，不区分新建/更新
+    if (!has('weighIn.', id)) enqueue('weighIn.create', id, weighIn, userId)
   }
   for (const resolution of batch.adjustmentResolutions ?? []) {
     if (has('adjustment.', resolution.key)) continue
