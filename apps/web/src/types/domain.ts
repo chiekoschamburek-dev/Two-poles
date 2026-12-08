@@ -570,6 +570,21 @@ export interface AdjustmentResolutionEntry {
  */
 export type AdjustmentResolutions = Record<string, AdjustmentResolutionEntry>
 
+/** 补剂提醒：本机先写，按账号归属；不进云同步，随 JSON 备份一起导出 */
+export interface SupplementReminder {
+  id: string
+  userId?: string
+  name: string
+  /** 剂量或备注，例如「1 粒」「5 g」 */
+  dosage: string
+  /** 每日提醒时间，HH:mm，已排序去重 */
+  times: string[]
+  enabled: boolean
+  createdAt: string
+  updatedAt: string
+  _sync?: SyncState
+}
+
 // === Body metrics ===
 
 /**

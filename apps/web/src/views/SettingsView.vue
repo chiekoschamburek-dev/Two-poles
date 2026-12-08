@@ -921,6 +921,7 @@ const payload = computed(() => ({
   // 关键帧只在本机 IndexedDB，导出只带结构化结果
   analyses: store.analyses,
   weighIns: store.weighIns,
+  supplements: store.supplements,
   unitGrams: store.unitGrams
 }))
 const sizeKb = computed(() => Math.max(1, Math.round(new Blob([JSON.stringify(payload.value)]).size / 1024)))
@@ -1324,6 +1325,7 @@ function confirmImport() {
         planHistory: store.planHistory,
         analyses: store.analyses,
         weighIns: store.weighIns,
+        supplements: store.supplements,
         unitGrams: store.unitGrams
       },
       preview.payload,

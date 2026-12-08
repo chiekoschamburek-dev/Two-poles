@@ -16,6 +16,7 @@ import type {
   TrainingSession,
   SessionFeedback,
   WeighIn,
+  SupplementReminder,
   PrivacySettings,
   SpeechSettings,
   PlanItem,
@@ -105,6 +106,7 @@ export const useAppStore = defineStore('app', () => {
   const allMeals = ref<Meal[]>([])
   const allAnalyses = ref<MotionAnalysis[]>([])
   const allWeighIns = ref<WeighIn[]>([])
+  const allSupplements = ref<SupplementReminder[]>([])
   const privacy = ref<PrivacySettings>({
     cameraEnabled: true,
     exportFormat: 'json',
@@ -185,6 +187,16 @@ export const useAppStore = defineStore('app', () => {
     allMeals.value = Array.isArray(data.meals) ? data.meals : []
     allAnalyses.value = Array.isArray(data.analyses) ? data.analyses : []
     allWeighIns.value = Array.isArray(data.weighIns) ? data.weighIns : []
+    allSupplements.value = Array.isArray(data.supplements)
+      ? data.supplements.filter(
+          item =>
+            item &&
+            typeof item.name === 'string' &&
+            item.name.trim() !== '' &&
+            Array.isArray(item.times) &&
+            item.times.length > 0
+        )
+      : []
     if (data.privacy) privacy.value = { ...privacy.value, ...data.privacy }
     if (data.speech && typeof data.speech.enabled === 'boolean') {
       speech.value = {
@@ -236,6 +248,7 @@ export const useAppStore = defineStore('app', () => {
       meals: allMeals.value,
       analyses: allAnalyses.value,
       weighIns: allWeighIns.value,
+      supplements: allSupplements.value,
       privacy: privacy.value,
       speech: speech.value,
       collapsed: collapsedCards.value,
@@ -292,6 +305,8 @@ export const useAppStore = defineStore('app', () => {
       .slice()
       .sort((a, b) => b.date.localeCompare(a.date))
   )
+  /** 补剂提醒：按账号过滤，换号后不展示上一个账号的提醒 */
+  const supplements = computed(() => allSupplements.value.filter(item => !belongsToOtherAccount(item)))
   const plans = computed(() => allPlans.value.filter(item => !belongsToOtherAccount(item)))
   const planHistory = computed(() => allPlanHistory.value.filter(item => !belongsToOtherAccount(item)))
 
@@ -305,7 +320,8 @@ export const useAppStore = defineStore('app', () => {
       allSessions.value.filter(item => belongsToOtherAccount(item)).length +
       allMeals.value.filter(item => belongsToOtherAccount(item)).length +
       allAnalyses.value.filter(item => belongsToOtherAccount(item)).length +
-      allWeighIns.value.filter(item => belongsToOtherAccount(item)).length
+      allWeighIns.value.filter(item => belongsToOtherAccount(item)).length +
+      allSupplements.value.filter(item => belongsToOtherAccount(item)).length
     )
   })
 
@@ -395,6 +411,8 @@ export const useAppStore = defineStore('app', () => {
       for (const item of allAnalyses.value)
         if (!item.userId || item.userId === 'demo-user' || item.userId === previousId) item.userId = remote.id
       for (const item of allWeighIns.value)
+        if (!item.userId || item.userId === 'demo-user' || item.userId === previousId) item.userId = remote.id
+      for (const item of allSupplements.value)
         if (!item.userId || item.userId === 'demo-user' || item.userId === previousId) item.userId = remote.id
       for (const item of [...allPlans.value, ...allPlanHistory.value])
         if (!item.userId || item.userId === 'demo-user' || item.userId === previousId) item.userId = remote.id
@@ -785,6 +803,7 @@ export const useAppStore = defineStore('app', () => {
     for (const item of allMeals.value) adopt(item)
     for (const item of allAnalyses.value) adopt(item)
     for (const item of allWeighIns.value) adopt(item)
+    for (const item of allSupplements.value) adopt(item)
     if (moved) {
       persistState()
       refreshPending()
@@ -854,6 +873,7 @@ export const useAppStore = defineStore('app', () => {
     allPlans.value = allPlans.value.filter(keep)
     allPlanHistory.value = allPlanHistory.value.filter(keep)
     allWeighIns.value = allWeighIns.value.filter(keep)
+    allSupplements.value = allSupplements.value.filter(keep)
     if (allProfile.value && !isForeign({ userId: allProfile.value.id })) allProfile.value = null
     privacy.value = {
       cameraEnabled: true,
@@ -2061,6 +2081,7 @@ export const useAppStore = defineStore('app', () => {
     planHistory: Plan[]
     analyses: MotionAnalysis[]
     weighIns: WeighIn[]
+    supplements?: SupplementReminder[]
     unitGrams: Record<string, number>
   }) {
     const me = currentUserId()
@@ -2078,9 +2099,21 @@ export const useAppStore = defineStore('app', () => {
     allPlanHistory.value = next.planHistory.map(item => adopt({ ...item, items: item.items.map(row => ({ ...row })) }))
     allAnalyses.value = next.analyses.map(item => adopt({ ...item }))
     allWeighIns.value = next.weighIns.map(item => adopt({ ...item }))
+    // 备份里可能没有补剂（旧文件）：有就整体替换，没有就保留本机
+    if (next.supplements) allSupplements.value = next.supplements.map(item => adopt({ ...item }))
     unitGrams.value = { ...next.unitGrams }
     persistState()
     refreshPending()
+  }
+
+  /**
+   * 补剂提醒的唯一写入口：提醒调度器与设置页都走这里，
+   * 保证数据只有一份（存 twopoles.v1.supplements，随备份一起导出）。
+   */
+  function writeSupplements(next: SupplementReminder[]) {
+    const me = currentUserId()
+    allSupplements.value = next.map(item => ({ ...item, userId: item.userId ?? me }))
+    persistState()
   }
 
   function addWeighIn(input: {
@@ -2185,6 +2218,7 @@ export const useAppStore = defineStore('app', () => {
     allMeals.value = []
     allAnalyses.value = []
     allWeighIns.value = []
+    allSupplements.value = []
     allPlans.value = []
     allPlanHistory.value = []
     privacy.value = {
@@ -2235,6 +2269,7 @@ export const useAppStore = defineStore('app', () => {
     mealPhotoIds,
     analyses,
     weighIns,
+    supplements,
     privacy,
     speech,
     toasts,
@@ -2284,6 +2319,7 @@ export const useAppStore = defineStore('app', () => {
     addAnalysis,
     addWeighIn,
     removeWeighIn,
+    writeSupplements,
     applyBackup,
     removeAnalysis,
     linkAnalysisToSession,

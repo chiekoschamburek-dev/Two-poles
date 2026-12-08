@@ -1,7 +1,9 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import { LocalNotifications, type Channel, type LocalNotificationSchema } from '@capacitor/local-notifications'
 import { newId } from '@/utils/id'
+import { useAppStore } from '@/stores/app'
+import type { SupplementReminder } from '@/types/domain'
 
 const isNative = Capacitor.isNativePlatform()
 const isAndroid = Capacitor.getPlatform() === 'android'
@@ -105,17 +107,8 @@ async function ensureChannel(): Promise<Channel | undefined> {
   return channel
 }
 
-export interface SupplementReminder {
-  id: string
-  name: string
-  /** 剂量或备注，例如「1 粒」「5 g」 */
-  dosage: string
-  /** 每日提醒时间，HH:mm，已排序去重 */
-  times: string[]
-  enabled: boolean
-  createdAt: string
-  updatedAt: string
-}
+// 类型定义移到 types/domain，数据也由 store 持有；这里为兼容旧引用再导出一次
+export type { SupplementReminder }
 
 export type SupplementPermission = NotificationPermission | 'unsupported'
 
@@ -128,11 +121,10 @@ export interface SupplementReminderPayload {
 
 type ReminderDelivery = (payload: SupplementReminderPayload) => void
 
-const STORAGE_KEY = 'twopoles.v1.supplements'
 const FIRED_KEY = 'twopoles.v1.supplementFired'
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/
 
-const reminders = ref<SupplementReminder[]>([])
+const reminders = computed<SupplementReminder[]>(() => useAppStore().supplements)
 const permission = ref<SupplementPermission>(readPermission())
 const hydrated = ref(false)
 
@@ -177,43 +169,16 @@ function normalizeTimes(input: unknown): string[] {
   return [...new Set(times)].sort()
 }
 
-function normalizeReminder(raw: unknown): SupplementReminder | null {
-  if (!raw || typeof raw !== 'object') return null
-  const value = raw as Record<string, unknown>
-  const name = typeof value.name === 'string' ? value.name.trim().slice(0, 30) : ''
-  const times = normalizeTimes(value.times)
-  if (!name || !times.length) return null
-  return {
-    id: typeof value.id === 'string' && value.id ? value.id : newId(),
-    name,
-    dosage: typeof value.dosage === 'string' ? value.dosage.trim().slice(0, 40) : '',
-    times,
-    enabled: value.enabled !== false,
-    createdAt: typeof value.createdAt === 'string' ? value.createdAt : new Date().toISOString(),
-    updatedAt: typeof value.updatedAt === 'string' ? value.updatedAt : new Date().toISOString()
-  }
-}
-
 function hydrate() {
   if (hydrated.value) return
   hydrated.value = true
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return
-    const parsed = JSON.parse(raw)
-    if (!Array.isArray(parsed)) return
-    reminders.value = parsed.map(normalizeReminder).filter((reminder): reminder is SupplementReminder => !!reminder)
-  } catch {
-    // 本地数据损坏时以空列表启动，不阻塞页面
-  }
+  // 数据由 store 持有（twopoles.v1.supplements）；这里不再单独读一份，
+  // 否则清除数据或导入备份后，调度器还拿着旧的内存副本。
 }
 
-function persist() {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(reminders.value))
-  } catch {
-    // 本机存储不可用时提醒只在本次会话有效
-  }
+function persist(next?: SupplementReminder[]) {
+  // 唯一写入点：store 负责落盘、按账号归属与随备份导出
+  useAppStore().writeSupplements((next ?? reminders.value).map(item => ({ ...item })))
   void syncNativeSchedule()
 }
 
@@ -432,8 +397,7 @@ function addReminder(input: { name: string; dosage?: string; times: string[] }):
     createdAt: now,
     updatedAt: now
   }
-  reminders.value = [reminder, ...reminders.value]
-  persist()
+  persist([reminder, ...reminders.value])
   return reminder
 }
 
@@ -454,23 +418,22 @@ function updateReminder(
     times,
     updatedAt: new Date().toISOString()
   }
-  reminders.value = reminders.value.map(reminder => (reminder.id === id ? updated : reminder))
-  persist()
+  persist(reminders.value.map(reminder => (reminder.id === id ? updated : reminder)))
   return updated
 }
 
 function toggleReminder(id: string) {
   hydrate()
-  reminders.value = reminders.value.map(reminder =>
-    reminder.id === id ? { ...reminder, enabled: !reminder.enabled, updatedAt: new Date().toISOString() } : reminder
+  persist(
+    reminders.value.map(reminder =>
+      reminder.id === id ? { ...reminder, enabled: !reminder.enabled, updatedAt: new Date().toISOString() } : reminder
+    )
   )
-  persist()
 }
 
 function removeReminder(id: string) {
   hydrate()
-  reminders.value = reminders.value.filter(reminder => reminder.id !== id)
-  persist()
+  persist(reminders.value.filter(reminder => reminder.id !== id))
 }
 
 function dateKey(date: Date): string {

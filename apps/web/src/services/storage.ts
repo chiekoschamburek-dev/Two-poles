@@ -9,7 +9,8 @@ import type {
   ThemePreference,
   TrainingSession,
   UserProfile,
-  WeighIn
+  WeighIn,
+  SupplementReminder
 } from '@/types/domain'
 
 export interface StoredState {
@@ -30,6 +31,8 @@ export interface StoredState {
   analyses?: MotionAnalysis[]
   /** 体重/体成分记录；同一天一条 */
   weighIns?: WeighIn[]
+  /** 补剂提醒；按账号归属，只存本机 */
+  supplements?: SupplementReminder[]
 }
 
 export interface SyncMeta {
@@ -62,6 +65,7 @@ const KEYS = {
   adjustmentResolutions: 'twopoles.v1.adjustmentResolutions',
   analyses: 'twopoles.v1.analyses',
   weighIns: 'twopoles.v1.weighIns',
+  supplements: 'twopoles.v1.supplements',
   syncMeta: 'twopoles.v1.syncMeta',
   syncOwner: 'twopoles.v1.syncOwner',
   dataVersions: 'twopoles.v1.dataVersions',
@@ -250,7 +254,8 @@ export function loadStoredState(): StoredState {
       unitGrams: readJson<Record<string, number>>(KEYS.unitGrams, {}),
       adjustmentResolutions: normalizeAdjustmentResolutions(readJson<unknown>(KEYS.adjustmentResolutions, {})),
       analyses: readJson<MotionAnalysis[]>(KEYS.analyses, []),
-      weighIns: readJson<WeighIn[]>(KEYS.weighIns, [])
+      weighIns: readJson<WeighIn[]>(KEYS.weighIns, []),
+      supplements: readJson<SupplementReminder[]>(KEYS.supplements, [])
     },
     lastMode
   )
@@ -284,7 +289,8 @@ export function saveStoredState(state: StoredState, options: { removeLegacy?: bo
     [KEYS.unitGrams, state.unitGrams ?? {}],
     [KEYS.adjustmentResolutions, state.adjustmentResolutions ?? {}],
     [KEYS.analyses, state.analyses ?? []],
-    [KEYS.weighIns, state.weighIns ?? []]
+    [KEYS.weighIns, state.weighIns ?? []],
+    [KEYS.supplements, state.supplements ?? []]
   ]
   const store = storage()
   // 先留一份原值：localStorage 没有事务，写到一半配额不足会留下“训练记录进去了、

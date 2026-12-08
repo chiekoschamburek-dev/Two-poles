@@ -7600,6 +7600,40 @@ ok('损坏的日志按空处理', listErrors().length === 0)
 clearErrors()
 ok('清空后没有残留', listErrors().length === 0)
 
+// 补剂入模型：随备份导出与导入，缺 id 的旧文件也能补上。
+const backupWithSupplements = parseBackup(
+  JSON.stringify({
+    ...backupSample,
+    supplements: [
+      { id: 'sup-1', name: '鱼油', dosage: '1 粒', times: ['19:00'], enabled: true },
+      { name: '无 id 也接受', times: ['08:00'] }
+    ]
+  })
+)
+ok('补剂随备份解析', backupWithSupplements.ok && backupWithSupplements.summary?.supplements === 1)
+ok('补剂缺 id 的记录被丢弃并计数', backupWithSupplements.dropped >= 1)
+ok(
+  '补剂参与合并去重',
+  mergeBackup(
+    {
+      profile: null,
+      sessions: [],
+      meals: [],
+      plans: [],
+      planHistory: [],
+      analyses: [],
+      weighIns: [],
+      supplements: [
+        { id: 'sup-1', name: '本机鱼油', dosage: '', times: ['19:00'], enabled: true, createdAt: '', updatedAt: '' }
+      ],
+      unitGrams: {}
+    },
+    backupWithSupplements.payload!,
+    'merge'
+  ).incoming.supplements.length === 1,
+  '本机已有的补剂不被备份覆盖'
+)
+
 // 动作分析回流：只降不升、只认正式关注项、不自动改计划。
 const f3Plan = {
   id: 'f3-plan',

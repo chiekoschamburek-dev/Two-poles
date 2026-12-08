@@ -1,6 +1,14 @@
 // 备份导入：把导出的 JSON 读回来。解析与合并都在这里做成纯函数，
 // 便于在没有 DOM 的环境里断言；组件只负责选文件、预览与确认。
-import type { Meal, MotionAnalysis, Plan, TrainingSession, UserProfile, WeighIn } from '@/types/domain'
+import type {
+  Meal,
+  MotionAnalysis,
+  Plan,
+  SupplementReminder,
+  TrainingSession,
+  UserProfile,
+  WeighIn
+} from '@/types/domain'
 
 export interface BackupPayload {
   exportedAt?: string
@@ -12,6 +20,7 @@ export interface BackupPayload {
   planHistory: Plan[]
   analyses: MotionAnalysis[]
   weighIns: WeighIn[]
+  supplements?: SupplementReminder[]
   unitGrams: Record<string, number>
 }
 
@@ -23,6 +32,7 @@ export interface BackupSummary {
   planHistory: number
   analyses: number
   weighIns: number
+  supplements: number
   unitGrams: number
 }
 
@@ -84,6 +94,7 @@ export function parseBackup(text: string): BackupParseResult {
   const planHistory = keepRecords<Plan>(raw.planHistory, ['weekStartDate', 'reason'])
   const analyses = keepRecords<MotionAnalysis>(raw.analyses, ['date', 'action'])
   const weighIns = keepRecords<WeighIn>(raw.weighIns, ['date'])
+  const supplements = keepRecords<SupplementReminder>(raw.supplements, ['name'])
   const profile =
     isObject(raw.profile) && typeof raw.profile.age === 'number' ? (raw.profile as unknown as UserProfile) : null
   const unitGrams: Record<string, number> = {}
@@ -100,6 +111,7 @@ export function parseBackup(text: string): BackupParseResult {
     planHistory: planHistory.rows.length,
     analyses: analyses.rows.length,
     weighIns: weighIns.rows.length,
+    supplements: supplements.rows.length,
     unitGrams: Object.keys(unitGrams).length
   }
   const total = Object.values(summary)
@@ -109,7 +121,13 @@ export function parseBackup(text: string): BackupParseResult {
     return { ok: false, error: '文件里没有可导入的档案或记录', dropped: 0, exportedAt: null }
   }
   const dropped =
-    sessions.dropped + meals.dropped + plans.dropped + planHistory.dropped + analyses.dropped + weighIns.dropped
+    sessions.dropped +
+    meals.dropped +
+    plans.dropped +
+    planHistory.dropped +
+    analyses.dropped +
+    weighIns.dropped +
+    supplements.dropped
   return {
     ok: true,
     payload: {
@@ -122,6 +140,7 @@ export function parseBackup(text: string): BackupParseResult {
       planHistory: planHistory.rows,
       analyses: analyses.rows,
       weighIns: weighIns.rows,
+      supplements: supplements.rows,
       unitGrams
     },
     summary,
@@ -142,6 +161,7 @@ export interface MergeResult {
     planHistory: Plan[]
     analyses: MotionAnalysis[]
     weighIns: WeighIn[]
+    supplements: SupplementReminder[]
     unitGrams: Record<string, number>
   }
   /** merge 模式下因已存在而跳过的条数 */
@@ -161,6 +181,8 @@ export function mergeBackup(
     planHistory: Plan[]
     analyses: MotionAnalysis[]
     weighIns: WeighIn[]
+    /** 旧版本调用方可能没有这一项；缺省按空处理 */
+    supplements?: SupplementReminder[]
     unitGrams: Record<string, number>
   },
   payload: BackupPayload,
@@ -176,6 +198,7 @@ export function mergeBackup(
         planHistory: payload.planHistory,
         analyses: payload.analyses,
         weighIns: payload.weighIns,
+        supplements: payload.supplements ?? [],
         unitGrams: payload.unitGrams
       },
       skipped: 0
@@ -206,6 +229,7 @@ export function mergeBackup(
       planHistory: add(current.planHistory, payload.planHistory),
       analyses: add(current.analyses, payload.analyses),
       weighIns: add(current.weighIns, payload.weighIns),
+      supplements: add(current.supplements ?? [], payload.supplements ?? []),
       unitGrams: { ...payload.unitGrams, ...current.unitGrams }
     },
     skipped
