@@ -603,6 +603,23 @@
         </template>
         <p v-if="importError" class="error" role="alert">{{ importError }}</p>
       </div>
+
+      <div class="error-log">
+        <h3>错误记录</h3>
+        <p class="sub">页面出问题时会在这里留一条本机日志，最多 20 条。导出一份发给开发者能更快定位；日志不上传。</p>
+        <ul v-if="errors.length" class="error-list">
+          <li v-for="entry in errors" :key="`${entry.at}-${entry.kind}`">
+            <span class="error-time">{{ entry.at.slice(5, 16).replace('T', ' ') }}</span>
+            <span class="error-kind">{{ entry.kind }}</span>
+            <span class="error-msg">{{ entry.message }}</span>
+          </li>
+        </ul>
+        <p v-else class="sub">还没有记录。</p>
+        <div class="actions">
+          <BaseButton variant="secondary" :disabled="!errors.length" @click="exportErrors">导出错误记录</BaseButton>
+          <BaseButton variant="secondary" :disabled="!errors.length" @click="clearErrorLog">清空</BaseButton>
+        </div>
+      </div>
     </BaseCard>
 
     <BaseCard class="section danger animate-slide-in-up">
@@ -658,7 +675,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowRight, Compass, Download, Smartphone, Trash2 } from 'lucide-vue-next'
 import BaseCard from '@/components/common/BaseCard.vue'
@@ -674,6 +691,7 @@ import { useDietFeedback, type DietFeedbackSettings } from '@/composables/useDie
 import { DIET_THRESHOLDS } from '@/services/dietFeedbackRules'
 import type { Plan, PlanCompletionStyle, PrivacySettings, ThemePreference } from '@/types/domain'
 import { mergeBackup, parseBackup, type BackupParseResult } from '@/services/backup'
+import { clearErrors, listErrors, type ErrorEntry } from '@/services/errorLog'
 import { displayName } from '@/utils/time'
 import { disciplinesOf, goalSummary } from '@/services/profileRules'
 import { canUseLlm, isLlmReady, testLlmConfig, usingDefault } from '@/services/llm'
@@ -705,6 +723,25 @@ const importPreview = ref<BackupParseResult | null>(null)
 const importReplace = ref(false)
 const importing = ref(false)
 const importError = ref('')
+const errors = ref<ErrorEntry[]>(listErrors())
+function refreshErrors() {
+  errors.value = listErrors()
+}
+// 进入设置页时重新读一次：日志可能是在别的页面产生的
+onMounted(refreshErrors)
+function exportErrors() {
+  const stamp = new Date().toISOString().slice(0, 10)
+  download(
+    `twopoles-errors-${stamp}.json`,
+    'application/json;charset=utf-8',
+    JSON.stringify({ exportedAt: new Date().toISOString(), ua: navigator.userAgent, errors: errors.value }, null, 2)
+  )
+}
+function clearErrorLog() {
+  clearErrors()
+  refreshErrors()
+  store.showToast({ type: 'success', title: '错误记录已清空', duration: 2000 })
+}
 const importSummary = computed(() => importPreview.value?.summary ?? null)
 const authMode = ref<'login' | 'register'>('login')
 const authIdentifier = ref('')
@@ -1588,6 +1625,52 @@ async function wipe() {
   margin: 0;
   font-size: 12px;
   color: var(--color-caution);
+}
+.error-log {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-divider);
+  display: grid;
+  gap: 10px;
+}
+.error-log h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.error-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 220px;
+  overflow: auto;
+  border-radius: var(--radius-md);
+  background: var(--color-neutral-soft);
+}
+.error-list li {
+  display: flex;
+  gap: 10px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--color-divider);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.error-list li:first-child {
+  border-top: 0;
+}
+.error-time {
+  flex: none;
+  font-family: var(--font-num);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.error-kind {
+  flex: none;
+  min-width: 52px;
+  color: var(--color-caution);
+}
+.error-msg {
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
 }
 .fine {
   max-width: 820px;

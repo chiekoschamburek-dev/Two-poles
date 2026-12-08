@@ -157,6 +157,7 @@ import { capFpsToSource, estimateFrameRate, snapFrameRate } from '@/services/mot
 import { isoWeekNumber } from '@/utils/time'
 import { latestWeight, recentPoints, weightChange, weightPoints } from '@/services/bodyMetrics'
 import { mergeBackup, parseBackup } from '@/services/backup'
+import { clearErrors, listErrors, recordError } from '@/services/errorLog'
 import { displayRange, intakeNote, summarizeIntake, summarizeMeal } from '@/services/nutritionSummary'
 import type { Meal, WeighIn } from '@/types/domain'
 import {
@@ -7583,6 +7584,21 @@ const customGrams = summarizeIntake([intakeMeal([{ foodName: '米饭', portionSi
   '米饭|碗': 300
 })
 ok('本机单位换算会改变估算', customGrams.high > oneBowl.high)
+
+// 错误日志：只留最近 20 条，坏数据不能把它弄挂，清空后要真的空。
+clearErrors()
+const loggedEntry = recordError('render', new Error('boom'), '/plan')
+ok('错误能被记录', !!loggedEntry && listErrors().length === 1 && listErrors()[0].message === 'boom')
+ok('错误带路由与分类', listErrors()[0].kind === 'render' && listErrors()[0].route === '/plan')
+for (let index = 0; index < 30; index += 1) recordError('window', `e${index}`)
+ok('日志只保留最近 20 条', listErrors().length === 20)
+ok('最新一条在最前', listErrors()[0].message === 'e29')
+recordError('promise', undefined)
+ok('空错误不写入', !listErrors().some(entry => !entry.message))
+mem.set('twopoles.v1.errorLog', 'not json')
+ok('损坏的日志按空处理', listErrors().length === 0)
+clearErrors()
+ok('清空后没有残留', listErrors().length === 0)
 
 console.log(`\n通过 ${passed} 项，失败 ${failed} 项`)
 if (failed) process.exitCode = 1

@@ -13,8 +13,29 @@ const RUNTIME_CACHE = `twopoles-runtime-${VERSION}`
 /** 缓存条目上限：换版后旧哈希产物会累积，超过就按放入时间淘汰最旧的 */
 const RUNTIME_CACHE_LIMIT = 200
 
-self.addEventListener('install', () => {
+// 最小预缓存：首次安装时把入口页面与清单存下来，
+// 之后即使立刻断网，也能从缓存打开应用（其余静态资源仍按需缓存）。
+const PRECACHE_URLS = ['/', 'manifest.json']
+
+self.addEventListener('install', (event) => {
   self.skipWaiting()
+  event.waitUntil(
+    (async () => {
+      try {
+        const cache = await caches.open(RUNTIME_CACHE)
+        // 逐个 add：某个资源失败（比如离线首装）不该让整个安装失败
+        for (const url of PRECACHE_URLS) {
+          try {
+            await cache.add(new Request(url, { cache: 'reload' }))
+          } catch {
+            /* 拿不到就算了，运行时缓存还会补 */
+          }
+        }
+      } catch {
+        /* 缓存配额不足时照常安装 */
+      }
+    })()
+  )
 })
 
 self.addEventListener('activate', (event) => {

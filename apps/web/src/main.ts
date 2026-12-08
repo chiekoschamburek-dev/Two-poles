@@ -3,6 +3,9 @@ import { createPinia } from 'pinia'
 import router from './router'
 import App from './App.vue'
 import { useAppStore } from './stores/app'
+import { recordError } from './services/errorLog'
+import { showCrashScreen } from './services/crashFallback'
+import { setupServiceWorkerUpdate } from './services/swUpdate'
 
 import './styles/tokens.css'
 import './styles/globals.css'
@@ -14,13 +17,51 @@ const pinia = createPinia()
 const pageRetryParam = '__page_retry'
 const routeLoadFailures = new WeakSet<Error>()
 
+function currentRoute(): string {
+  try {
+    return router.currentRoute.value.fullPath
+  } catch {
+    return typeof window === 'undefined' ? '' : window.location.pathname
+  }
+}
+
+function notify(title: string, message: string, kind = 'error') {
+  try {
+    useAppStore(pinia).showToast({ type: kind as 'error' | 'warning' | 'info', title, message, duration: 6000 })
+  } catch {
+    // store 还没建好（挂载前出错）时没有 Toast 可弹，错误已经进日志
+  }
+}
+
+// 顶层兜底：任何事件处理器/生命周期里的异常都记一条，界面不因此白屏。
+app.config.errorHandler = (error, _instance, info) => {
+  console.error(error)
+  recordError('vue', error, currentRoute())
+  notify('页面出现了异常', '操作可能没有完成，已记录到本机日志（设置 → 错误记录）。')
+  void info
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('error', event => {
+    const reason = event.error ?? event.message
+    recordError('window', reason, currentRoute())
+  })
+  window.addEventListener('unhandledrejection', event => {
+    recordError('promise', event.reason, currentRoute())
+  })
+}
+
 window.addEventListener('vite:preloadError', event => {
   const cause = (event as Event & { payload: unknown }).payload
-  if (cause instanceof Error) routeLoadFailures.add(cause)
+  if (cause instanceof Error) {
+    routeLoadFailures.add(cause)
+    recordError('chunk', cause, currentRoute())
+  }
 })
 
 router.onError((error, to) => {
   console.error(error)
+  if (error instanceof Error) recordError('route', error, to.fullPath)
   if (!(error instanceof Error) || !routeLoadFailures.delete(error)) return
 
   const destination = new URL(router.resolve(to.fullPath).href, window.location.href)
@@ -53,10 +94,27 @@ async function mount() {
     const { worker } = await import('./mocks/browser')
     await worker.start({ onUnhandledRequest: 'bypass' })
   }
-  app.mount('#app')
+  try {
+    app.mount('#app')
+  } catch (error) {
+    // 挂载本身就失败时会留下空白页：换成不依赖 Vue 的兜底页，并留下日志
+    recordError('mount', error, currentRoute())
+    showCrashScreen(error instanceof Error ? error.message : undefined)
+    return
+  }
   // PWA：生产环境注册 Service Worker（离线缓存 + 补剂提醒通知）；dev 不注册，避免缓存干扰 Vite
   if (import.meta.env.PROD && 'serviceWorker' in navigator && window.isSecureContext) {
-    void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`)
+    setupServiceWorkerUpdate({
+      onUpdateReady: () => {
+        useAppStore(pinia).showToast({
+          type: 'info',
+          title: '有新版本',
+          message: '刷新后加载最新内容；当前页面不会自己中断。',
+          duration: 12000,
+          action: { label: '立即刷新', run: () => window.location.reload() }
+        })
+      }
+    })
   }
 }
 void mount()

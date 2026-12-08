@@ -10,6 +10,9 @@
         <div>
           <strong>{{ toast.title }}</strong>
           <p v-if="toast.message">{{ toast.message }}</p>
+          <button v-if="toast.action" type="button" class="toast-action" @click="runAction(toast)">
+            {{ toast.action.label }}
+          </button>
         </div>
         <button v-if="toast.dismissible" aria-label="关闭" @click="store.dismissToast(toast.id)">
           <X :size="16" />
@@ -20,7 +23,13 @@
 <script setup lang="ts">
 import { CheckCircle, AlertTriangle, XCircle, Info, X } from 'lucide-vue-next'
 import { useAppStore } from '@/stores/app'
+import type { Toast } from '@/types/domain'
 const store = useAppStore()
+
+function runAction(toast: Toast) {
+  toast.action?.run()
+  store.dismissToast(toast.id)
+}
 </script>
 <style scoped>
 .toasts {
@@ -86,6 +95,24 @@ const store = useAppStore()
 }
 .toast button {
   color: var(--color-text-muted);
+}
+.toast-action {
+  margin-top: 8px;
+  min-height: 32px;
+  padding: 4px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-card);
+  color: var(--color-ink) !important;
+  font: inherit;
+  font-size: 12px;
+}
+.toast-action:hover {
+  border-color: var(--color-border-strong);
+}
+.toast-action:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
 }
 .toast-enter-active,
 .toast-leave-active {

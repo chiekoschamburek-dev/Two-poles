@@ -822,4 +822,6 @@ export interface Toast {
   message?: string
   duration?: number
   dismissible: boolean
+  /** 可选的操作按钮，例如“有新版本 → 立即刷新” */
+  action?: { label: string; run: () => void }
 }
