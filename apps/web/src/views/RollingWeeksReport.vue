@@ -1,12 +1,6 @@
 <template>
   <div id="report-panel-four-weeks" class="rolling-report" role="tabpanel" aria-labelledby="report-tab-four-weeks">
-    <PeriodReport
-      :report="report"
-      kicker="ROLLING 4 WEEKS"
-      heading="近四周"
-      :sub="sub"
-      quality-id="rolling-report-quality"
-    />
+    <PeriodReport :report="report" kicker="滚动四周" heading="近四周" :sub="sub" />
   </div>
 </template>
 

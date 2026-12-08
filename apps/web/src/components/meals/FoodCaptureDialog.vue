@@ -460,9 +460,9 @@ const heading = computed(() => {
   return '确认这一餐'
 })
 const eyebrow = computed(() => {
-  if (view.value === 'manual') return 'MANUAL LOG'
-  if (view.value === 'error') return 'RECOGNITION FAILED'
-  return 'PHOTO LOG'
+  if (view.value === 'manual') return '手动记录'
+  if (view.value === 'error') return '识别失败'
+  return '拍照记录'
 })
 
 const filledItems = computed(() => items.value.filter(i => i.foodName.trim()))

@@ -2,7 +2,7 @@
   <PoleShell
     pole="movement"
     title="运动"
-    eyebrow="左极 · MOVEMENT"
+    eyebrow="左极 · 运动"
     :chip="weekChip"
     :chip-tone="weekChipTone"
     :tabs="tabs"
@@ -288,7 +288,7 @@ import { buildDayPlan } from '@/services/planRules'
 import { demoExercises } from '@/services/demoCameraService'
 import { buildWeeklyReport, WEEK_LABELS, weekDates, weekStart, allPlannedDates } from '@/services/weekRules'
 import { buildLoadSeries, intensitySplit, loadZone, LOAD_ZONE_TEXT } from '@/services/loadRules'
-import { eyebrowDate, shortDate, toISODate } from '@/utils/time'
+import { shortDate, toISODate } from '@/utils/time'
 import type { PlanItem, TrainingSession } from '@/types/domain'
 
 type View = 'today' | 'week' | 'log'
@@ -357,7 +357,7 @@ const weekRange = computed(() => {
 const kicker = computed(() => {
   const p = store.userProfile
   const phase = p?.cyclePhase || p?.goal || '基础体能'
-  return `${eyebrowDate(now)} · ${phase}`
+  return `${shortDate(now)} · ${phase}`
 })
 const venueLabel = computed(() =>
   store.userProfile?.availableVenues?.length ? store.userProfile.availableVenues.join(' / ') : '任意场地'

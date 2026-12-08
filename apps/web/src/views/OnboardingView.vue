@@ -2,7 +2,7 @@
   <div class="page-wrap">
     <PageHeader
       pole="neutral"
-      label="PROFILE"
+      label="档案"
       title="个人档案"
       subtitle="填写真实的个人信息和训练偏好。年龄必填，其他资料可按需填写。"
       class="profile-head"

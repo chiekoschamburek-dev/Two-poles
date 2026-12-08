@@ -190,13 +190,12 @@ ol {
   padding-right: var(--space-6);
 }
 
-/* 小标签：10px + 大字距，是这套版面的节奏来源；Latin/数字走 Bahnschrift，中文自动回退 */
+/* 小标签：中文标签不加字距、不做大写转换（方块字加字距会散开）；数字仍走 Bahnschrift */
 .micro {
   font-family: var(--font-num);
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: var(--tracking-micro);
-  text-transform: uppercase;
+  letter-spacing: var(--tracking-normal);
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
 }

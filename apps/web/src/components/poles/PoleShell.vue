@@ -249,8 +249,7 @@ const emit = defineEmits<{
   font-family: var(--font-num);
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: var(--tracking-micro);
-  text-transform: uppercase;
+  letter-spacing: var(--tracking-normal);
   color: var(--color-text-muted);
 }
 .lead-copy :deep(p) {

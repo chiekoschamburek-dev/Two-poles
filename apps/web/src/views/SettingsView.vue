@@ -2,7 +2,7 @@
   <div class="page-wrap">
     <PageHeader
       pole="neutral"
-      label="SETTINGS"
+      label="设置"
       title="设置与数据"
       subtitle="档案、训练与饮食记录默认只存在这台设备的浏览器里；登录是可选的，登录后才会同步到服务端。需要云端模型时，只发送这次操作所需的内容，密钥留在服务端。"
       class="animate-slide-in-up"

@@ -2,7 +2,7 @@
   <div id="report-panel-week" class="week-report" role="tabpanel" aria-labelledby="report-tab-week">
     <header class="lede">
       <div>
-        <span class="micro kick"><i></i>Weekly report · 只统计被记录的部分</span>
+        <span class="micro kick"><i></i>周报 · 只统计被记录的部分</span>
         <h2 class="range-title">
           {{ rangeLabel }}<small>第 {{ weekNo }} 周</small>
         </h2>
@@ -26,7 +26,6 @@
       <BaseCard variant="flush" class="chart-card">
         <div class="card-head">
           <div>
-            <span class="micro">Load by day</span>
             <h2>每日负荷</h2>
           </div>
           <div class="legend">
@@ -55,7 +54,6 @@
       <BaseCard variant="flush" class="chart-card">
         <div class="card-head">
           <div>
-            <span class="micro">Meals</span>
             <h2>餐食结构</h2>
           </div>
           <span class="chip">{{ report.totalMeals ? `${report.recordedMeals} 条记录` : '未记录' }}</span>
@@ -84,7 +82,6 @@
     <BaseCard variant="flush" class="ledger-card">
       <div class="card-head">
         <div>
-          <span class="micro">Sessions</span>
           <h2>
             本周训练记录 <em>{{ sessions.length }} 条 · 按时间</em>
           </h2>
@@ -140,25 +137,6 @@
       </div>
     </BaseCard>
 
-    <InsightCard
-      class="quality"
-      card-id="report-quality"
-      eyebrow="DATA QUALITY"
-      title="这份报告没说的三件事"
-      tone="ink"
-    >
-      <template #icon><ShieldCheck :size="20" /></template>
-      <ul class="lims">
-        <li v-for="q in report.dataQuality" :key="q">{{ q }}</li>
-      </ul>
-      <p class="ver">
-        {{ syncState.user ? '账号同步已启用，本机保留离线缓存' : '数据保存在本机浏览器' }}（{{
-          store.sessions.length
-        }}
-        条训练 / {{ store.meals.length }} 条餐食）
-      </p>
-    </InsightCard>
-
     <footer class="footnote">
       <span>负荷为自评口径（RPE × 时长），只用于自己和自己比。</span>
     </footer>
@@ -168,12 +146,11 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { ChevronLeft, ChevronRight, Play, Utensils, ShieldCheck } from 'lucide-vue-next'
+import { ChevronLeft, ChevronRight, Play, Utensils } from 'lucide-vue-next'
 import BaseCard from '@/components/common/BaseCard.vue'
 import BaseButton from '@/components/common/BaseButton.vue'
 import StatusBadge from '@/components/common/StatusBadge.vue'
 import StatStrip, { type StatItem } from '@/components/common/StatStrip.vue'
-import InsightCard from '@/components/common/InsightCard.vue'
 import { useAppStore } from '@/stores/app'
 import type { TrainingSession, WeeklyReport } from '@/types/domain'
 import { FOOD_CATEGORIES } from '@/services/mealRules'
@@ -745,38 +722,6 @@ td.name {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
-}
-
-.quality {
-  margin-top: 14px;
-}
-.lims {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: grid;
-  gap: 6px;
-}
-.lims li {
-  position: relative;
-  padding-left: 15px;
-  font-size: 12px;
-  color: var(--color-text-secondary);
-  line-height: 1.7;
-}
-.lims li::before {
-  content: '·';
-  position: absolute;
-  left: 2px;
-  top: -1px;
-  color: var(--color-accent);
-  font-weight: 700;
-  font-size: 16px;
-}
-.ver {
-  font-size: 11px;
-  color: var(--color-text-muted);
-  margin: 10px 0 0;
 }
 
 .footnote {

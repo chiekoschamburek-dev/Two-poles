@@ -24,7 +24,7 @@
         <div class="poles-title">
           <PoleMark pole="both" :size="30" />
           <div>
-            <span class="micro">TwoPoles · 双极工作台</span>
+            <span class="micro">两仪 · 双极工作台</span>
             <h1>今日两仪</h1>
           </div>
         </div>

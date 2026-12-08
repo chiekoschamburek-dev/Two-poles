@@ -377,7 +377,7 @@ import PageHeader from '@/components/common/PageHeader.vue'
 import StatusBadge from '@/components/common/StatusBadge.vue'
 import { useAppStore } from '@/stores/app'
 import type { AlternativeExercise, PlanItem, TrainingType } from '@/types/domain'
-import { eyebrowDate, monthCells, shortDate, toISODate } from '@/utils/time'
+import { monthCells, shortDate, toISODate } from '@/utils/time'
 import { prepareModelImage } from '@/utils/modelImage'
 import { buildDayPlan, alternativesFor } from '@/services/planRules'
 import { buildAdjustmentSuggestions } from '@/services/adjustmentRules'
@@ -483,7 +483,7 @@ const planForSelected = computed(() => itemsOn(selectedDate.value))
 const selectedDateLabel = computed(() =>
   isTodayValue(selected.value) ? '今天的训练' : `${shortDate(selectedDate.value)} 的训练`
 )
-const eyebrow = computed(() => eyebrowDate(selectedDate.value).toUpperCase())
+const eyebrow = computed(() => shortDate(selectedDate.value))
 const isPast = computed(() => selected.value < toISODate(now))
 const planTitle = computed(() =>
   planForSelected.value.some(i => i.type === '坐站训练') ? '无器械基础体能' : '今日安排'

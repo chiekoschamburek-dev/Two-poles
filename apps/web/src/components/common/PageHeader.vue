@@ -34,8 +34,8 @@ import { computed } from 'vue'
 import PoleMark from '@/components/poles/PoleMark.vue'
 
 /**
- * pole="movement" / "nutrition" 时左侧显示两仪标记与「左极 · MOVEMENT」这类身份标签；
- * pole="neutral" 时退成站内原有的小方块 + 英文栏目名（如 SETTINGS），不新造「中性」字样。
+ * pole="movement" / "nutrition" 时左侧显示两仪标记与「左极 · 运动」这类身份标签；
+ * pole="neutral" 时退成站内原有的小方块 + 栏目名（如 设置），不新造「中性」字样。
  * flush：页面容器自带 gap 时不要再叠页头下边距。
  */
 const props = withDefaults(
@@ -43,9 +43,9 @@ const props = withDefaults(
     title: string
     subtitle?: string
     pole?: 'movement' | 'nutrition' | 'neutral'
-    /** 覆盖顶部小标签；中性页建议传归属名，如 SETTINGS / PROFILE / REPORT / LIBRARY */
+    /** 覆盖顶部小标签；中性页建议传归属名，如 设置 / 档案 / 报告 / 动作库 */
     label?: string
-    /** 标题与主副标之间的一行大写小标（如 ANALYSIS · 训练后复盘） */
+    /** 标题与主副标之间的一行小标（如 分析 · 训练后复盘） */
     kicker?: string
     flush?: boolean
   }>(),
@@ -59,9 +59,7 @@ const props = withDefaults(
 )
 
 const labelText = computed(
-  () =>
-    props.label ||
-    (props.pole === 'movement' ? '左极 · MOVEMENT' : props.pole === 'nutrition' ? '右极 · NUTRITION' : '')
+  () => props.label || (props.pole === 'movement' ? '左极 · 运动' : props.pole === 'nutrition' ? '右极 · 饮食' : '')
 )
 </script>
 
@@ -106,9 +104,9 @@ const labelText = computed(
   display: inline-flex;
   align-items: center;
   font-family: var(--font-num);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: var(--tracking-eyebrow);
+  letter-spacing: var(--tracking-normal);
   color: var(--color-text-muted);
   white-space: nowrap;
 }
@@ -120,7 +118,7 @@ const labelText = computed(
 }
 .pole-neutral .ph-label {
   color: var(--color-accent);
-  letter-spacing: var(--tracking-eyebrow);
+  letter-spacing: var(--tracking-normal);
 }
 .pole-neutral .ph-label::before {
   content: '';
@@ -158,9 +156,9 @@ const labelText = computed(
   grid-column: 1 / -1;
   margin: 12px 0 0;
   font-family: var(--font-num);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: var(--tracking-eyebrow);
+  letter-spacing: var(--tracking-normal);
   color: var(--color-text-muted);
 }
 /* 主副标：与标题同号，靠极色与字重分层；尾巴那截小一号、降成说明色 */

@@ -2,7 +2,6 @@
   <div id="report-panel-long-term" class="long-report" role="tabpanel" aria-labelledby="report-tab-long-term">
     <header class="period-head">
       <div>
-        <span class="micro kick"><i></i>LONG-TERM TREND</span>
         <h2>长期趋势</h2>
         <p>最近 6 个自然月，按月聚合；当前月统计到今天，没记录的月份不画成 0。</p>
       </div>
@@ -11,7 +10,7 @@
     <BaseCard variant="flush" class="lt-card">
       <div class="card-head">
         <div>
-          <span class="micro">TREND</span>
+          <span class="micro">趋势</span>
           <h3>负荷与训练天数 <em>按月 · 仅训练</em></h3>
         </div>
         <span class="chip">{{ points.length }} 个月</span>

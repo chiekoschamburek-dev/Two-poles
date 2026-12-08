@@ -22,7 +22,7 @@
         <circle cx="53.5" cy="32" r="3.1" fill="var(--brand-pole-b)" />
       </svg>
       <span class="brand-short" aria-hidden="true">TWOPOLES</span>
-      <span class="micro">TwoPoles · 运动与饮食协同</span>
+      <span class="micro">两仪 · 运动与饮食协同</span>
     </RouterLink>
 
     <div class="right">

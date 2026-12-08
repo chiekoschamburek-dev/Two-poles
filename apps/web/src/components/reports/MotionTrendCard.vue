@@ -1,7 +1,7 @@
 <template>
   <BaseCard variant="flush" class="trend-card">
     <div class="card-head">
-      <span class="micro">MOTION TREND</span>
+      <span class="micro">动作趋势</span>
       <h3>{{ label }} · 长期变化</h3>
       <em>{{ trend.totalSamples }} 次记录</em>
       <span class="chip" :class="{ warn: !trend.enoughSamples }">

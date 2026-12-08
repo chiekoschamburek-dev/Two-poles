@@ -2,7 +2,7 @@
   <div class="page">
     <PageHeader
       pole="neutral"
-      label="REPORT"
+      label="报告"
       title="记录报告"
       subtitle="本周、近四周、本月与长期趋势；没记录不当作 0。"
       class="report-header"

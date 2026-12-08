@@ -4,7 +4,6 @@
       <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="install-title">
         <header class="dlg-head">
           <div>
-            <span class="micro">INSTALL · 安装到设备</span>
             <h2 id="install-title">安装 App</h2>
           </div>
           <button class="x" type="button" aria-label="关闭" @click="close">✕</button>

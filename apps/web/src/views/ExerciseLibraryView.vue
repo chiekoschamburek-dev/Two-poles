@@ -2,7 +2,7 @@
   <div class="page-wrap">
     <PageHeader
       pole="neutral"
-      label="LIBRARY"
+      label="动作库"
       title="动作库"
       :subtitle="
         coverage.covered === coverage.total

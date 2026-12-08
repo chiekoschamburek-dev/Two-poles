@@ -9,14 +9,14 @@
           class="wk-modal"
           role="dialog"
           aria-modal="true"
-          aria-label="今日 Tips"
+          aria-label="今日提示"
           tabindex="-1"
         >
           <div class="wk-modal-bar">
-            <span class="micro">Daily tips</span>
+            <span class="micro">每日提示</span>
             <div class="wk-controls">
               <button type="button" class="wk-no-more" data-wellness-dismiss @click="dismiss">今日不再出现</button>
-              <button type="button" class="wk-x" aria-label="关闭今日 Tips" @click="closeModal">
+              <button type="button" class="wk-x" aria-label="关闭今日提示" @click="closeModal">
                 <X :size="17" />
               </button>
             </div>
@@ -44,12 +44,12 @@
         class="wk-float"
         role="dialog"
         aria-modal="true"
-        aria-label="今日 Tips 小卡片"
+        aria-label="今日提示 小卡片"
         tabindex="-1"
       >
         <div class="wk-float-bar">
-          <span class="micro">Daily tips</span>
-          <button type="button" class="wk-x" aria-label="关闭今日 Tips 小卡片" @click="closeCard">
+          <span class="micro">每日提示</span>
+          <button type="button" class="wk-x" aria-label="关闭今日提示 小卡片" @click="closeCard">
             <X :size="16" />
           </button>
         </div>

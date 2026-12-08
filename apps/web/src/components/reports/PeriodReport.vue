@@ -16,7 +16,6 @@
       <BaseCard variant="flush" class="chart-card">
         <div class="card-head">
           <div>
-            <span class="micro">Load by block</span>
             <h3>分块训练负荷</h3>
           </div>
           <div class="legend">
@@ -42,7 +41,6 @@
       <BaseCard variant="flush" class="chart-card">
         <div class="card-head">
           <div>
-            <span class="micro">Meals</span>
             <h3>餐食结构</h3>
           </div>
           <span class="chip">{{ report.totalMeals ? `${report.mealDays} 天有记录` : '未记录' }}</span>
@@ -69,7 +67,6 @@
     <BaseCard variant="flush" class="ledger-card">
       <div class="card-head">
         <div>
-          <span class="micro">Blocks</span>
           <h3>
             分块摘要 <em>{{ report.blocks.length }} 块 · {{ report.totalSessions }} 条训练</em>
           </h3>
@@ -104,23 +101,13 @@
         </table>
       </div>
     </BaseCard>
-
-    <InsightCard class="quality" :card-id="qualityId" eyebrow="DATA QUALITY" title="这份报告没说的三件事" tone="ink">
-      <template #icon><ShieldCheck :size="20" /></template>
-      <ul class="lims">
-        <li v-for="q in report.dataQuality" :key="q">{{ q }}</li>
-      </ul>
-      <p class="ver">{{ report.ruleVersion }} · 数据只存本机浏览器</p>
-    </InsightCard>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ShieldCheck } from 'lucide-vue-next'
 import BaseCard from '@/components/common/BaseCard.vue'
 import StatStrip, { type StatItem } from '@/components/common/StatStrip.vue'
-import InsightCard from '@/components/common/InsightCard.vue'
 import { FOOD_CATEGORIES } from '@/services/mealRules'
 import type { PeriodReport, ReportBlock } from '@/services/reportRules'
 
@@ -129,7 +116,6 @@ const props = defineProps<{
   kicker: string
   heading: string
   sub: string
-  qualityId: string
 }>()
 
 const stats = computed<StatItem[]>(() => {
@@ -492,37 +478,6 @@ td.d {
   font-size: 11px;
   color: var(--color-caution);
   margin-left: 4px;
-}
-.quality {
-  margin-top: 14px;
-}
-.lims {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: grid;
-  gap: 6px;
-}
-.lims li {
-  position: relative;
-  padding-left: 15px;
-  font-size: 12px;
-  color: var(--color-text-secondary);
-  line-height: 1.7;
-}
-.lims li::before {
-  content: '·';
-  position: absolute;
-  left: 2px;
-  top: -1px;
-  color: var(--color-accent);
-  font-weight: 700;
-  font-size: 16px;
-}
-.ver {
-  font-size: 11px;
-  color: var(--color-text-muted);
-  margin: 10px 0 0;
 }
 @media (max-width: 1099px) {
   .charts {

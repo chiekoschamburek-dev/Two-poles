@@ -2,7 +2,7 @@
   <PoleShell
     pole="nutrition"
     title="饮食"
-    eyebrow="右极 · NUTRITION"
+    eyebrow="右极 · 饮食"
     :chip="mealChip"
     :chip-tone="mealChipTone"
     :tabs="tabs"
@@ -263,7 +263,7 @@ import { useAppStore } from '@/stores/app'
 import type { DayFacts } from '@/services/bridgeRules'
 import { FOOD_CATEGORIES, MEAL_SLOTS, mealTypeLabel, summarizeDay } from '@/services/mealRules'
 import { buildWeeklyReport, WEEK_LABELS, weekDates, weekStart, allPlannedDates } from '@/services/weekRules'
-import { eyebrowDate, shortDate, toISODate } from '@/utils/time'
+import { shortDate, toISODate } from '@/utils/time'
 import { hydrateMealThumbs } from '@/services/mealThumbs'
 import type { Meal, MealType } from '@/types/domain'
 
@@ -314,7 +314,7 @@ const records = computed(() =>
     .sort((a, b) => a.time.localeCompare(b.time) || a.createdAt.localeCompare(b.createdAt))
 )
 
-const kicker = computed(() => `${eyebrowDate(now)} · ${store.userProfile?.cyclePhase ? '周期营养' : '饮食结构'}`)
+const kicker = computed(() => `${shortDate(now)} · ${store.userProfile?.cyclePhase ? '周期营养' : '饮食结构'}`)
 
 const mealChip = computed(() => `${dayFacts.value.recordedSlots} / 3 餐`)
 const mealChipTone = computed<'' | 'ok' | 'part'>(() => {

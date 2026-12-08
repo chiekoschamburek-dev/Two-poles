@@ -68,7 +68,7 @@
       <BaseCard variant="flush" class="today-card">
         <div class="card-head">
           <div>
-            <span class="micro">{{ isToday ? 'Today' : 'History' }} · {{ records.length }} 条</span>
+            <span class="micro">{{ isToday ? '今天' : '历史' }} · {{ records.length }} 条</span>
             <h2>{{ isToday ? '今日记录' : '当天记录' }} <em v-if="records.length">按时间排列</em></h2>
           </div>
           <div class="slot-chips" :aria-label="`${isToday ? '今日' : '当天'}各餐次记录情况`">
@@ -220,7 +220,6 @@
     <BaseCard v-if="timeline.length" class="timeline">
       <div class="card-head">
         <div>
-          <span class="micro">Training day timeline</span>
           <h2>
             训练日用餐时间线 <em v-if="timeline.length">{{ timeline.length }} 个事件</em>
           </h2>

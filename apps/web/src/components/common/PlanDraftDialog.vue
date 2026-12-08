@@ -4,7 +4,7 @@
       <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="draft-title">
         <header class="dlg-head">
           <div>
-            <span class="micro">AI PLAN · {{ modelLabel }}</span>
+            <span class="micro">AI 排课 · {{ modelLabel }}</span>
             <h2 id="draft-title">{{ title }}</h2>
           </div>
           <button class="x" type="button" aria-label="关闭" @click="close">✕</button>
@@ -101,7 +101,7 @@
         <!-- 可审核、可修改的草稿 -->
         <template v-else-if="local">
           <div class="draft-bar">
-            <span class="micro">DRAFT · {{ local.days.length }} 天 / {{ totalItems }} 项</span>
+            <span class="micro">草稿 · {{ local.days.length }} 天 / {{ totalItems }} 项</span>
             <button type="button" class="edit-toggle" :aria-pressed="editing" @click="editing = !editing">
               {{ editing ? '完成修改' : '修改计划' }}
             </button>

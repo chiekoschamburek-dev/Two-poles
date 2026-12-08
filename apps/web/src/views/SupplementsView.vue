@@ -3,7 +3,7 @@
     <PageHeader
       pole="nutrition"
       title="补剂提醒"
-      kicker="SUPPLEMENTS · 按时提醒"
+      kicker="补剂 · 按时提醒"
       subtitle="添加补剂和每日提醒时间；提醒只保存在本机。"
       flush
     >
@@ -169,7 +169,7 @@
         <div class="sup-dlg" role="dialog" aria-modal="true" aria-labelledby="sup-form-title">
           <header class="sup-dlg-head">
             <div>
-              <span class="micro nut">SUPPLEMENTS · 每日</span>
+              <span class="micro nut">补剂 · 每日</span>
               <h2 id="sup-form-title">{{ editingId ? '编辑补剂提醒' : '添加补剂提醒' }}</h2>
             </div>
             <button class="sup-dlg-x" type="button" aria-label="关闭" @click="closeForm">✕</button>

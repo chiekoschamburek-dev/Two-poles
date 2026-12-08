@@ -2,7 +2,7 @@
   <div class="m-home" role="region" aria-label="今日两仪">
     <header class="mh-head">
       <div class="mh-head-copy">
-        <span class="mh-eyebrow">{{ eyebrowDate(now) }}</span>
+        <span class="mh-eyebrow">{{ shortDate(now) }}</span>
         <h1>今日两仪</h1>
         <p>点底栏的「运动」或「饮食」进入对应的一极，底栏会随极切换。</p>
       </div>
@@ -105,7 +105,7 @@ import { useWellnessDock } from '@/composables/useWellnessDock'
 import { MAIN_MEAL_SLOTS, buildWeekFacts, readDayFacts } from '@/services/bridgeRules'
 import { MEAL_SLOTS, summarizeDay } from '@/services/mealRules'
 import { buildWeeklyReport, allPlannedDates } from '@/services/weekRules'
-import { eyebrowDate, toISODate } from '@/utils/time'
+import { shortDate, toISODate } from '@/utils/time'
 
 const emit = defineEmits<{ (e: 'open-bridge'): void }>()
 
@@ -221,11 +221,10 @@ const { ready: wellnessReady, card: wellnessCard, toggleCard: toggleWellnessCard
 .mh-eyebrow {
   display: block;
   font-family: var(--font-num);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: var(--tracking-eyebrow);
+  letter-spacing: var(--tracking-normal);
   color: var(--color-text-muted);
-  text-transform: uppercase;
 }
 .mh-head h1 {
   margin: 5px 0 0;
