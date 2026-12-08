@@ -25,6 +25,8 @@ export interface TrendPoint {
   /** 该次跟练是否按个人起始姿势校准；与离线固定阈值口径不同，趋势里不能混比 */
   calibrated: boolean
   sessionId: string | null
+  /** 数值型测量值按 metric id 汇总；只收 number，文本值（如"未记录"）不进趋势 */
+  metrics: Record<string, number>
 }
 
 export interface TrendSegment {
@@ -66,7 +68,12 @@ export function trendPoints(analyses: MotionAnalysis[], sessions: TrainingSessio
         rpe: session?.rpe ?? null,
         discomfort: session ? session.discomfort : null,
         calibrated: session?.calibratedNeutral !== undefined && session?.calibratedNeutral !== null,
-        sessionId: analysis.sessionId ?? null
+        sessionId: analysis.sessionId ?? null,
+        metrics: Object.fromEntries(
+          analysis.metrics
+            .filter(metric => typeof metric.value === 'number' && Number.isFinite(metric.value))
+            .map(metric => [metric.id, metric.value as number])
+        )
       }
     })
     .sort(byDateAsc)

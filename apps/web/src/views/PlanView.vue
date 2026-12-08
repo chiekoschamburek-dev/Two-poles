@@ -40,7 +40,9 @@
       <ul class="pending-list">
         <li v-for="s in suggestions" :key="s.key" class="pending-row">
           <div class="pending-copy">
-            <span class="source" :class="s.source">{{ s.source === 'time-conflict' ? '时间冲突' : '反馈调整' }}</span>
+            <span class="source" :class="s.source">{{
+              s.source === 'time-conflict' ? '时间冲突' : s.source === 'analysis' ? '动作分析' : '反馈调整'
+            }}</span>
             <strong>{{ s.title }}</strong>
             <p v-if="!s.safetyOnly && !s.needsPlan && !s.blockedReason" class="pending-move">
               {{ s.from }}<ArrowRight :size="13" />{{ s.to }}
@@ -454,6 +456,7 @@ const suggestions = computed<AdjustmentSuggestion[]>(() => {
     selectedDate: selected.value,
     resolutions: store.adjustmentResolutions,
     sessions: store.sessions,
+    analyses: store.analyses,
     now: new Date()
   })
   return viewingCurrentWeek.value ? all : all.filter(s => s.source === 'time-conflict')
@@ -1567,6 +1570,10 @@ watch(
 .pending-copy .source.feedback {
   color: var(--color-accent);
   background: var(--color-accent-soft);
+}
+.pending-copy .source.analysis {
+  color: var(--color-caution);
+  background: var(--color-caution-soft);
 }
 .pending-copy strong {
   display: block;

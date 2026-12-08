@@ -7600,5 +7600,100 @@ ok('损坏的日志按空处理', listErrors().length === 0)
 clearErrors()
 ok('清空后没有残留', listErrors().length === 0)
 
+// 动作分析回流：只降不升、只认正式关注项、不自动改计划。
+const f3Plan = {
+  id: 'f3-plan',
+  userId: 'u',
+  version: 1,
+  createdAt: '2026-04-06T08:00:00.000Z',
+  reason: '测试',
+  weekStartDate: '2026-04-06',
+  weekEndDate: '2026-04-12',
+  items: [
+    {
+      id: 'f3-item-squat',
+      planId: 'f3-plan',
+      date: '2026-04-07',
+      exerciseName: '深蹲',
+      type: '其他',
+      plannedReps: 10,
+      completed: false
+    }
+  ]
+} as Plan
+const f3Analysis = (over: Partial<MotionAnalysis>): MotionAnalysis =>
+  ({
+    id: 'f3-analysis',
+    userId: 'u',
+    date: '2026-04-05',
+    action: 'squat',
+    exerciseName: '深蹲',
+    view: 'side',
+    status: 'completed',
+    findings: [],
+    metrics: [],
+    repCount: 5,
+    ruleVersion: 'r1',
+    createdAt: '2026-04-05T08:00:00.000Z',
+    ...over
+  }) as MotionAnalysis
+const f3Finding = {
+  ruleId: 'SQ-SE-02',
+  title: '膝内扣',
+  detail: '测试关注项',
+  timeMs: 1000,
+  measured: 0.5,
+  thresholdLabel: '≥ 0.7',
+  sourceLabel: '测试',
+  level: 'official' as const,
+  confidence: 0.8
+}
+const f3Input = {
+  plan: f3Plan,
+  profile: null,
+  selectedDate: '2026-04-06',
+  resolutions: {},
+  now: new Date('2026-04-06T09:00:00')
+}
+const f3Suggestion = buildAdjustmentSuggestions({
+  ...f3Input,
+  analyses: [f3Analysis({ findings: [f3Finding] })]
+}).find(item => item.source === 'analysis')
+ok(
+  '分析结论会变成计划建议',
+  !!f3Suggestion && f3Suggestion.changes[0]?.newValue?.plannedReps === 9,
+  JSON.stringify(f3Suggestion?.changes)
+)
+ok('分析建议只描述降量方向', !!f3Suggestion && /只减少这一次/.test(f3Suggestion.toDetail ?? ''))
+ok(
+  '只有参考观察时不出建议',
+  !buildAdjustmentSuggestions({
+    ...f3Input,
+    analyses: [f3Analysis({ findings: [{ ...f3Finding, level: 'reference' }] })]
+  }).some(item => item.source === 'analysis')
+)
+ok(
+  '低置信度关注项不出建议',
+  !buildAdjustmentSuggestions({
+    ...f3Input,
+    analyses: [f3Analysis({ findings: [{ ...f3Finding, confidence: 0.2 }] })]
+  }).some(item => item.source === 'analysis')
+)
+ok(
+  '过期分析不出建议',
+  !buildAdjustmentSuggestions({
+    ...f3Input,
+    analyses: [f3Analysis({ date: '2026-01-01', findings: [f3Finding] })]
+  }).some(item => item.source === 'analysis')
+)
+ok(
+  '已处理的分析建议不再出现',
+  !buildAdjustmentSuggestions({
+    ...f3Input,
+    resolutions: { [f3Suggestion!.key]: { status: 'dismissed', updatedAt: '2026-04-06T10:00:00.000Z' } },
+    analyses: [f3Analysis({ findings: [f3Finding] })]
+  }).some(item => item.source === 'analysis')
+)
+
 console.log(`\n通过 ${passed} 项，失败 ${failed} 项`)
 if (failed) process.exitCode = 1

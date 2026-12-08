@@ -1,11 +1,19 @@
 // 计划调整建议：时间冲突与训练反馈都只产出建议，不直接改计划。
 // 用户接受后才走 store.acceptAdjustment；拒绝/暂不调整只记录已处理 key。
-import type { AdjustmentResolutions, Plan, PlanChange, PlanItem, TrainingSession, UserProfile } from '@/types/domain'
+import type {
+  AdjustmentResolutions,
+  MotionAnalysis,
+  Plan,
+  PlanChange,
+  PlanItem,
+  TrainingSession,
+  UserProfile
+} from '@/types/domain'
 import { shortDate, toISODate } from '@/utils/time'
 import { findExercise, gateReason } from '@/services/exercises'
 import { parseTimeMinutes } from '@/services/profileRules'
 
-export type AdjustmentSource = 'time-conflict' | 'feedback'
+export type AdjustmentSource = 'time-conflict' | 'feedback' | 'analysis'
 export type FeedbackDirection = 'down' | 'up' | 'safety'
 
 /** 反馈调整的硬规则；集中在这里，避免数字散落在实现里 */
@@ -67,6 +75,11 @@ export interface BuildAdjustmentInput {
   selectedDate: string
   resolutions: AdjustmentResolutions
   sessions?: TrainingSession[]
+  /**
+   * 动作分析记录：把“上次分析发现的问题”带回计划建议。
+   * 只生成“可以少做一点”的方向，绝不自动加量，也不下诊断。
+   */
+  analyses?: MotionAnalysis[]
   now?: Date
 }
 
@@ -420,11 +433,97 @@ function feedbackPlaceholder(
   }
 }
 
+/**
+ * 动作分析回流：最近的分析里出现正式关注项时，给同一个动作的下一次计划
+ * 一条“可以少做一点”的建议。三条边界写死在实现里：
+ * 1. 只降不升——分析结论不能成为加量的理由；
+ * 2. 只参考正式关注项（reference 层级不计）；
+ * 3. 不自动改计划，仍然进“待确认调整”，由用户决定。
+ */
+const ANALYSIS_WINDOW_DAYS = 21
+const ANALYSIS_MIN_CONFIDENCE = 0.5
+
+function buildAnalysisSuggestions(
+  plan: Plan | null,
+  analyses: MotionAnalysis[],
+  today: string,
+  now?: Date
+): AdjustmentSuggestion[] {
+  if (!plan || !analyses.length) return []
+  const reference = (now ?? new Date()).getTime()
+  const out: AdjustmentSuggestion[] = []
+  const seenItem = new Set<string>()
+  const sorted = analyses.slice().sort((a, b) => b.date.localeCompare(a.date))
+  for (const analysis of sorted) {
+    const ageDays = Math.floor((reference - isoDate(analysis.date).getTime()) / 86_400_000)
+    if (!Number.isFinite(ageDays) || ageDays > ANALYSIS_WINDOW_DAYS) continue
+    const official = analysis.findings.filter(
+      finding => finding.level !== 'reference' && (finding.confidence ?? 1) >= ANALYSIS_MIN_CONFIDENCE
+    )
+    if (!official.length) continue
+    const target = plan.items.find(
+      item =>
+        !item.completed && item.date >= today && item.exerciseName === analysis.exerciseName && !seenItem.has(item.id)
+    )
+    if (!target) continue
+    seenItem.add(target.id)
+    const changes: PlanChange[] = []
+    let from = ''
+    let to = ''
+    if ((target.plannedReps ?? 0) > 1) {
+      changes.push({
+        itemId: target.id,
+        type: 'changed',
+        oldValue: { plannedReps: target.plannedReps },
+        newValue: { plannedReps: Math.max(1, (target.plannedReps ?? 1) - 1) }
+      })
+      from = `计划 ${target.plannedReps} 次`
+      to = `${Math.max(1, (target.plannedReps ?? 1) - 1)} 次`
+    } else if ((target.plannedDuration ?? 0) > 5) {
+      changes.push({
+        itemId: target.id,
+        type: 'changed',
+        oldValue: { plannedDuration: target.plannedDuration },
+        newValue: { plannedDuration: Math.max(5, (target.plannedDuration ?? 5) - 5) }
+      })
+      from = `计划 ${target.plannedDuration} 分钟`
+      to = `${Math.max(5, (target.plannedDuration ?? 5) - 5)} 分钟`
+    }
+    if (!changes.length) continue
+    const titles = official
+      .slice(0, 2)
+      .map(finding => finding.title)
+      .join('、')
+    out.push({
+      key: `${analysis.id}|analysis|${target.id}`,
+      source: 'analysis',
+      planId: plan.id,
+      itemId: target.id,
+      date: target.date,
+      exerciseName: target.exerciseName,
+      title: `「${target.exerciseName}」上次分析有需要关注的点`,
+      from,
+      to,
+      fromDetail: `分析日期 ${analysis.date}`,
+      toDetail: '只减少这一次的安排，不改变动作选择',
+      reason:
+        `${shortDate(isoDate(analysis.date))} 的分析出现「${titles}」。` +
+        '可以先把这一次的量调小，观察后续感受；这只是把已有记录摆出来，不构成诊断或处方，' +
+        '是否调整由你决定。',
+      changes,
+      safetyOnly: false,
+      needsPlan: undefined
+    })
+  }
+  return out
+}
+
 /** 计划页的待确认列表：合并时间冲突与反馈调整，并过滤已处理证据 */
 export function buildAdjustmentSuggestions(input: BuildAdjustmentInput): AdjustmentSuggestion[] {
   const timeConflict = buildTimeConflictSuggestion(input.plan, input.profile, input.selectedDate)
   const all: AdjustmentSuggestion[] = timeConflict ? [timeConflict] : []
   const today = toISODate(input.now ?? new Date())
+  all.push(...buildAnalysisSuggestions(input.plan, input.analyses ?? [], today, input.now))
   for (const intent of buildFeedbackIntents(input.sessions ?? [], input.profile, input.now)) {
     let targetPlan = input.plan
     let target = targetPlan ? findNextPlanItem(targetPlan, intent.exerciseName, today) : null
@@ -461,7 +560,15 @@ export function buildAdjustmentSuggestions(input: BuildAdjustmentInput): Adjustm
     .filter(s => !input.resolutions[s.key])
     .sort((a, b) => {
       const rank = (s: AdjustmentSuggestion) =>
-        s.needsPlan || s.blockedReason ? 3 : s.safetyOnly ? 0 : s.source === 'time-conflict' ? 1 : 2
+        s.needsPlan || s.blockedReason
+          ? 3
+          : s.safetyOnly
+            ? 0
+            : s.source === 'time-conflict'
+              ? 1
+              : s.source === 'feedback'
+                ? 2
+                : 2.5
       return rank(a) - rank(b)
     })
 }

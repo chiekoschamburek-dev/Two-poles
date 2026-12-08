@@ -37,6 +37,10 @@
         <dt>识别次数变化</dt>
         <dd>{{ signed(trend.latestChange.repCountDelta) }}</dd>
       </div>
+      <div v-for="metric in metricChanges" :key="metric.id">
+        <dt>{{ metric.label }}变化</dt>
+        <dd>{{ signed(metric.delta, metric.digits) }}{{ metric.unit ? ` ${metric.unit}` : '' }}</dd>
+      </div>
     </dl>
 
     <p v-if="trend.caveat" class="axis-note">{{ trend.caveat }}</p>
@@ -77,7 +81,42 @@ const y = (count: number) => H - AXIS - (count / maxCount.value) * (H - AXIS - P
 const linePoints = (points: TrendPoint[]) =>
   points.map(point => `${x(point.date).toFixed(1)},${y(point.findingCount).toFixed(1)}`).join(' ')
 
-const signed = (value: number) => (value > 0 ? `+${value}` : String(value))
+const signed = (value: number, digits = 0) => {
+  const text = digits > 0 ? value.toFixed(digits) : String(Math.round(value))
+  return value > 0 ? `+${text}` : text
+}
+
+/**
+ * 同一口径段内首末两次的测量值对比。只比较两边都有数的指标：
+ * 缺失一次就不给差值，避免把“没测到”当成 0 参与计算。
+ */
+const TRACKED_METRICS: { id: string; label: string; unit?: string; digits: number }[] = [
+  { id: 'metric-bottom-trunk', label: '底部躯干角', unit: '°', digits: 1 },
+  { id: 'metric-eccentric', label: '离心时长', unit: 'ms', digits: 0 },
+  { id: 'metric-bottom-hold', label: '底部保持', unit: 'ms', digits: 0 },
+  { id: 'metric-knee-asymmetry', label: '膝角左右差', unit: '°', digits: 1 },
+  { id: 'metric-elbow-rom', label: '肘活动度', unit: '°', digits: 1 },
+  { id: 'metric-cadence', label: '步频', unit: '步/秒', digits: 2 }
+]
+
+const metricChanges = computed(() => {
+  const points = props.trend.segments[0]?.points ?? []
+  const first = points[0]
+  const last = points[points.length - 1]
+  if (!first || !last || first.id === last.id) return []
+  const segmentCount = props.trend.segments.length
+  if (segmentCount !== 1) return []
+  const out: { id: string; label: string; unit?: string; digits: number; delta: number }[] = []
+  for (const metric of TRACKED_METRICS) {
+    const a = first.metrics[metric.id]
+    const b = last.metrics[metric.id]
+    if (typeof a !== 'number' || typeof b !== 'number') continue
+    const delta = b - a
+    if (!Number.isFinite(delta) || Math.abs(delta) < 10 ** -metric.digits / 2) continue
+    out.push({ ...metric, delta })
+  }
+  return out
+})
 
 const ariaLabel = computed(
   () => `${label.value}长期变化，共 ${props.trend.totalSamples} 次记录，分 ${props.trend.segments.length} 个规则口径段`
