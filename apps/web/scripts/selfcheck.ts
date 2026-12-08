@@ -153,6 +153,7 @@ import {
 } from '@/services/analysisRuntime'
 import { rulesFor } from '@/services/motionRules'
 import { PLANK_TRUNK_DEG } from '@/services/motion-engine/recognition/family'
+import { capFpsToSource, estimateFrameRate, snapFrameRate } from '@/services/motion-engine/pipeline/frameRate'
 import {
   MOTION_TEMPLATES,
   findingsTemplates,
@@ -7410,6 +7411,18 @@ console.log('\n两仪助手 · 主动提醒规则')
   const text = composeProactiveMessage(findings, { now, profile: p({ nickname: '小坡' }) })
   ok('主动消息带称呼与可核对的事实', text.includes('小坡') && text.includes('水瓶替代弯举') && text.includes('19:00'))
 }
+
+// 源帧率探针：用相邻帧的 mediaTime 间隔取中位数，再吸附到常见帧率。
+const mediaTimesAt = (fps: number, count = 12) => Array.from({ length: count }, (_, index) => index / fps)
+ok('帧率探针识别 24fps', estimateFrameRate(mediaTimesAt(24)) === 24)
+ok('帧率探针识别 29.97fps', estimateFrameRate(mediaTimesAt(29.97)) === 29.97)
+ok('帧率探针识别 60fps', estimateFrameRate(mediaTimesAt(60)) === 60)
+ok('帧率探针样本不足返回 null', estimateFrameRate([0, 0.04, 0.08]) === null)
+ok('异常帧率不硬猜', snapFrameRate(8) === null && snapFrameRate(140) === null)
+ok(
+  '采样率不超过源帧率',
+  capFpsToSource(30, 23.976) === 23.976 && capFpsToSource(15, 60) === 15 && capFpsToSource(30, null) === 30
+)
 
 console.log(`\n通过 ${passed} 项，失败 ${failed} 项`)
 if (failed) process.exitCode = 1

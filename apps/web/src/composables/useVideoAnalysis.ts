@@ -7,6 +7,7 @@ import { isPoseTimeoutError, poseInputSize } from '@/services/analysisRuntime'
 import { extractMotionFrame, type MotionFrame } from '@/services/motionAnalysis'
 import { templateFor } from '@/services/motionTemplates'
 import { coarseGridTimes, fineGridTimes } from '@/services/motion-engine/pipeline/precheck'
+import { capFpsToSource, estimateFrameRate } from '@/services/motion-engine/pipeline/frameRate'
 import {
   ANALYSIS_FPS,
   COARSE_FPS,
@@ -53,6 +54,8 @@ export interface VideoMeta {
   duration: number
   width: number
   height: number
+  /** 源视频帧率；浏览器不支持 RVFC 或探测被拒时为 null。 */
+  frameRate: number | null
 }
 
 interface AnalysisPlanState {
@@ -152,6 +155,8 @@ export function useVideoAnalysis() {
   let trace: MotionTrace | null = null
   /** 本次视频的预检规划；改动作/改视角时复用它，不重新解码整段视频 */
   let lastPlan: AnalysisPlanState | null = null
+  /** 源视频帧率；null 表示没测出来，采样仍用名义 fps。 */
+  let sourceFps: number | null = null
   /**
    * 逐帧推理缓存：键为毫秒时间戳。精扫前清除粗扫帧，
    * 改动作/改视角只补推理缺的帧（验收要求"缓存改判 < 50ms"的前提）。
@@ -204,6 +209,7 @@ export function useVideoAnalysis() {
     lastPlan = null
     lastFrames = []
     lastFps = 0
+    sourceFps = null
     trace = null
     stats.inferences = 0
     stats.cacheHits = 0
@@ -234,6 +240,47 @@ export function useVideoAnalysis() {
       // 卸载阶段 load 失败无关紧要
     }
     video = null
+  }
+
+  /**
+   * 短暂播放采样源视频帧率。muted + playsInline 通常允许自动播放；
+   * 被自动播放策略拒绝、或 RVFC 不可用时返回 null，调用方保持名义 fps。
+   * 采样 12 帧或 800ms 后停表，并把播放位置交还给调用方（prepare 里 seek 回 0）。
+   */
+  function probeSourceFrameRate(element: HTMLVideoElement): Promise<number | null> {
+    return new Promise(resolve => {
+      if (typeof element.requestVideoFrameCallback !== 'function') {
+        resolve(null)
+        return
+      }
+      const mediaTimes: number[] = []
+      let handle = 0
+      let timer = 0
+      let settled = false
+      const finish = () => {
+        if (settled) return
+        settled = true
+        window.clearTimeout(timer)
+        if (handle && typeof element.cancelVideoFrameCallback === 'function') {
+          element.cancelVideoFrameCallback(handle)
+        }
+        try {
+          element.pause()
+        } catch {
+          // 还没开始播放时 pause 可能抛错，忽略
+        }
+        resolve(estimateFrameRate(mediaTimes))
+      }
+      const onFrame = (_now: number, metadata: VideoFrameCallbackMetadata) => {
+        mediaTimes.push(metadata.mediaTime)
+        if (mediaTimes.length >= 12) finish()
+        else handle = element.requestVideoFrameCallback(onFrame)
+      }
+      timer = window.setTimeout(finish, 800)
+      handle = element.requestVideoFrameCallback(onFrame)
+      element.muted = true
+      element.play().catch(() => finish())
+    })
   }
 
   async function prepare(file: File): Promise<VideoMeta> {
@@ -303,10 +350,19 @@ export function useVideoAnalysis() {
       await seekMedia(element, 0)
       throwIfCancelled(seq)
     }
+    // 帧率探测只能在“未开始正式扫描”时做：它要短暂播放，之后必须回到 0。
+    statusText.value = '正在估计源视频帧率……'
+    sourceFps = await probeSourceFrameRate(element)
+    throwIfCancelled(seq)
+    await seekMedia(element, 0).catch(() => {
+      // 探测后回不到 0 时，后续 scanTimes 的第一次 seek 仍会把位置拉回去。
+    })
     duration.value = seconds
     statusText.value = ''
-    process.finish(`${element.videoWidth} × ${element.videoHeight} · ${seconds.toFixed(1)} 秒`)
-    return { duration: seconds, width: element.videoWidth, height: element.videoHeight }
+    process.finish(
+      `${element.videoWidth} × ${element.videoHeight} · ${seconds.toFixed(1)} 秒${sourceFps ? ` · 源 ${sourceFps} fps` : ''}`
+    )
+    return { duration: seconds, width: element.videoWidth, height: element.videoHeight, frameRate: sourceFps }
   }
 
   async function ensureEngine(seq?: number): Promise<PoseEngine> {
@@ -523,15 +579,15 @@ export function useVideoAnalysis() {
       )
       process.start('window')
       await showProcessStep(seq)
-      const {
-        range,
-        fps: fineFps,
-        energy,
-        sampling
-      } = planPrecheckSampling(coarse.frames, COARSE_FPS, durationMs, templateId)
+      const planned = planPrecheckSampling(coarse.frames, COARSE_FPS, durationMs, templateId)
+      const { range, energy, sampling } = planned
+      // 采样不能比源帧率还密：24fps 素材按 30fps 取点只会重复喂同一帧，导数偏小。
+      const fineFps = capFpsToSource(planned.fps, sourceFps)
       const rangeLabel = `${(range.startMs / 1000).toFixed(1)}–${(range.endMs / 1000).toFixed(1)} 秒`
       const selection = range.source === 'whole-clip' ? '按全片继续分析' : '根据关键点的变化选定区间'
-      process.finish(`${selection} · ${rangeLabel} · 加密至 ${fineFps} 帧/秒`)
+      process.finish(
+        `${selection} · ${rangeLabel} · 加密至 ${fineFps} 帧/秒${sourceFps && sourceFps < planned.fps ? `（源 ${sourceFps}）` : ''}`
+      )
       // 粗扫的 5fps 跳帧会让 tracker 状态和精扫完全脱节；精扫必须从干净 tracker 开始。
       // 粗扫帧也一并丢弃重采，否则缓存里那批帧仍带着串人/跳帧的痕迹。
       resetPoseTracker()
@@ -555,7 +611,7 @@ export function useVideoAnalysis() {
       await showProcessStep(seq)
       const sequence = { ...fine, fps: fineFps, range }
       const { result: precheckResult, expected } = evaluatePrecheck(sequence, templateId)
-      const outcome: MotionPrecheckResult = { ...precheckResult, sampling }
+      const outcome: MotionPrecheckResult = { ...precheckResult, sampling: { ...sampling, fineFps } }
       const label = outcome.action ? templateFor(outcome.action).label : '动作未识别'
       const viewLabel = outcome.view ? VIEW_NAMES[outcome.view] : '视角待确认'
       process.finish(`${outcome.action && !outcome.actionConfident ? '疑似' : ''}${label} · ${viewLabel}`)
@@ -594,7 +650,7 @@ export function useVideoAnalysis() {
     resetPoseTracker()
     try {
       const template = templateFor(action)
-      const fps = template.kind === 'gait' ? GAIT_FPS : ANALYSIS_FPS
+      const fps = capFpsToSource(template.kind === 'gait' ? GAIT_FPS : ANALYSIS_FPS, sourceFps)
       const durationMs = Math.round(duration.value * 1000)
       let range = lastPlan?.range ?? { startMs: 0, endMs: durationMs, source: 'whole-clip' }
       if (template.kind === 'gait' && lastPlan) {
