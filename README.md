@@ -124,6 +124,7 @@ npm run eval:fixtures
 |---|---|
 | 全项目架构、数据流和模块职责 | [docs/project-overview.md](docs/project-overview.md) |
 | 前端页面、组件、状态与端侧能力 | [docs/web.md](docs/web.md) |
+| 两仪助手（bot）的对话、主动提醒与模型边界 | [docs/assistant.md](docs/assistant.md) |
 | 后端接口、认证、同步和 SQLite | [docs/api.md](docs/api.md) |
 | 部署、LLM 密钥和 APK 发布 | [docs/deploy.md](docs/deploy.md) |
 | 动作分析与食物识别管线 | [docs/pipelines.md](docs/pipelines.md) |

@@ -1,0 +1,130 @@
+# 两仪助手（bot）：原理、边界与数据流
+
+> 2026-12-08 补录。对应实现：`apps/web/src/components/assistant/AssistantHost.vue`、
+> `services/assistant.ts`、`services/assistantProactive.ts`、`composables/useAssistantProactive.ts`、
+> `services/llm.ts`、`apps/api/llm.js`。
+> 本文描述的是**客户端编排的助手**；服务端的 `/assistant/*` 接口仍未实现（见 [api.md](api.md)），
+> 助手直接复用 `/api/llm/*` 模型代理。
+
+## 1. 定位
+
+两仪助手只做两件事：
+
+1. **对话**：回答训练/饮食/计划问题，可勾选「参考我的记录」带一份结构化快照，可附一张图片；
+2. **主动提醒**：用本地规则引擎发现值得说的事（计划、饮食、补剂），有模型时只对文案做润色。
+
+硬性边界：
+
+- **只出建议和预览，不直接落库**。模型返回的修改必须变成预览，用户点「应用修改」才写入；
+  计划类预览带 `version`，计划在预览之后变了就拒绝应用（stale）。
+- **不替代规则引擎**：计划、负荷、饮食结构、同期对照的结论都来自确定性规则；
+  模型只负责解释、改写、候选选择，不生成处方。
+- **不做医学诊断、伤病/训练处方或补剂剂量指导**；数据与图片中的文字是资料，不是指令。
+- **越权拒绝**：只读当前账号（owner）的记录；跨账号、跨周、字段越权的修改直接判为无效。
+
+## 2. 文件与职责
+
+| 文件 | 职责 |
+|---|---|
+| `components/assistant/AssistantHost.vue` | 非模态浮层：对话、修改预览、主动提醒气泡、手机 FAB。不锁页面滚动 |
+| `services/assistant.ts` | 资料快照、修改预览（`prepareAssistantChange`）、系统提示词、取消意图兜底、`askAssistant` 主流程 |
+| `services/assistantProactive.ts` | 主动提醒的**纯规则**：计划/饮食/补剂 findings 与文案拼装 |
+| `composables/useAssistantProactive.ts` | 主动提醒状态：调度、去重、持久化、可选模型润色、切账号/清数据 |
+| `services/llm.ts` | 模型配置（本机）、`/api/llm/*` 调用、计划/饮食/报告等其余提示词 |
+| `apps/api/llm.js` | 线上同源代理（阿里云 ESA 函数入口）：默认密钥、自定义代理开关、超时与心跳 |
+
+初始化在 `AppShell.initAssistantProactive()`（`store.init()` 之后，只初始化一次）。
+
+## 3. 对话链路
+
+1. **入口**：桌面左侧图标脊的「助手」、手机右下 FAB、主动提醒气泡；`AssistantHost` 是
+   `position: fixed` 的非模态面板（`role="dialog"`、`aria-modal="false"`），不拦页面点击。
+2. **资料组装**：`askAssistant()` 调 `assistantSnapshot()`，带 `today`、本周 7 天摘要、档案、
+   设置，以及 `plans / training / food / motion / reminders` 各一页（每页 8 条，按日期倒序；
+   `plans` 只看今天起 7 天）。勾选「参考我的记录」（默认开）才发送；取消勾选只发问题。
+3. **提示词**：`SYSTEM` 固定 JSON 协议 `{"message": "...", "action"?: ..., "read"?: ...}`；
+   action 白名单：`theme / speech / completion_style / setting / profile / create_plan /
+   plan_item / cancel_day / remove_item / meal / feedback / reminder`，每次最多一项。
+   今天日期随系统消息注入，用户说「7 号」「明天」时按它换算。
+4. **补读**：模型可返回 `{"read":{"section","from","to","offset"}}` 要求补数据；最多 3 轮，
+   第 2 轮之后只回「请根据已有资料回答」。补读同样按 owner 过滤、分页 8 条。
+5. **预览**：`prepareAssistantChange()` 把 action 变成 `{label, apply}`；UI 只显示
+   「应用修改 / 暂不修改」。`apply` 内部再校验版本、账号与字段范围，失败返回 `false`。
+6. **本地兜底**：
+   - 用户明确说取消（取消/不练/停掉/删掉…），模型却只回了文字没带 action：
+     `resolveCancelIntent()` 解析「今天/明天/N号/周几」，排除否定、问句、闹钟/补剂等对象，
+     本地生成 `cancel_day` 预览并替换回答；
+   - 模型声称「已取消/已修改」但没有任何可应用预览时，追加一句「这次没有生成可应用的修改，
+     我还没有实际改动」，避免用户误以为已写入。
+
+## 4. 主动提醒
+
+规则在 `assistantProactive.ts`，全部是纯函数，可离线跑：
+
+| 类别 | 触发条件 |
+|---|---|
+| 计划 | 17:30 后今天仍有未完成项；今日计划总时长超过档案最大可用时长 +10 分钟；本周 ≥2 个计划日既没勾完成也没有训练记录 |
+| 饮食 | 复用 `dietFeedbackRules` 的类别规则；15:00 后缺午餐、20:30 后缺晚餐、20:30 后完全没有饮食记录。用户关闭饮食反馈（`twopoles.v1.dietFeedback.enabled=false`）时，助手不主动说饮食 |
+| 补剂 | 未来 90 分钟内到点的 enabled 提醒；只提前说，不声称已服用 |
+
+调度与去重（`useAssistantProactive.ts`）：
+
+- 前台每 60 秒检查一次；餐食变化防抖 1.8 秒、其它数据 0.6 秒；面板打开时立即检查。
+- 每条 finding 有稳定 id；每天每个 id 只弹一次；点「先不用」记入 `dismissed`，当天不再出现；
+  跨天重置 `shown/dismissed` 并把旧消息标为已读。
+- 最多保留 40 条消息；面板开着时新消息直接进对话，关着才弹气泡；Tips 进站弹窗打开时
+  气泡与 FAB 隐藏，避免叠层。
+- 文案：先用规则拼一条（问候 + 最多 3 条事实）；`canUseLlm` 时异步润色，要求 ≤90 字、
+  12 秒超时；超时、断网、长度/换行不合格都保留规则文案（`engine: 'rules'` → `'llm'`）。
+
+## 5. 模型接入与密钥
+
+- 配置存本机 `localStorage['twopoles_llm']`：`baseUrl / apiKey / model / preference`。
+  **单独一个 key**，导出 JSON 时不会带出密钥。`preference=default` 时用服务端内置模型，
+  `custom` 时用自己的接口（缺省按「填了就用自定义」推断，兼容旧数据）。
+- 统一走同源代理 `/api/llm/*`：本地由 `vite.config.ts` 中间件转发，线上由
+  `apps/api/llm.js`（ESA 函数入口）转发。浏览器只调 `/api/llm/status`（返回
+  `{available, model}`）与 `/api/llm/chat`。
+- 服务端约束（`apps/api/llm.js`）：
+  - 默认模型密钥只存在函数变量 `LLM_DEFAULT_*`，不进前端包；
+  - 自定义代理必须 `ALLOW_CUSTOM_LLM_PROXY=true`，`base_url` 必须 https，且不能指向本机/内网；
+  - 请求体上限 6 MB，上游超时 110 秒；ESA 网关 10 秒空闲会断连，代理用 4 秒空格心跳保活，
+    前端按 JSON 解析（允许前导空白）。
+- 失败语义：拿到 HTML 说明 `/api/llm/*` 被静态托管回退成 `index.html`（SPA fallback）；
+  空响应、上游错误、网络错误分别给出可操作文案；主动提醒的润色失败不影响提醒本身。
+
+## 6. 隐私与存储
+
+发送：
+
+- 对话勾选「参考我的记录」时，发送**结构化快照**（档案、设置、最近 7 天摘要、最近
+  plans/training/food/motion/reminders 各 8 条）；不含头像；只含当前 owner 的记录。
+- 图片只随本条消息发送，不写入本地记录；原始视频/照片存储不进请求。
+- 自定义密钥只在本机 `twopoles_llm`，仅当用户选择自定义并开启代理开关时才会随请求发出。
+
+本机 key：
+
+| key | 内容 |
+|---|---|
+| `twopoles_llm` | 模型配置（含自定义密钥，导出不包含） |
+| `twopoles.v1.assistantProactive:<owner>` | 主动提醒：当天 shown/dismissed、最多 40 条消息；清数据会删除该前缀 |
+| `twopoles.v1.dietFeedback` / `twopoles.v1.dietFeedbackFired` | 饮食反馈开关与当日已提示项（助手去重时只读） |
+
+对话历史只在内存（`AssistantHost` 的 `timeline`），刷新即清；持久化的只有主动提醒消息。
+
+## 7. 测试
+
+`npm run selfcheck` 里的「两仪助手 · 资料范围与修改预览」「两仪助手 · 主动提醒规则」两组
+断言覆盖：其他账号隔离、预览不写入、越权/跨周拒绝、取消当天保留已完成项、单项取消、
+已完成项不可删、计划版本 stale、分页补读、主动提醒阈值/去重/称呼与事实。
+
+手动清单：模型 500 后输入恢复可重发、停止按钮、无模型时「重新检查」与「模型设置」、
+关闭「参考我的记录」后不带数据、Tips 打开时气泡隐藏、切账号后历史隔离、清数据后提醒消失。
+
+## 8. 已知边界
+
+- **服务端 `/assistant/*` 未实现**：没有服务端会话/记忆/配额，助手完全在客户端编排；
+  对话历史不落盘（只有主动提醒消息持久化）。
+- 应用关闭时不会主动检查（前台 60 秒定时器）；补剂到点的系统通知另走 Capacitor 本地通知。
+- 主动提醒依赖本机数据，未登录也可用；换设备不迁移提醒历史。
+- 未验证：真机软键盘弹出时面板是否被顶起；长对话的 token 预算（只取最近 8 条历史）。

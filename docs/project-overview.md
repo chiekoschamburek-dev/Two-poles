@@ -54,6 +54,7 @@ API 数据库默认位于 `apps/api/data/twopoles.sqlite`，测试使用内存 S
 文档分为以下几类：
 
 - `docs/web.md`、`docs/api.md`、`docs/deploy.md`：工程实现、接口与部署。
+- `docs/assistant.md`：两仪助手的对话/主动提醒原理、模型接入与边界。
 - `docs/pipelines.md`、`docs/motion-analysis-v2.md`：动作分析与食物识别管线。
 - `docs/project-overview.md`：全项目结构与数据流总览。
 - `CONTEXT.md`：领域术语和全系统口径。
@@ -159,6 +160,20 @@ Pinia `store/app.ts` 管理用户档案、训练记录、餐食、计划、隐�
 - 结构化分析记录可随同步上传；关键帧截图不上传。
 
 详细管线见 [pipelines.md](pipelines.md) 和 [motion-analysis-v2.md](motion-analysis-v2.md)。
+
+### 6.6 两仪助手
+
+助手是客户端编排的独立模块，不替代规则引擎：
+
+- 对话：可选带一份结构化快照（档案、设置、最近 7 天摘要、各类记录各一页），模型按 JSON 协议
+  回 `message` + 至多一个 `action`；修改一律先出预览，用户点「应用修改」才写入，计划版本变了就
+  拒绝应用。
+- 主动提醒：本地规则（计划 17:30、饮食 15:00/20:30、补剂 90 分钟）每 60 秒检查一次，按 finding
+  id 每天去重；有模型时只润色文案，失败保留规则原文。
+- 模型：走同源 `/api/llm/*`；默认密钥只在服务端函数变量，自定义密钥存本机 `twopoles_llm`。
+- 边界：不做医学诊断或处方；服务端 `/assistant/*` 未实现，对话历史不落盘。
+
+细节见 [assistant.md](assistant.md)。
 
 ## 7. 前后端数据流
 
