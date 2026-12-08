@@ -60,26 +60,31 @@
         </div>
       </template>
 
-      <div v-else class="rest-state" role="status">
-        <div class="rs-copy">
+      <div v-else class="rest-state">
+        <div class="rs-copy" role="status">
           <strong class="rs-title">{{ restTitle }}</strong>
         </div>
-        <div class="rs-actions">
-          <RouterLink class="rs-card" to="/execution?exercise=大腿后侧拉伸">
-            <span class="mc-icon"><Play :size="16" aria-hidden="true" /></span>
-            <span class="rs-copy">
-              <strong>自由拉伸</strong>
-              <small>大腿后侧拉伸 2 组 × 25 秒，不写进计划</small>
-            </span>
-          </RouterLink>
-          <RouterLink class="rs-card" to="/plan">
-            <span class="mc-icon timer"><CalendarDays :size="16" aria-hidden="true" /></span>
-            <span class="rs-copy">
-              <strong>看本周其他日期</strong>
-              <small>换一天跟练，或调整这周的安排</small>
-            </span>
-          </RouterLink>
+        <div class="rs-solo">
+          <span class="mc-icon"><Play :size="16" aria-hidden="true" /></span>
+          <span class="rs-copy">
+            <strong>自由跟练</strong>
+            <small>选一个动作单独练一次，不写进计划</small>
+          </span>
+          <label class="rs-select">
+            <span class="visually-hidden">选择动作</span>
+            <select v-model="adhocName">
+              <option v-for="name in adhocOptions" :key="name" :value="name">{{ name }}</option>
+            </select>
+          </label>
+          <BaseButton size="sm" @click="startAdhoc">开始</BaseButton>
         </div>
+        <RouterLink class="rs-card" to="/plan">
+          <span class="mc-icon timer"><CalendarDays :size="16" aria-hidden="true" /></span>
+          <span class="rs-copy">
+            <strong>看本周其他日期</strong>
+            <small>换一天跟练，或调整这周的安排</small>
+          </span>
+        </RouterLink>
       </div>
     </BaseCard>
 
@@ -558,7 +563,7 @@
 
 <script setup lang="ts">
 import { ref, shallowRef, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
-import { onBeforeRouteUpdate, useRoute } from 'vue-router'
+import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { X, Pause, Play, SkipForward, Square, Camera, Edit3, FileText, ArrowRight, CalendarDays } from 'lucide-vue-next'
 import BaseCard from '@/components/common/BaseCard.vue'
 import BaseButton from '@/components/common/BaseButton.vue'
@@ -588,6 +593,7 @@ import {
 import type { TrainingGuide } from '@/services/demoCameraService'
 
 const route = useRoute()
+const router = useRouter()
 /** 离开跟练页：有来路就回去，直接打开时回概览 */
 const goBack = useAppBack('/')
 const store = useAppStore()
@@ -659,6 +665,20 @@ const emptyPlanStatus = computed(() => {
   return route.query.planItemId ? '这项训练已完成。' : '当天的计划已全部完成。'
 })
 const restTitle = computed(() => emptyPlanStatus.value.replace(/。$/, ''))
+/**
+ * 休息日的自由跟练：动作不再写死成拉伸，用户从可跟练动作里自己选。
+ * 候选与 adhocItem 的判定同源（demoExercises），选中后仍走 ?exercise= 这条单独跟练路径。
+ */
+const adhocName = ref('大腿后侧拉伸')
+const adhocOptions = computed(() => {
+  const soothing = demoExercises.filter(item => item.type === '舒缓整理').map(item => item.name)
+  const others = demoExercises.filter(item => item.type !== '舒缓整理').map(item => item.name)
+  return [...soothing, ...others]
+})
+function startAdhoc() {
+  if (!adhocName.value) return
+  void router.push({ path: '/execution', query: { exercise: adhocName.value } })
+}
 const trainingMode = ref<TrainingGuide | null>(null)
 const trainingItems = shallowRef<PlanItem[]>([])
 const itemIndex = ref(0)
@@ -1749,10 +1769,34 @@ onUnmounted(() => {
 .rs-copy {
   min-width: 0;
 }
-.rs-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+/* 自由跟练：选动作 + 开始；休息日不再只给一个写死的动作 */
+.rs-solo {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 11px;
+  padding: 12px 14px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-border);
+  background: var(--color-card);
+}
+.rs-solo .rs-copy {
+  flex: 1 1 180px;
+}
+.rs-select select {
+  max-width: 190px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--color-ink);
+  background: var(--surface-field);
+}
+.rs-select select:focus-visible {
+  outline: none;
+  border-color: var(--color-accent);
+  box-shadow: var(--ring-accent);
 }
 .rs-card {
   display: flex;
@@ -1771,10 +1815,12 @@ onUnmounted(() => {
 .rs-card:hover {
   border-color: var(--color-ink);
 }
-.rs-card strong {
+.rs-card strong,
+.rs-solo strong {
   font-size: 13px;
 }
-.rs-card small {
+.rs-card small,
+.rs-solo small {
   display: block;
   margin-top: 2px;
   font-size: 11px;
@@ -1782,8 +1828,7 @@ onUnmounted(() => {
   color: var(--color-text-muted);
 }
 @media (max-width: 900px) {
-  .mode-grid,
-  .rs-actions {
+  .mode-grid {
     grid-template-columns: 1fr;
   }
 }
