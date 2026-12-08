@@ -233,6 +233,16 @@ ESA 网关如果 10 秒收不到任何数据会断开（即使最终 HTTP 是 20
 模型代理的请求带 `cache: 'no-store'` 和随机查询参数，避免边缘节点缓存旧的 `/api/llm/*` 响应。
 照片识别仍然会先在浏览器压到 1024px；换模型或重试不需要重新上传原图。
 
+## Android 包发布
+
+- `npm run build` 末尾生成 `dist/apk/version.json`。它现在是构建产物，不再提交；`public/apk/version.json` 已删除并加入 `.gitignore`。
+- 脚本默认读 `public/apk/twopoles-debug.apk`，会打印一条警告：这是 debuggable 包，只适合内部测试。
+- 正式发布：先出 release 签名包，再执行
+  `node scripts/write-apk-version.mjs --apk <release.apk> --url <下载地址>`，清单会记录这个包的版本、sha256 与下载地址。
+- 不要把 debug APK 部署到公开域名。需要公开下载时，把 release 包放到对象存储或 release 页，并让 `--url` 指向它；`/apk/twopoles-debug.apk` 只用于内部测试链路。
+- APK 缺失时构建会 `exit 1`。这是故意的：静默跳过版本清单会让 App 永远收不到更新提示。
+- `public/mediapipe` 与 `public/demo-videos` 仍随仓库提交，用仓库体积换“干净签出即可离线分析”。如果要去掉，必须同时改 CI 与 ESA 构建（先跑 `npm run camera:assets`）、以及 Capacitor 的 `prepare-capacitor-dist`，不能只删文件。
+
 ## 限制与安全
 
 - ESA 函数单次响应上限 120 秒；网关 10 秒内收不到任何数据会 504。入口会每 4 秒发一个空格保持连接，
