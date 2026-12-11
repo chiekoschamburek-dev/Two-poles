@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import { LocalNotifications, type Channel, type LocalNotificationSchema } from '@capacitor/local-notifications'
 import { newId } from '@/utils/id'
@@ -132,6 +132,7 @@ let swPromise: Promise<ServiceWorkerRegistration | null> | null = null
 let schedulerTimer: number | undefined
 let schedulerRunning = false
 let schedulerDelivery: ReminderDelivery | null = null
+let stopRemindersWatch: (() => void) | undefined
 let visibilityHandler: (() => void) | null = null
 let lastCheck = 0
 let firedDate = ''
@@ -701,6 +702,15 @@ function startSupplementScheduler(onReminder: ReminderDelivery): () => void {
   hydrateFired()
   void ensureServiceWorker()
   void syncNativeSchedule()
+  // 数据变化（新增/编辑/删除/清空/导入备份）都要重排系统闹钟；
+  // 清空数据时这条会把已预约的原生闹钟一起取消，不能只在 persist 里同步。
+  stopRemindersWatch = watch(
+    reminders,
+    () => {
+      void syncNativeSchedule()
+    },
+    { flush: 'post' }
+  )
   if (isNative) {
     // 点系统通知跳到补剂页；同一进程只注册一次（schedulerRunning 守卫）
     void LocalNotifications.addListener('localNotificationActionPerformed', event => {
@@ -723,6 +733,8 @@ function startSupplementScheduler(onReminder: ReminderDelivery): () => void {
 }
 
 function stopSupplementScheduler() {
+  stopRemindersWatch?.()
+  stopRemindersWatch = undefined
   if (schedulerTimer !== undefined) {
     window.clearInterval(schedulerTimer)
     schedulerTimer = undefined
