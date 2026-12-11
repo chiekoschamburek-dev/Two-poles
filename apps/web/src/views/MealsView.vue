@@ -278,6 +278,7 @@ import { LOW_CONFIDENCE } from '@/services/foodRecognition'
 import { canUseLlm, usingDefault } from '@/services/llm'
 import { hydrateMealThumbs } from '@/services/mealThumbs'
 import { toISODate } from '@/utils/time'
+import { useToday } from '@/composables/useToday'
 
 const store = useAppStore()
 
@@ -290,11 +291,14 @@ watch(
   { immediate: true }
 )
 
-const now = new Date()
-const today = toISODate(now)
-const refDate = ref(new Date(now.getFullYear(), now.getMonth(), now.getDate()))
+const { now, today } = useToday()
+const refDate = ref(new Date(now.value.getFullYear(), now.value.getMonth(), now.value.getDate()))
 const date = computed(() => toISODate(refDate.value))
-const isToday = computed(() => date.value === today)
+const isToday = computed(() => date.value === today.value)
+watch(today, (next, prev) => {
+  // 正看着“今天”时跨午夜，跟着切到新的一天；看历史日期则不动。
+  if (toISODate(refDate.value) === prev) refDate.value = new Date(`${next}T00:00:00`)
+})
 /** 这一天计划里有没有训练：有就在日期栏点一句，让两极在子页面里互相认得 */
 const trainingHint = computed(() => {
   const items = store.weekPlan(refDate.value)?.items.filter(item => item.date === date.value) ?? []
@@ -408,21 +412,21 @@ const photoViewer = ref<{ photoId?: string; fallback?: string; label: string } |
 function shiftDay(step: number) {
   const next = new Date(refDate.value)
   next.setDate(next.getDate() + step)
-  if (toISODate(next) > today) return
+  if (toISODate(next) > today.value) return
   refDate.value = next
   expandedId.value = null
   editingId.value = null
 }
 
 function goToday() {
-  refDate.value = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  refDate.value = new Date(now.value.getFullYear(), now.value.getMonth(), now.value.getDate())
   expandedId.value = null
   editingId.value = null
 }
 
 function onDateInput(event: Event) {
   const value = (event.target as HTMLInputElement).value
-  if (!value || value > today) return
+  if (!value || value > today.value) return
   const next = new Date(`${value}T00:00:00`)
   if (Number.isNaN(next.getTime())) return
   refDate.value = next

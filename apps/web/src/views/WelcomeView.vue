@@ -9,6 +9,8 @@
         </div>
       </div>
       <div class="w-top-right">
+        <!-- 首装或清除数据后：允许直接从备份恢复，不必先走完引导再进设置找导入 -->
+        <button v-if="!store.hasProfile" type="button" class="w-exit" @click="goRestore">从备份恢复</button>
         <!-- 档案已存在（重看引导）时给一条退出路径：只恢复完成标记，不写档案 -->
         <button v-if="store.hasProfile" type="button" class="w-exit" @click="exitOnboarding">
           <X :size="14" aria-hidden="true" />返回应用
@@ -713,6 +715,11 @@ function exitOnboarding() {
     duration: 4000
   })
   void router.push('/')
+}
+
+/** 清除数据后仍要从备份恢复：跳过引导，直接打开设置页的导入区块。 */
+function goRestore() {
+  void router.push({ path: '/settings', query: { restore: '1' } })
 }
 
 async function finish() {

@@ -675,8 +675,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, computed, onMounted, nextTick } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ArrowRight, Compass, Download, Smartphone, Trash2 } from 'lucide-vue-next'
 import BaseCard from '@/components/common/BaseCard.vue'
 import BaseButton from '@/components/common/BaseButton.vue'
@@ -716,6 +716,7 @@ type BadgeVariant = 'success' | 'warning' | 'danger' | 'info' | 'neutral'
 
 const store = useAppStore()
 const router = useRouter()
+const route = useRoute()
 const confirming = ref(false)
 const exportError = ref('')
 const importInput = ref<HTMLInputElement | null>(null)
@@ -728,7 +729,13 @@ function refreshErrors() {
   errors.value = listErrors()
 }
 // 进入设置页时重新读一次：日志可能是在别的页面产生的
-onMounted(refreshErrors)
+onMounted(() => {
+  refreshErrors()
+  // 从引导页带 ?restore=1 进来时，直接把导入区块滚到眼前
+  if (route.query.restore === '1') {
+    void nextTick(() => document.querySelector('.import-block')?.scrollIntoView({ block: 'center' }))
+  }
+})
 function exportErrors() {
   const stamp = new Date().toISOString().slice(0, 10)
   download(

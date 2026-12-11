@@ -2,7 +2,7 @@ import { defineConfig, loadEnv, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { fileURLToPath, URL } from 'node:url'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs'
 import { dirname } from 'node:path'
 
 /**
@@ -213,7 +213,8 @@ export default defineConfig(({ mode }) => {
       },
       {
         // Service Worker 的缓存名带构建号：每次发布换一个，旧版本的运行时缓存会在 activate 时被清掉。
-        // 开发环境没有这一步，占位符保持不变即可（本地只有一个缓存，无影响）。
+        // 同时把这次构建的入口/懒加载 JS、CSS 与图标写进 install 预缓存，保证首访后立刻断网也能打开。
+        // 开发环境没有这一步，占位符保持空数组（dev 不注册 SW）。
         name: 'twopoles-sw-build-id',
         apply: 'build',
         closeBundle() {
@@ -221,7 +222,29 @@ export default defineConfig(({ mode }) => {
           try {
             const source = readFileSync(file, 'utf8')
             if (!source.includes('__BUILD_ID__')) return
-            writeFileSync(file, source.replaceAll('__BUILD_ID__', Date.now().toString(36)))
+            const assets: string[] = []
+            try {
+              for (const entry of readdirSync(new URL('./dist/assets/', import.meta.url), { withFileTypes: true })) {
+                if (entry.isFile() && /\.(?:js|css)$/i.test(entry.name)) assets.push(`/assets/${entry.name}`)
+              }
+            } catch {
+              // 没有 assets 目录（例如空构建）时只保留入口与图标
+            }
+            for (const name of [
+              'favicon.svg',
+              'apple-touch-icon.png',
+              'pwa-192.png',
+              'pwa-512.png',
+              'pwa-maskable-192.png',
+              'pwa-maskable-512.png'
+            ]) {
+              if (existsSync(new URL(`./dist/${name}`, import.meta.url))) assets.push(`/${name}`)
+            }
+            const precache = [...new Set(assets)]
+            const next = source
+              .replaceAll('__BUILD_ID__', Date.now().toString(36))
+              .replace('/* __PRECACHE_ASSETS__ */ []', JSON.stringify(precache))
+            writeFileSync(file, next)
           } catch {
             // 没生成 sw.js（例如 EVAL 构建）时跳过
           }

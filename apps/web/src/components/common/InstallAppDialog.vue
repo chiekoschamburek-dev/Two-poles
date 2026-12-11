@@ -301,6 +301,9 @@ onUnmounted(() => {
 .dlg-body {
   padding: 18px 22px 22px;
   overflow-y: auto;
+  /* 整屏面板下让正文吃掉剩余高度并自己滚动；否则内容高的机型会顶到面板外。 */
+  flex: 1;
+  min-height: 0;
 }
 .intro {
   font-size: 13px;

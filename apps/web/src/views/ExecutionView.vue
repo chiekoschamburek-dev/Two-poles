@@ -2,9 +2,13 @@
   <div class="execution-page" :class="{ 'is-training': !!trainingMode }">
     <PageHeader pole="movement" :title="trainingMode ? `${exercise.name} · 第 ${displaySet} 组` : '选择跟练方式'">
       <template #actions>
-        <BaseButton variant="secondary" :icon="X" @click="onFinishClick">{{
-          trainingMode ? '结束并记录' : '返回'
-        }}</BaseButton>
+        <BaseButton
+          :variant="trainingMode ? 'secondary' : 'ghost'"
+          :size="trainingMode ? 'md' : 'sm'"
+          :icon="X"
+          @click="onFinishClick"
+          >{{ trainingMode ? '结束并记录' : '返回' }}</BaseButton
+        >
       </template>
       <template #below>
         <p v-if="trainingMode && trainingItems.length > 1" class="queue-progress">
@@ -1960,6 +1964,8 @@ onUnmounted(() => {
   align-items: baseline;
   gap: 12px;
   flex-wrap: wrap;
+  /* grid 子项默认 min-width:auto 会被长标题的 min-content 撑宽，进而把整页布局视口拉宽。 */
+  min-width: 0;
   font-size: 13px;
 }
 .le-name {
@@ -1972,6 +1978,9 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: baseline;
   gap: 7px;
+  /* 长教学视频标题不能把链接撑出卡片：允许收缩，标题自己 ellipsis。 */
+  flex: 1 1 14em;
+  min-width: 0;
   max-width: 100%;
   color: var(--pole-movement-strong);
   text-decoration: none;
@@ -1981,7 +1990,9 @@ onUnmounted(() => {
   text-decoration: underline;
 }
 .le-video-title {
-  max-width: 52ch;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

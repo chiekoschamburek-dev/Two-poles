@@ -102,19 +102,20 @@ import { ArrowRight, ChevronRight, HeartPulse, Leaf } from 'lucide-vue-next'
 import PoleMark from './PoleMark.vue'
 import { useAppStore } from '@/stores/app'
 import { useWellnessDock } from '@/composables/useWellnessDock'
+import { useToday } from '@/composables/useToday'
 import { MAIN_MEAL_SLOTS, buildWeekFacts, readDayFacts } from '@/services/bridgeRules'
 import { MEAL_SLOTS, summarizeDay } from '@/services/mealRules'
 import { buildWeeklyReport, allPlannedDates } from '@/services/weekRules'
-import { shortDate, toISODate } from '@/utils/time'
+import { shortDate } from '@/utils/time'
 
 const emit = defineEmits<{ (e: 'open-bridge'): void }>()
 
 const store = useAppStore()
 const router = useRouter()
-const now = new Date()
-const today = toISODate(now)
+// 首页常驻跨午夜：今天的日期与事实必须跟着 useToday 更新，不能 setup 时定格。
+const { now, today } = useToday()
 
-const notice = computed(() => store.dayPlanNotice(now))
+const notice = computed(() => store.dayPlanNotice(now.value))
 const items = computed(() => notice.value.items)
 const mainItem = computed(() => {
   const list = items.value
@@ -124,13 +125,13 @@ const mainItem = computed(() => {
 const totalMinutes = computed(() => items.value.reduce((sum, item) => sum + (item.plannedDuration ?? 0), 0))
 
 const week = computed(() =>
-  buildWeeklyReport(store.sessions, store.meals, now, {
+  buildWeeklyReport(store.sessions, store.meals, now.value, {
     plannedDates: allPlannedDates([...store.planHistory, ...store.plans])
   })
 )
-const dayFacts = computed(() => readDayFacts(store.sessions, store.meals, today))
-const weekFacts = computed(() => buildWeekFacts(store.sessions, store.meals, now))
-const nutritionDay = computed(() => summarizeDay(store.meals, today))
+const dayFacts = computed(() => readDayFacts(store.sessions, store.meals, today.value))
+const weekFacts = computed(() => buildWeekFacts(store.sessions, store.meals, now.value))
+const nutritionDay = computed(() => summarizeDay(store.meals, today.value))
 
 const movementChip = computed(() =>
   week.value.plannedSessions

@@ -5,7 +5,7 @@
     <p>正在准备你的训练空间…</p>
   </div>
   <!-- 未完成首次引导：全屏引导流，导航、侧栏与主内容都不渲染 -->
-  <WelcomeView v-else-if="!store.hasCompletedOnboarding" />
+  <WelcomeView v-else-if="!store.hasCompletedOnboarding && !isRestoreFlow" />
   <div v-else class="shell">
     <TopBar :menu-open="mobileOpen" @toggle-menu="mobileOpen = !mobileOpen" />
     <SidebarNav
@@ -67,6 +67,8 @@ const assistantOpen = ref(false)
 const route = useRoute()
 const router = useRouter()
 const store = useAppStore()
+/** 清除数据后的恢复入口：允许在未完成引导时只打开设置页，避免导入被引导门挡住。 */
+const isRestoreFlow = computed(() => route.path === '/settings' && route.query.restore === '1')
 
 function openAssistant() {
   mobileOpen.value = false
@@ -106,10 +108,16 @@ const isWorkspace = computed(() => route.meta.workspace === true)
  * 这里以「是否完成引导」为准接管标题；完成后恢复当前路由标题。
  */
 watch(
-  [() => store.initialized, () => store.hasCompletedOnboarding, () => route.meta.title as string | undefined],
-  ([ready, completed, title]) => {
+  [
+    () => store.initialized,
+    () => store.hasCompletedOnboarding,
+    () => route.meta.title as string | undefined,
+    isRestoreFlow
+  ],
+  ([ready, completed, title, restoring]) => {
     if (!ready) return
-    document.title = completed ? (title ? `${title} - 两仪·TwoPoles` : '两仪·TwoPoles') : '首次设置 - 两仪·TwoPoles'
+    document.title =
+      completed || restoring ? (title ? `${title} - 两仪·TwoPoles` : '两仪·TwoPoles') : '首次设置 - 两仪·TwoPoles'
   },
   { immediate: true }
 )
@@ -313,9 +321,10 @@ onBeforeUnmount(() => {
   }
 }
 @media (max-width: 767px) {
-  /* 底栏胶囊浮在视口底部：主区自己让出高度，页面内容不会被压住 */
+  /* 底栏胶囊浮在视口底部：主区自己让出高度；再给右下角助手浮钮留 56px，
+     滚到页尾时最后一行内容不会被浮钮压住。 */
   .main-content {
-    padding: var(--space-2) var(--space-4) calc(var(--mobile-nav-height) + var(--safe-bottom) + var(--space-3));
+    padding: var(--space-2) var(--space-4) calc(var(--mobile-nav-height) + var(--safe-bottom) + var(--space-3) + 56px);
   }
   .main-content.main-workspace {
     height: calc(100dvh - var(--topbar-height) - var(--safe-top) - var(--mobile-nav-height) - var(--safe-bottom));

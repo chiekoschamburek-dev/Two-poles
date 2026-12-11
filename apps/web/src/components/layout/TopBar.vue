@@ -277,6 +277,13 @@ const cycleWeek = computed(() => {
   }
   .gear-btn {
     display: grid;
+    /* 手机顶栏是浅色底：齿轮不要再画一块白色方框，只留图标和 44px 点击区。 */
+    border-color: transparent;
+    background: transparent;
+  }
+  .gear-btn:hover {
+    background: var(--color-neutral-soft);
+    border-color: var(--color-border);
   }
 }
 </style>

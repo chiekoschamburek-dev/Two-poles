@@ -13,9 +13,11 @@ const RUNTIME_CACHE = `twopoles-runtime-${VERSION}`
 /** 缓存条目上限：换版后旧哈希产物会累积，超过就按放入时间淘汰最旧的 */
 const RUNTIME_CACHE_LIMIT = 200
 
-// 最小预缓存：首次安装时把入口页面与清单存下来，
-// 之后即使立刻断网，也能从缓存打开应用（其余静态资源仍按需缓存）。
-const PRECACHE_URLS = ['/', 'manifest.json']
+// 最小预缓存：入口页面、清单与应用外壳资源。
+// 构建时由 vite 插件把 dist/assets 下的 js/css 与图标注入 PRECACHE_ASSETS：
+// 首次安装就把首屏需要的入口脚本与样式存好，不能等第二次访问才由运行时缓存补。
+const PRECACHE_ASSETS = /* __PRECACHE_ASSETS__ */ []
+const PRECACHE_URLS = ['/', 'manifest.json', ...PRECACHE_ASSETS]
 
 self.addEventListener('install', (event) => {
   self.skipWaiting()
@@ -23,14 +25,16 @@ self.addEventListener('install', (event) => {
     (async () => {
       try {
         const cache = await caches.open(RUNTIME_CACHE)
-        // 逐个 add：某个资源失败（比如离线首装）不该让整个安装失败
-        for (const url of PRECACHE_URLS) {
-          try {
-            await cache.add(new Request(url, { cache: 'reload' }))
-          } catch {
-            /* 拿不到就算了，运行时缓存还会补 */
-          }
-        }
+        // 并行 add：某个资源失败（比如离线首装）不该让整个安装失败
+        await Promise.all(
+          PRECACHE_URLS.map(async url => {
+            try {
+              await cache.add(new Request(url, { cache: 'reload' }))
+            } catch {
+              /* 拿不到就算了；运行时缓存还会补 */
+            }
+          })
+        )
       } catch {
         /* 缓存配额不足时照常安装 */
       }
@@ -74,10 +78,12 @@ async function networkFirst(request, event) {
     if (response.ok) deferCacheWrite(event, request, response.clone())
     return response
   } catch {
-    const cached = await caches.match(request)
+    // 预缓存与浏览器子资源请求的 Origin/Vary 头可能不一致（preview 会带 Vary: Origin），
+    // 静态资源按 URL 命中即可，不让 Vary 把已缓存的入口脚本判成未命中。
+    const cached = await caches.match(request, { ignoreVary: true })
     if (cached) return cached
     // 深链离线兜底：没访问过的路径回退到已缓存的根页面（SPA 单页即全部）
-    const shell = await caches.match('/')
+    const shell = await caches.match('/', { ignoreVary: true })
     if (shell) return shell
     throw new Error('离线且页面未缓存')
   }
@@ -96,7 +102,7 @@ function deferCacheWrite(event, request, response) {
 
 async function cacheFirst(request, event) {
   const cache = await caches.open(RUNTIME_CACHE)
-  const cached = await cache.match(request)
+  const cached = await cache.match(request, { ignoreVary: true })
   const isBundle = ['script', 'style'].includes(request.destination)
   const usable = (response) => !isBundle || !/^text\/html\b/i.test(response.headers.get('content-type') || '')
   if (cached && usable(cached)) return cached

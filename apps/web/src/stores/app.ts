@@ -2102,6 +2102,19 @@ export const useAppStore = defineStore('app', () => {
     // 备份里可能没有补剂（旧文件）：有就整体替换，没有就保留本机
     if (next.supplements) allSupplements.value = next.supplements.map(item => adopt({ ...item }))
     unitGrams.value = { ...next.unitGrams }
+    // 恢复出档案或记录说明这不是一个全新用户：别再被首次引导门挡住。
+    if (
+      next.profile ||
+      next.sessions.length ||
+      next.meals.length ||
+      next.plans.length ||
+      next.planHistory.length ||
+      next.analyses.length ||
+      next.weighIns.length ||
+      (next.supplements?.length ?? 0) > 0
+    ) {
+      onboardingCompleted.value = true
+    }
     persistState()
     refreshPending()
   }

@@ -70,6 +70,8 @@ useModalA11y({ open: computed(() => props.open), panel, onClose: () => emit('clo
   }
   .bd-panel {
     width: 100% !important;
+    /* 手机弹窗是整屏 sheet：只设 max-height 时内容短的面板会居中留边，达不到“铺满屏幕”。 */
+    height: 100dvh;
     max-height: 100dvh !important;
     border-radius: 0;
     border: 0;

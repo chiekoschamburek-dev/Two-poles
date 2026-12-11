@@ -34,7 +34,14 @@ function init() {
   today.value = new Date()
   ready.value = true
   dismissedToday.value = readDismissed(today.value)
-  modalOpen.value = !dismissedToday.value
+  // 从引导页带 ?restore=1 来恢复备份时，不弹进站 Tips：它会把导入入口整个盖住。
+  let restoreFlow = false
+  try {
+    restoreFlow = new URLSearchParams(window.location.search).get('restore') === '1'
+  } catch {
+    /* 取不到 query 时按普通进站处理 */
+  }
+  modalOpen.value = !dismissedToday.value && !restoreFlow
   cardOpen.value = false
 }
 

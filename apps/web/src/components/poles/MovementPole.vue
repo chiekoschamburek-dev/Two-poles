@@ -274,7 +274,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowRight, Dumbbell, Moon, Play, Sparkles, Video } from 'lucide-vue-next'
 import BaseButton from '@/components/common/BaseButton.vue'
@@ -288,6 +288,7 @@ import { buildDayPlan } from '@/services/planRules'
 import { demoExercises } from '@/services/demoCameraService'
 import { buildWeeklyReport, WEEK_LABELS, weekDates, weekStart, allPlannedDates } from '@/services/weekRules'
 import { buildLoadSeries, intensitySplit, loadZone, LOAD_ZONE_TEXT } from '@/services/loadRules'
+import { useToday } from '@/composables/useToday'
 import { shortDate, toISODate } from '@/utils/time'
 import type { PlanItem, TrainingSession } from '@/types/domain'
 
@@ -305,10 +306,14 @@ const emit = defineEmits<{
 
 const store = useAppStore()
 const router = useRouter()
-const now = new Date()
-const today = toISODate(now)
+// 运动页常驻跨午夜：今天的计划、周次和日期标签都跟着 useToday 走。
+const { now, today } = useToday()
 const tab = ref<View>('today')
-const selected = ref(today)
+const selected = ref(today.value)
+watch(today, (next, prev) => {
+  // 正停在“今天”时跨午夜，跟着切到新的一天；看历史日期则不动。
+  if (selected.value === prev) selected.value = next
+})
 
 const tabs = [
   { id: 'today', label: '今日' },
@@ -316,7 +321,7 @@ const tabs = [
   { id: 'log', label: '记录' }
 ]
 
-const notice = computed(() => store.dayPlanNotice(now))
+const notice = computed(() => store.dayPlanNotice(now.value))
 const items = computed<PlanItem[]>(() => notice.value.items)
 const mainItem = computed(() => {
   const list = items.value
@@ -344,12 +349,12 @@ const timeline = computed(() =>
 )
 
 const week = computed(() =>
-  buildWeeklyReport(store.sessions, store.meals, now, {
+  buildWeeklyReport(store.sessions, store.meals, now.value, {
     plannedDates: allPlannedDates([...store.planHistory, ...store.plans])
   })
 )
 const weekRange = computed(() => {
-  const start = weekStart(now)
+  const start = weekStart(now.value)
   const end = new Date(start)
   end.setDate(start.getDate() + 6)
   return `${start.getMonth() + 1}.${start.getDate()} — ${end.getMonth() + 1}.${end.getDate()}`
@@ -357,7 +362,7 @@ const weekRange = computed(() => {
 const kicker = computed(() => {
   const p = store.userProfile
   const phase = p?.cyclePhase || p?.goal || '基础体能'
-  return `${shortDate(now)} · ${phase}`
+  return `${shortDate(now.value)} · ${phase}`
 })
 const venueLabel = computed(() =>
   store.userProfile?.availableVenues?.length ? store.userProfile.availableVenues.join(' / ') : '任意场地'
@@ -380,7 +385,7 @@ interface WeekCell {
 }
 
 const weekCells = computed<WeekCell[]>(() => {
-  const start = weekStart(now)
+  const start = weekStart(now.value)
   return weekDates(start).map((d, i) => {
     const iso = toISODate(d)
     const plan = store.weekPlan(d)
@@ -390,7 +395,7 @@ const weekCells = computed<WeekCell[]>(() => {
       day: d.getDate(),
       monthDay: `${d.getMonth() + 1}.${d.getDate()}`,
       label: `周${WEEK_LABELS[i]}`,
-      isToday: iso === today,
+      isToday: iso === today.value,
       items: list,
       plannedMinutes: list.reduce((sum, item) => sum + (item.plannedDuration ?? 0), 0),
       plannedCount: list.length,
@@ -424,7 +429,7 @@ const loadBars = computed(() => {
 })
 const hasLoad = computed(() => week.value.totalLoad !== null)
 
-const loadSeries = computed(() => buildLoadSeries(store.sessions, now))
+const loadSeries = computed(() => buildLoadSeries(store.sessions, now.value))
 const split = computed(() => intensitySplit(store.sessions, { since: loadSeries.value.points[0]?.date }))
 const lowShare = computed(() => (split.value.lowShare === null ? null : Math.round(split.value.lowShare * 100)))
 const acwrNote = computed(() => {
@@ -439,8 +444,8 @@ const acwrNote = computed(() => {
 const upcoming = computed(() => {
   const out: { iso: string; label: string; names: string; minutes: number }[] = []
   for (let i = 1; i <= 7 && out.length < 3; i++) {
-    const d = new Date(now)
-    d.setDate(now.getDate() + i)
+    const d = new Date(now.value)
+    d.setDate(now.value.getDate() + i)
     const dayNotice = store.dayPlanNotice(d)
     if (!dayNotice.items.length) continue
     out.push({
