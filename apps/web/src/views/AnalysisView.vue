@@ -626,8 +626,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, shallowRef } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { ChevronRight, Play, Video } from 'lucide-vue-next'
+import { pendingAnalysisVideo, takeAnalysisVideo } from '@/services/analysisIntake'
 import BaseButton from '@/components/common/BaseButton.vue'
 import BaseCard from '@/components/common/BaseCard.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
@@ -1457,6 +1458,15 @@ function formatTime(ms: number | null): string {
 function formatMeasured(finding: MotionAnalysisFinding): string {
   if (finding.measured === null) return '—'
   return `${finding.measured}${finding.unit ? ` ${finding.unit}` : ''}`
+}
+
+onMounted(() => consumeAnalysisIntake())
+watch(pendingAnalysisVideo, () => consumeAnalysisIntake())
+
+/** 助手带视频过来：同一路由时 watch 触发，换路由时 onMounted 触发 */
+function consumeAnalysisIntake() {
+  const file = takeAnalysisVideo()
+  if (file) void runFile(file)
 }
 
 onUnmounted(() => {

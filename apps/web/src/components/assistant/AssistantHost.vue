@@ -97,6 +97,14 @@
               <X :size="16" aria-hidden="true" />
             </button>
           </div>
+          <div v-if="videoFile" class="attachment">
+            <span class="attachment-video" aria-hidden="true"><Video :size="18" /></span>
+            <span>{{ videoFile.name }}</span>
+            <BaseButton type="button" size="sm" @click="openAnalysis">去分析</BaseButton>
+            <button type="button" class="icon-button" aria-label="移除视频" @click="videoFile = null">
+              <X :size="16" aria-hidden="true" />
+            </button>
+          </div>
           <textarea
             ref="inputEl"
             v-model="input"
@@ -120,9 +128,29 @@
             >
               <Paperclip :size="19" aria-hidden="true" />
             </button>
+            <input
+              ref="videoEl"
+              type="file"
+              accept="video/mp4,video/webm,video/quicktime,.mov"
+              hidden
+              @change="onVideoFile"
+            />
+            <button
+              type="button"
+              class="icon-button"
+              title="分析视频"
+              aria-label="分析视频"
+              :disabled="busy"
+              @click="pickVideo"
+            >
+              <Video :size="19" aria-hidden="true" />
+            </button>
             <label><input v-model="includeData" type="checkbox" :disabled="busy" /> 参考我的记录</label>
             <BaseButton v-if="photo && !busy" type="button" variant="secondary" size="sm" @click="openCapture"
               >记这一餐</BaseButton
+            >
+            <BaseButton v-if="photo && !busy" type="button" variant="secondary" size="sm" @click="openPlanDraft"
+              >按图排课</BaseButton
             >
             <BaseButton v-if="busy" type="button" variant="secondary" size="sm" @click="cancel">停止</BaseButton>
             <BaseButton v-else type="submit" size="sm" :icon="ArrowUp" :disabled="!canSend">发送</BaseButton>
@@ -185,7 +213,7 @@
 </template>
 
 <script setup lang="ts">
-import { ArrowUp, Bot, ChevronDown, Image, Paperclip, Sparkles, SquarePen, X } from 'lucide-vue-next'
+import { ArrowUp, Bot, ChevronDown, Image, Paperclip, Sparkles, SquarePen, Video, X } from 'lucide-vue-next'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BaseButton from '@/components/common/BaseButton.vue'
@@ -194,6 +222,7 @@ import { useSupplementReminders } from '@/composables/useSupplementReminders'
 import { useAssistantProactive, type ProactiveLink } from '@/composables/useAssistantProactive'
 import { useWellnessDock } from '@/composables/useWellnessDock'
 import { askAssistant, type AssistantContext } from '@/services/assistant'
+import { handOffAnalysisVideo } from '@/services/analysisIntake'
 import { canUseLlm, usingDefault, type LlmMessage } from '@/services/llm'
 import { syncState } from '@/services/sync'
 import { useAppStore } from '@/stores/app'
@@ -216,8 +245,11 @@ const panelEl = ref<HTMLElement>()
 const conversation = ref<HTMLElement>()
 const inputEl = ref<HTMLTextAreaElement>()
 const fileEl = ref<HTMLInputElement>()
+const videoEl = ref<HTMLInputElement>()
 const input = ref('')
-const photo = ref<{ name: string; url: string } | null>(null)
+const photo = ref<{ name: string; url: string; file: File } | null>(null)
+/** 已选、还没确认去分析的视频；用户点「去分析」才交接 */
+const videoFile = ref<File | null>(null)
 const includeData = ref(true)
 const reading = ref(false)
 const busy = ref(false)
@@ -407,12 +439,33 @@ async function attachPhoto(event: Event) {
   error.value = ''
   try {
     const url = await prepareModelImage(file)
-    if (attempt === selection) photo.value = { url, name: file.name }
+    if (attempt === selection) photo.value = { url, name: file.name, file }
   } catch (cause) {
     if (attempt === selection) error.value = cause instanceof Error ? cause.message : '无法读取图片。'
   } finally {
     if (attempt === selection) reading.value = false
   }
+}
+
+function pickVideo() {
+  videoEl.value?.click()
+}
+
+function onVideoFile(event: Event) {
+  const picker = event.target as HTMLInputElement
+  const file = picker.files?.[0]
+  picker.value = ''
+  if (!file) return
+  // 先挂成附件，等用户点「去分析」再交接；「移除」即取消
+  videoFile.value = file
+}
+
+function openAnalysis() {
+  if (!videoFile.value) return
+  handOffAnalysisVideo(videoFile.value)
+  videoFile.value = null
+  emit('close')
+  void router.push('/analysis')
 }
 
 function scrollToLatest(force = false) {
@@ -435,6 +488,27 @@ function openCapture() {
   captureOpen.value = true
   // 助手面板的 z-index 高于弹窗 backdrop，先收起，避免盖住识别界面
   emit('close')
+}
+
+/** 把附件交给计划图片读取：复用计划页的 readPlanImage → 全局草稿弹窗 */
+async function openPlanDraft() {
+  const attached = photo.value
+  if (!attached || busy.value) return
+  try {
+    // 计划截图里的字更小：按计划页的口径重压到 1600，而不是聊天用的 1024
+    const imageDataUrl = await prepareModelImage(attached.file, 1600)
+    photo.value = null
+    emit('close')
+    void store.generatePlanDraft(new Date(), {}, { text: '', imageDataUrl, scope: 'week' })
+    void router.push('/plan')
+  } catch (cause) {
+    store.showToast({
+      type: 'error',
+      title: '无法读取这张图片',
+      message: cause instanceof Error ? cause.message : '请换一张更清晰的计划截图。',
+      duration: 5000
+    })
+  }
 }
 
 function onMealSaved(meal: Meal) {
@@ -830,6 +904,16 @@ function applyChange(message: TimelineMessage) {
   height: 34px;
   border-radius: var(--radius-sm);
   object-fit: cover;
+}
+.attachment .attachment-video {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: var(--radius-sm);
+  background: var(--surface-field);
+  color: var(--color-text-secondary);
 }
 .attachment span {
   flex: 1;
