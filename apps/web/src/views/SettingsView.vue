@@ -219,7 +219,7 @@
       <!-- 用哪个模型是偏好，不是清空：切到内置后，下面填的配置原样保留 -->
       <div class="llm-pick">
         <SegmentedControl
-          :model-value="usingBuiltin ? 'default' : 'custom'"
+          :model-value="llmChoice"
           label="使用哪个模型"
           :options="[
             { value: 'custom', label: '使用我填的接口' },
@@ -227,8 +227,16 @@
           ]"
           @update:model-value="value => setPreference(value as 'custom' | 'default')"
         />
-        <span v-if="usingBuiltin" class="pick-note">已切到内置；下面填的配置都还在，随时切回来</span>
-        <span v-else-if="!hasCustom" class="pick-note warn">还没填接口，会先回退到内置模型</span>
+        <span v-if="llmChoice === 'custom' && hasCustom" class="pick-note"
+          >当前用你填的接口：{{ llmForm.model }}（修改后记得点保存配置）</span
+        >
+        <span v-else-if="llmChoice === 'custom'" class="pick-note warn"
+          >已选「使用我填的接口」，但 base_url / 模型名还没填全，目前会回退到内置模型</span
+        >
+        <span v-else-if="store.llmDefault.available" class="pick-note"
+          >当前用内置模型：{{ store.llmDefault.model }}；下面填的配置仍然保留</span
+        >
+        <span v-else class="pick-note warn">内置模型不可用，请填写自己的接口并保存</span>
       </div>
 
       <div class="fields">
@@ -694,7 +702,7 @@ import { mergeBackup, parseBackup, type BackupParseResult } from '@/services/bac
 import { clearErrors, listErrors, type ErrorEntry } from '@/services/errorLog'
 import { displayName } from '@/utils/time'
 import { disciplinesOf, goalSummary } from '@/services/profileRules'
-import { canUseLlm, isLlmReady, testLlmConfig, usingDefault } from '@/services/llm'
+import { canUseLlm, isLlmReady, llmPreference, testLlmConfig, usingDefault } from '@/services/llm'
 import type { LlmConfig } from '@/services/llm'
 import {
   bindAccount,
@@ -852,16 +860,14 @@ const completionStyles: { id: PlanCompletionStyle; label: string }[] = [
 const llmForm = ref<LlmConfig>({ ...store.llmConfig })
 const hasCustom = computed(() => isLlmReady(llmForm.value))
 const llmReady = computed(() => canUseLlm(llmForm.value, store.llmDefault))
-const usingBuiltin = computed(() => usingDefault(llmForm.value))
-const llmBadge = computed(() =>
-  usingBuiltin.value
-    ? store.llmDefault.available
-      ? '内置模型'
-      : '未配置'
-    : hasCustom.value
-      ? '自己的接口'
-      : '接口未填'
-)
+/** 界面选中态跟用户点的偏好走；自定义没填全时实际会回退内置，用 llmFallback 另外说明 */
+const llmChoice = computed(() => llmPreference(llmForm.value))
+const llmFallback = computed(() => usingDefault(llmForm.value) && llmChoice.value === 'custom')
+const llmBadge = computed(() => {
+  if (llmChoice.value === 'custom' && hasCustom.value) return '自己的接口'
+  if (!store.llmDefault.available) return '未配置'
+  return llmFallback.value ? '回退内置' : '内置模型'
+})
 const testingLlm = ref(false)
 const llmMsg = ref('')
 const llmMsgBad = ref(false)
@@ -881,23 +887,38 @@ function saveLlm() {
   })
 }
 
-/** 只切偏好：切到内置时不清空任何已填内容 */
+/** 只切偏好：切到内置时不清空任何已填内容；顺手保存当前表单，避免切换时丢掉刚输入的内容 */
 function setPreference(preference: 'custom' | 'default') {
-  store.setLlmPreference(preference)
+  store.setLlmConfig({ ...llmForm.value, preference })
   llmForm.value = { ...store.llmConfig }
-  llmMsgBad.value = false
-  llmMsg.value = preference === 'default' ? '已切到内置模型；你填的配置仍然保留' : '已切回你自己的接口'
+  const ready = isLlmReady(store.llmConfig)
+  llmMsgBad.value = preference === 'custom' && !ready
+  llmMsg.value =
+    preference === 'default'
+      ? '已切到内置模型；你填的配置仍然保留'
+      : ready
+        ? '已切回你自己的接口'
+        : '已选自己的接口，但还没填全（当前仍回退内置）'
 }
 
 async function runTest() {
   store.setLlmConfig({ ...llmForm.value })
   llmForm.value = { ...store.llmConfig }
+  const preferCustom = isLlmReady(llmForm.value)
+  if (!preferCustom && llmChoice.value === 'custom') {
+    llmMsgBad.value = true
+    llmMsg.value = '先填好 base_url 和模型名，再测试自己的接口'
+    return
+  }
   testingLlm.value = true
   llmMsgBad.value = false
-  llmMsg.value = '正在请求模型…'
+  llmMsg.value = preferCustom ? '正在测试你自己的接口…' : '正在测试内置模型…'
   try {
-    const res = await testLlmConfig(store.llmConfig)
-    llmMsg.value = res.message
+    const target = preferCustom
+      ? { ...store.llmConfig, preference: 'custom' as const }
+      : { ...store.llmConfig, preference: 'default' as const }
+    const res = await testLlmConfig(target)
+    llmMsg.value = `${preferCustom ? '你自己的接口' : '内置模型'}：${res.message}`
     llmMsgBad.value = !res.ok
   } finally {
     testingLlm.value = false

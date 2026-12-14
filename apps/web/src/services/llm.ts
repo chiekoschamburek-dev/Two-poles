@@ -61,14 +61,26 @@ export function isLlmReady(cfg: LlmConfig | null | undefined): boolean {
 export const TRAINING_TYPES: TrainingType[] = ['跑步', '动态热身', '坐站训练', '站姿弯举', '舒缓整理', '其他']
 
 /**
+ * 用户在界面上选的模型来源。与 usingDefault 的区别：
+ * usingDefault 回答"这次请求实际用谁"（自定义没填全时会回退到内置）；
+ * llmPreference 回答"用户点了谁"——界面选中态要跟这个，否则选了自定义却没填全时
+ * 按钮不会切换，看起来就像点了没反应。
+ */
+export function llmPreference(cfg: LlmConfig | null | undefined): LlmPreference {
+  if (!cfg) return 'default'
+  if (cfg.preference === 'custom') return 'custom'
+  if (cfg.preference === 'default') return 'default'
+  // 旧数据没有 preference：填了就视为想用自己的
+  return isLlmReady(cfg) ? 'custom' : 'default'
+}
+
+/**
  * 这次请求该用内置模型还是自己的配置。
  * 关键：切到内置只改"用哪个"，**不清空**已填的 base_url / key / 模型名。
  */
 export function usingDefault(cfg: LlmConfig | null | undefined): boolean {
   if (!cfg) return true
-  if (cfg.preference === 'default') return true
-  if (cfg.preference === 'custom') return !isLlmReady(cfg)
-  // 旧数据没有 preference：填了就视为想用自己的
+  if (llmPreference(cfg) === 'default') return true
   return !isLlmReady(cfg)
 }
 

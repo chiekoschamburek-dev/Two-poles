@@ -226,6 +226,7 @@ import {
   desiredWeeklySessions,
   extractJson,
   isLlmReady,
+  llmPreference,
   usingDefault,
   validatePlanDraft,
   validatePlanQuestions
@@ -1500,6 +1501,19 @@ ok('旧数据没偏好也没配置 → 用默认', usingDefault({ baseUrl: '', a
 ok(
   '选了自定义但没填 → 回退默认',
   usingDefault({ baseUrl: '', apiKey: '', model: '', preference: 'custom' as const }) === true
+)
+// 界面选中态要跟用户点的偏好走，不能因为回退内置就把「使用我填的接口」显示成没选中
+ok(
+  '选了自定义但没填全：界面仍显示选中自定义',
+  llmPreference({ baseUrl: '', apiKey: '', model: '', preference: 'custom' as const }) === 'custom' &&
+    llmPreference({ baseUrl: 'https://x/v1', apiKey: '', model: 'm', preference: 'custom' as const }) === 'custom'
+)
+ok('选了内置：界面显示内置，即使还留着自定义配置', llmPreference(keptConfig) === 'default')
+ok(
+  '旧数据没偏好：填了显示自定义，没填显示内置',
+  llmPreference({ baseUrl: 'https://x/v1', apiKey: 'k', model: 'mine' }) === 'custom' &&
+    llmPreference({ baseUrl: '', apiKey: '', model: '' }) === 'default' &&
+    llmPreference(null) === 'default'
 )
 ok(
   '没自己的配置但有服务端默认 → 可用',
