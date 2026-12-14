@@ -72,7 +72,9 @@
             <div v-if="message.change" class="change">
               <strong>{{ message.change.label }}</strong>
               <div v-if="message.changeState === 'pending'" class="change-actions">
-                <BaseButton size="sm" :disabled="busy" @click="applyChange(message)">应用修改</BaseButton>
+                <BaseButton size="sm" :disabled="busy" @click="applyChange(message)">{{
+                  message.change.actionLabel ?? '应用修改'
+                }}</BaseButton>
                 <button type="button" class="text-button" @click="message.changeState = 'discarded'">暂不修改</button>
               </div>
               <small v-else-if="message.changeState" :class="{ error: message.changeState === 'stale' }">{{
@@ -84,6 +86,15 @@
         </div>
 
         <form class="composer" @submit.prevent="send">
+          <details class="capabilities">
+            <summary>我能做什么</summary>
+            <div v-for="group in ASSISTANT_CAPABILITIES" :key="group.title" class="capability-group">
+              <strong>{{ group.title }}</strong>
+              <ul>
+                <li v-for="item in group.items" :key="item">{{ item }}</li>
+              </ul>
+            </div>
+          </details>
           <p v-if="error" class="error" role="alert">{{ error }}</p>
           <p v-if="!modelReady" class="model-state" role="status">
             {{ checking ? '正在检查 AI 服务…' : 'AI 服务暂不可用。' }}
@@ -221,7 +232,7 @@ import FoodCaptureDialog from '@/components/meals/FoodCaptureDialog.vue'
 import { useSupplementReminders } from '@/composables/useSupplementReminders'
 import { useAssistantProactive, type ProactiveLink } from '@/composables/useAssistantProactive'
 import { useWellnessDock } from '@/composables/useWellnessDock'
-import { askAssistant, type AssistantContext } from '@/services/assistant'
+import { askAssistant, ASSISTANT_CAPABILITIES, type AssistantContext } from '@/services/assistant'
 import { handOffAnalysisVideo } from '@/services/analysisIntake'
 import { canUseLlm, usingDefault, type LlmMessage } from '@/services/llm'
 import { syncState } from '@/services/sync'
@@ -574,7 +585,11 @@ async function send() {
     },
     addReminder: input => addReminder(input),
     updateReminder: (id, input) => updateReminder(id, input),
-    removeReminder: id => removeReminder(id)
+    removeReminder: id => removeReminder(id),
+    navigate: path => {
+      close()
+      void router.push(path)
+    }
   }
   request = controller
   busy.value = true
@@ -862,6 +877,35 @@ function applyChange(message: TimelineMessage) {
   padding: 10px 14px calc(12px + var(--safe-bottom, 0px));
   border-top: 1px solid var(--color-divider);
   background: color-mix(in srgb, var(--color-card) 78%, transparent);
+}
+.capabilities {
+  font-size: 11px;
+  color: var(--color-text-secondary);
+}
+.capabilities summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  user-select: none;
+}
+.capabilities summary:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+.capability-group {
+  margin-top: 8px;
+}
+.capability-group strong {
+  display: block;
+  color: var(--color-ink);
+  font-size: 12px;
+  margin-bottom: 2px;
+}
+.capability-group ul {
+  margin: 0;
+  padding-left: 16px;
+  line-height: 1.6;
 }
 .composer textarea {
   width: 100%;

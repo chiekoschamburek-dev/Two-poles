@@ -57,6 +57,7 @@ import {
 import { validateRecognitionObject, validateRecognitionText } from '@/services/foodRecognition'
 import {
   askAssistant,
+  ASSISTANT_CAPABILITIES,
   assistantSnapshot,
   prepareAssistantChange,
   readAssistantData,
@@ -8010,6 +8011,112 @@ console.log('\n两仪助手 · 设置、档案、计划与分析的修改')
     prepareAssistantChange(biContext, { type: 'analysis', op: 'delete', id: 'nope' }) === null &&
       prepareAssistantChange(biContext, { type: 'analysis', op: 'delete', id: 'foreign-analysis' }) === null
   )
+}
+
+console.log('\n两仪助手 · 页面跳转、批量修改与能力清单')
+{
+  const navigated: string[] = []
+  const context: AssistantContext = {
+    owner: 'u1',
+    reminders: [],
+    setReminder() {},
+    navigate: path => navigated.push(path),
+    store: { ...store }
+  }
+  const openPlan = prepareAssistantChange(context, { type: 'open', target: 'plan' })
+  ok(
+    '助手可打开页面',
+    !!openPlan &&
+      openPlan.label === '打开训练计划' &&
+      openPlan.actionLabel === '打开页面' &&
+      openPlan.apply() &&
+      navigated[navigated.length - 1] === '/plan'
+  )
+  const openData = prepareAssistantChange(context, { type: 'open', target: 'settings', section: 'data' })
+  ok(
+    '助手可直达设置区块（备份/数据）',
+    !!openData &&
+      openData.label.includes('我的数据') &&
+      openData.apply() &&
+      navigated[navigated.length - 1] === '/settings#settings-data'
+  )
+  ok(
+    '助手只接受白名单页面与设置区块',
+    prepareAssistantChange(context, { type: 'open', target: 'evil' }) === null &&
+      prepareAssistantChange(context, { type: 'open', target: 'settings', section: 'evil' }) === null &&
+      prepareAssistantChange({ ...context, navigate: undefined }, { type: 'open', target: 'plan' }) === null
+  )
+  ok(
+    '助手能力清单覆盖关键分区',
+    ASSISTANT_CAPABILITIES.length >= 4 &&
+      JSON.stringify(ASSISTANT_CAPABILITIES).includes('补剂') &&
+      JSON.stringify(ASSISTANT_CAPABILITIES).includes('删除账号')
+  )
+
+  const originalFetch = globalThis.fetch
+  try {
+    const ask = (payload: unknown) => {
+      globalThis.fetch = async () => Response.json({ text: JSON.stringify(payload) })
+      return askAssistant({
+        config: { baseUrl: '', apiKey: '', model: '' },
+        context,
+        includeData: false,
+        history: [],
+        question: '按指令操作',
+        signal: new AbortController().signal
+      })
+    }
+    const batch = await ask({
+      message: '好的，马上打开。',
+      actions: [
+        { type: 'open', target: 'plan' },
+        { type: 'open', target: 'supplements' }
+      ]
+    })
+    ok(
+      '一轮可返回多项独立修改并一次确认',
+      !!batch.change &&
+        !batch.invalidChange &&
+        batch.change.label.includes('共 2 项修改') &&
+        batch.change.apply() &&
+        navigated[navigated.length - 2] === '/plan' &&
+        navigated[navigated.length - 1] === '/supplements'
+    )
+    const beforeBad = navigated.length
+    const badBatch = await ask({
+      message: '好的。',
+      actions: [
+        { type: 'open', target: 'plan' },
+        { type: 'open', target: 'evil' }
+      ]
+    })
+    ok(
+      '批量中有一项无效时整批不生成预览',
+      badBatch.change === null && badBatch.invalidChange === true && navigated.length === beforeBad
+    )
+    const both = await ask({
+      message: '好的。',
+      action: { type: 'open', target: 'plan' },
+      actions: [{ type: 'open', target: 'plan' }]
+    })
+    ok('action 与 actions 同时出现时拒绝', both.change === null && both.invalidChange === true)
+    const tooMany = await ask({
+      message: '好的。',
+      actions: Array.from({ length: 6 }, () => ({ type: 'open', target: 'plan' }))
+    })
+    ok('超过 5 项的批量修改被拒绝', tooMany.change === null && tooMany.invalidChange === true)
+    const single = await ask({ message: '打开计划。', action: { type: 'open', target: 'plan' } })
+    ok(
+      '旧的单 action 协议仍然可用',
+      !!single.change &&
+        !single.invalidChange &&
+        single.change.actionLabel === '打开页面' &&
+        single.change.apply() &&
+        navigated[navigated.length - 1] === '/plan'
+    )
+  } finally {
+    globalThis.fetch = originalFetch
+  }
 }
 
 console.log('\n两仪助手 · 主动提醒规则')

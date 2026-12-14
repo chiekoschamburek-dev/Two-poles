@@ -46,14 +46,20 @@
    `plans` 只看今天起 7 天）。补剂条目带剂量、餐食条目带条目 id、体重区块带体重/体脂/备注，
    `adjustments` 是与计划页同一套规则算出的待确认调整建议（带 key 与 canApply）。
    勾选「参考我的记录」（默认开）才发送；取消勾选只发问题。
-3. **提示词**：`SYSTEM` 固定 JSON 协议 `{"message": "...", "action"?: ..., "read"?: ...}`；
+3. **提示词**：`SYSTEM` 固定 JSON 协议 `{"message": "...", "action"?: ..., "actions"?: [...], "read"?: ...}`；
    action 白名单：`theme / speech / completion_style / setting / profile / create_plan /
    plan_item / cancel_day / remove_item / meal / feedback / reminder / supplement / weigh_in /
-   unit_grams / adjustment / analysis`，每次最多一项。
+   unit_grams / adjustment / analysis / open`。
+   一次只改一处用 `action`；同时改 2–5 处彼此独立的内容可用 `actions`（不与 `action` 同时出现），
+   界面合并成一张预览、一次确认；任一项无法解析或超过 5 项时整批拒绝。
    今天日期随系统消息注入，用户说「7 号」「明天」时按它换算。
    档案动作覆盖 goal / availableTimes / equipment / availableVenues / restrictions / age / height /
    weight / experience / disciplines / cyclePhase / cycleStartDate / cycleEndDate / targetEvent /
    targetEventDate / targetResult；计划条目可改 date / minutes / sets / reps / distance / holdSeconds。
+   `open` 只能打开白名单页面，或带 `section` 打开 `/settings#settings-<section>` 区块；
+   导出/导入备份、清除数据、删除账号、登录同步、安装更新、模型密钥只做导航，
+   由用户亲手确认，助手不直接执行。面板输入区底部的「我能做什么」展示
+   `ASSISTANT_CAPABILITIES` 分组清单，与动作白名单同一份口径。
 4. **补读**：模型可返回 `{"read":{"section","from","to","offset"}}` 要求补数据；最多 3 轮，
    第 2 轮之后只回「请根据已有资料回答」。补读同样按 owner 过滤、分页 8 条。
 5. **预览**：`prepareAssistantChange()` 把 action 变成 `{label, apply}`；UI 只显示

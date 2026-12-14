@@ -14,7 +14,7 @@
       </template>
     </PageHeader>
 
-    <BaseCard class="section profile-card animate-slide-in-up">
+    <BaseCard id="settings-profile" class="section profile-card animate-slide-in-up">
       <div class="row-line profile-row">
         <div>
           <strong>档案</strong>
@@ -29,7 +29,7 @@
     </BaseCard>
 
     <!-- 账号与同步：未配置后端时保持纯本机；登录后才启用 outbox 补传 -->
-    <BaseCard class="section animate-slide-in-up">
+    <BaseCard id="settings-account" class="section animate-slide-in-up">
       <div class="llm-head">
         <div>
           <h2>账号与同步</h2>
@@ -194,7 +194,7 @@
     </BaseCard>
 
     <!-- 大模型接入：配置只存本机，密钥不随导出带走 -->
-    <BaseCard class="section animate-slide-in-up">
+    <BaseCard id="settings-model" class="section animate-slide-in-up">
       <div class="llm-head">
         <div>
           <h2>模型接入</h2>
@@ -266,7 +266,7 @@
       </p>
     </BaseCard>
 
-    <BaseCard class="section animate-slide-in-up">
+    <BaseCard id="settings-privacy" class="section animate-slide-in-up">
       <h2>隐私</h2>
       <p class="sub">
         当前实现里，摄像头画面只在本机做姿态推理，不上传、也不落盘。下面的开关记录的是你的偏好。开启「保存动作数据」后，动作分析产生的关节角度、角速度、角加速度、归一化线速度与关键点坐标等派生数据会保存在本机
@@ -364,7 +364,7 @@
     </BaseCard>
 
     <!-- 饮食反馈：规则检测保底，配置了模型才润色；默认开，时间可改 -->
-    <BaseCard class="section animate-slide-in-up">
+    <BaseCard id="settings-diet" class="section animate-slide-in-up">
       <h2>饮食建议</h2>
       <p class="sub">
         按当天已记条目的类别结构给提示（如主食占比偏高、蛋白质类缺失）。规则文案保底；配置了「模型接入」时会把建议润色得更口语。只做结构参考，不做营养诊断。
@@ -408,7 +408,7 @@
     </BaseCard>
 
     <!-- 语音播报（F19）：本机 speechSynthesis，零上传；默认关闭避免与读屏双声道 -->
-    <BaseCard class="section animate-slide-in-up">
+    <BaseCard id="settings-speech" class="section animate-slide-in-up">
       <h2>语音播报</h2>
       <p class="sub">
         用设备自带的中文音色播报组数、次数与休息计时，声音只在本机合成，不上传任何内容。默认关闭：开启后可能与读屏软件的提示同时发声，读屏用户建议保持关闭，页面文字提示始终可用。
@@ -463,7 +463,7 @@
       </p>
     </BaseCard>
 
-    <BaseCard class="section animate-slide-in-up">
+    <BaseCard id="settings-theme" class="section animate-slide-in-up">
       <h2>外观</h2>
       <p class="sub">默认跟随系统。手动选浅色或深色后就固定下来，不再跟着系统变；这个偏好只存在本机。</p>
       <div class="chips" role="group" aria-label="主题">
@@ -483,7 +483,7 @@
       </p>
     </BaseCard>
 
-    <BaseCard class="section animate-slide-in-up">
+    <BaseCard id="settings-completion" class="section animate-slide-in-up">
       <h2>计划页完成样式</h2>
       <p class="sub">
         在计划页点「标记完成」后，整行动作可以持续高亮，或加一条删除线。偏好只存在本机，不改写计划数据。
@@ -503,7 +503,7 @@
     </BaseCard>
 
     <!-- 帮助：引导流只在首次进入时自动出现，这里给一个随时可用的重看入口 -->
-    <BaseCard class="section animate-slide-in-up">
+    <BaseCard id="settings-help" class="section animate-slide-in-up">
       <h2>帮助</h2>
       <p class="sub">
         新手指引（四步，约 2
@@ -516,7 +516,7 @@
     </BaseCard>
 
     <!-- 安装 App：把本站装到手机；安卓下载 APK 直链，iOS 走添加到主屏幕 -->
-    <BaseCard class="section animate-slide-in-up">
+    <BaseCard id="settings-install" class="section animate-slide-in-up">
       <h2>安装 App</h2>
       <p class="sub">
         把两仪装到手机，后台提醒与摄像头跟练更稳。安卓下载安装包，iPhone / iPad 用 Safari 添加到主屏幕；网页与 App
@@ -530,7 +530,7 @@
       </p>
     </BaseCard>
 
-    <BaseCard class="section animate-slide-in-up">
+    <BaseCard id="settings-data" class="section animate-slide-in-up">
       <h2>我的数据</h2>
       <div class="stats">
         <div class="stat">
@@ -622,7 +622,7 @@
       </div>
     </BaseCard>
 
-    <BaseCard class="section danger animate-slide-in-up">
+    <BaseCard id="settings-danger" class="section danger animate-slide-in-up">
       <h2>清除全部数据</h2>
       <p class="sub">
         删除档案、全部训练与餐食记录，并清空本机存储。此操作不可撤销。登录状态下会先清除服务端数据，再清本机；两步都成功才提示完成。
@@ -675,7 +675,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, nextTick } from 'vue'
+import { ref, computed, onMounted, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowRight, Compass, Download, Smartphone, Trash2 } from 'lucide-vue-next'
 import BaseCard from '@/components/common/BaseCard.vue'
@@ -729,8 +729,16 @@ function refreshErrors() {
   errors.value = listErrors()
 }
 // 进入设置页时重新读一次：日志可能是在别的页面产生的
+// 助手/外部链接可以带 #settings-data 这类锚点直达某个区块
+function scrollToHashSection() {
+  const hash = route.hash.replace(/^#/, '')
+  if (!hash) return
+  void nextTick(() => document.getElementById(hash)?.scrollIntoView({ block: 'start' }))
+}
+watch(() => route.hash, scrollToHashSection)
 onMounted(() => {
   refreshErrors()
+  scrollToHashSection()
   // 从引导页带 ?restore=1 进来时，直接把导入区块滚到眼前
   if (route.query.restore === '1') {
     void nextTick(() => document.querySelector('.import-block')?.scrollIntoView({ block: 'center' }))
@@ -1390,6 +1398,7 @@ async function wipe() {
 .section {
   padding: 22px;
   margin-bottom: 14px;
+  scroll-margin-top: 84px;
 }
 .section h2 {
   font-size: 18px;
