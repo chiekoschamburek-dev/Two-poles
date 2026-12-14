@@ -1,4 +1,4 @@
-// 纯逻辑自检：不依赖浏览器，直接断言这次冲突修复后的规则行为。
+﻿// 纯逻辑自检：不依赖浏览器，直接断言这次冲突修复后的规则行为。
 // 运行：npm run selfcheck
 import { readFileSync } from 'node:fs'
 import {
@@ -7232,6 +7232,364 @@ console.log('\n两仪助手 · 资料范围与修改预览')
   } finally {
     globalThis.fetch = originalFetchCancel
   }
+}
+
+console.log('\n两仪助手 · 补剂、体重、餐食与训练反馈修改')
+{
+  const supplement: SupplementReminder = {
+    id: 'sup-1',
+    name: '鱼油',
+    dosage: '1 粒',
+    times: ['19:00'],
+    enabled: true,
+    createdAt: '2026-10-01T00:00:00.000Z',
+    updatedAt: '2026-10-01T00:00:00.000Z'
+  }
+  let reminders: SupplementReminder[] = [supplement]
+  const meals: Meal[] = [
+    {
+      id: 'meal-1',
+      userId: 'u1',
+      date: '2026-10-12',
+      mealType: 'lunch',
+      time: '12:10',
+      completeness: 'partial',
+      analyzed: false,
+      createdAt: '2026-10-12T12:10:00.000Z',
+      items: [
+        { id: 'item-rice', mealId: 'meal-1', foodId: '', foodName: '米饭', category: '谷薯类', confirmed: true },
+        { id: 'item-chicken', mealId: 'meal-1', foodId: '', foodName: '鸡胸肉', category: '肉蛋类', confirmed: true }
+      ]
+    }
+  ]
+  const weighIns: WeighIn[] = [
+    {
+      id: 'w-1',
+      userId: 'u1',
+      date: '2026-10-12',
+      weightKg: 68.5,
+      createdAt: '2026-10-12T07:00:00.000Z'
+    }
+  ]
+  const sessions: TrainingSession[] = [
+    {
+      id: 's-1',
+      userId: 'u1',
+      date: '2026-10-11',
+      exerciseName: '轻松跑',
+      type: '其他',
+      completionStatus: 'completed',
+      rpe: 6,
+      discomfort: false,
+      cameraUsed: false,
+      manualCorrections: 0,
+      createdAt: '2026-10-11T08:00:00.000Z'
+    }
+  ]
+  let addedMealInput: Parameters<AssistantContext['store']['addMeal']>[0] | null = null
+  const updateMealCalls: Parameters<AssistantContext['store']['updateMeal']>[1][] = []
+  const weighCalls: Parameters<AssistantContext['store']['addWeighIn']>[0][] = []
+  const feedbackCalls: Parameters<AssistantContext['store']['applyFeedback']>[1][] = []
+  const context: AssistantContext = {
+    owner: 'u1',
+    get reminders() {
+      return reminders
+    },
+    setReminder() {},
+    addReminder(input) {
+      const created: SupplementReminder = {
+        id: `sup-${reminders.length + 1}`,
+        name: input.name,
+        dosage: input.dosage ?? '',
+        times: input.times,
+        enabled: true,
+        createdAt: '2026-10-13T00:00:00.000Z',
+        updatedAt: '2026-10-13T00:00:00.000Z'
+      }
+      reminders = [created, ...reminders]
+      return created
+    },
+    updateReminder(id, input) {
+      const current = reminders.find(row => row.id === id)
+      if (!current) return null
+      const next: SupplementReminder = {
+        ...current,
+        name: input.name,
+        dosage: input.dosage ?? '',
+        times: input.times,
+        updatedAt: '2026-10-13T00:00:00.000Z'
+      }
+      reminders = reminders.map(row => (row.id === id ? next : row))
+      return next
+    },
+    removeReminder(id) {
+      reminders = reminders.filter(row => row.id !== id)
+    },
+    store: {
+      ...store,
+      meals,
+      weighIns,
+      sessions,
+      removeMeal(id) {
+        const index = meals.findIndex(row => row.id === id)
+        if (index >= 0) meals.splice(index, 1)
+      },
+      removeMealItem(mealId, itemId) {
+        const meal = meals.find(row => row.id === mealId)
+        if (!meal || meal.items.length <= 1) return false
+        const index = meal.items.findIndex(item => item.id === itemId)
+        if (index < 0) return false
+        meal.items.splice(index, 1)
+        return true
+      },
+      addMeal(input) {
+        addedMealInput = input
+        return { id: 'meal-new' } as Meal
+      },
+      updateMeal(mealId, input) {
+        updateMealCalls.push(input)
+        return { ...meals[0], id: mealId, time: input.time } as Meal
+      },
+      addWeighIn(input) {
+        weighCalls.push(input)
+        const existing = weighIns.find(row => row.date === input.date)
+        if (existing) {
+          existing.weightKg = input.weightKg
+          existing.bodyFatPct = input.bodyFatPct ?? undefined
+          existing.note = input.note ?? undefined
+          return existing
+        }
+        const entry: WeighIn = {
+          id: `w-${weighIns.length + 1}`,
+          userId: 'u1',
+          date: input.date,
+          weightKg: input.weightKg,
+          bodyFatPct: input.bodyFatPct ?? undefined,
+          note: input.note ?? undefined,
+          createdAt: '2026-10-13T00:00:00.000Z'
+        }
+        weighIns.push(entry)
+        return entry
+      },
+      removeWeighIn(id) {
+        const index = weighIns.findIndex(row => row.id === id)
+        if (index >= 0) weighIns.splice(index, 1)
+      },
+      applyFeedback(id, feedback) {
+        feedbackCalls.push(feedback)
+        const session = sessions.find(row => row.id === id)
+        if (session) {
+          session.rpe = feedback.rpe
+          session.discomfort = feedback.discomfort
+          session.completionReason = feedback.reason
+          session.notes = feedback.notes
+        }
+      }
+    }
+  }
+
+  const snapshot = JSON.stringify(assistantSnapshot(context, new Date('2026-10-12T12:00:00')))
+  ok(
+    '助手资料带补剂剂量、餐食条目 id 与体重',
+    snapshot.includes('"dosage":"1 粒"') &&
+      snapshot.includes('"id":"item-rice"') &&
+      snapshot.includes('"weightKg":68.5')
+  )
+
+  const addSupplement = prepareAssistantChange(context, {
+    type: 'supplement',
+    op: 'add',
+    name: '维C',
+    dosage: '1 片',
+    times: ['20:00', '08:00']
+  })
+  ok(
+    '助手可以新增补剂提醒（先预览再应用）',
+    !!addSupplement &&
+      addSupplement.label.includes('维C（1 片）') &&
+      reminders.length === 1 &&
+      addSupplement.apply() &&
+      reminders[0]?.name === '维C' &&
+      reminders[0]?.times.join('|') === '08:00|20:00'
+  )
+  ok(
+    '助手拒绝非法补剂时间与空名称',
+    prepareAssistantChange(context, { type: 'supplement', op: 'add', name: '鱼油', times: ['25:00'] }) === null &&
+      prepareAssistantChange(context, { type: 'supplement', op: 'add', name: '鱼油', times: [] }) === null
+  )
+  const updateSupplement = prepareAssistantChange(context, {
+    type: 'supplement',
+    op: 'update',
+    id: 'sup-1',
+    dosage: '2 粒'
+  })
+  ok(
+    '助手可以改补剂剂量并保留未提到的字段',
+    !!updateSupplement &&
+      updateSupplement.label.includes('剂量改为 2 粒') &&
+      updateSupplement.apply() &&
+      reminders.find(row => row.id === 'sup-1')?.dosage === '2 粒' &&
+      reminders.find(row => row.id === 'sup-1')?.times.join('|') === '19:00'
+  )
+  const deleteSupplement = prepareAssistantChange(context, { type: 'supplement', op: 'delete', id: 'sup-1' })
+  ok(
+    '助手可以删除补剂提醒',
+    !!deleteSupplement && deleteSupplement.apply() && !reminders.some(row => row.id === 'sup-1')
+  )
+
+  const addWeight = prepareAssistantChange(context, {
+    type: 'weigh_in',
+    op: 'add',
+    date: '2026-10-13',
+    weightKg: 67.8,
+    bodyFatPct: 18,
+    note: '晨起'
+  })
+  ok(
+    '助手可记录体重并带体脂与备注',
+    !!addWeight &&
+      addWeight.label.includes('2026-10-13') &&
+      addWeight.label.includes('67.8 kg') &&
+      addWeight.apply() &&
+      weighCalls[0]?.weightKg === 67.8 &&
+      weighIns.some(row => row.date === '2026-10-13' && row.bodyFatPct === 18 && row.note === '晨起')
+  )
+  const sameDayWeight = prepareAssistantChange(context, {
+    type: 'weigh_in',
+    op: 'add',
+    date: '2026-10-12',
+    weightKg: 68.2
+  })
+  ok('同日再记体重是修正而不是新增', !!sameDayWeight && sameDayWeight.label.includes('从 68.5 kg 改为 68.2 kg'))
+  ok(
+    '助手拒绝越界体重与体脂',
+    prepareAssistantChange(context, { type: 'weigh_in', date: '2026-10-14', weightKg: 700 }) === null &&
+      prepareAssistantChange(context, { type: 'weigh_in', date: '2026-10-14', weightKg: 60, bodyFatPct: 90 }) ===
+        null &&
+      prepareAssistantChange(context, { type: 'weigh_in', date: 'bad-date', weightKg: 60 }) === null
+  )
+  const deleteWeight = prepareAssistantChange(context, { type: 'weigh_in', op: 'delete', id: 'w-1' })
+  ok(
+    '助手可删除体重记录',
+    !!deleteWeight &&
+      deleteWeight.label.includes('2026-10-12') &&
+      deleteWeight.apply() &&
+      !weighIns.some(row => row.id === 'w-1')
+  )
+
+  const addMealWithPortion = prepareAssistantChange(context, {
+    type: 'meal',
+    date: '2026-10-13',
+    time: '08:00',
+    mealType: 'breakfast',
+    foods: ['燕麦', { name: '牛奶', portionSize: 1, portionUnit: '杯' }]
+  })
+  ok(
+    '助手补记餐食可带份量，未说份量的条目保持留空',
+    !!addMealWithPortion &&
+      addedMealInput === null &&
+      addMealWithPortion.apply() &&
+      addedMealInput?.items.some(
+        item => item.foodName === '牛奶' && item.portionSize === 1 && item.portionUnit === '杯'
+      ) === true &&
+      addedMealInput?.items.some(item => item.foodName === '燕麦' && item.portionSize === undefined) === true
+  )
+  ok(
+    '助手拒绝不可换算的份量单位与缺单位份量',
+    prepareAssistantChange(context, {
+      type: 'meal',
+      date: '2026-10-13',
+      time: '08:00',
+      mealType: 'breakfast',
+      foods: [{ name: '牛奶', portionSize: 1, portionUnit: '勺' }]
+    }) === null &&
+      prepareAssistantChange(context, {
+        type: 'meal',
+        date: '2026-10-13',
+        time: '08:00',
+        mealType: 'breakfast',
+        foods: [{ name: '牛奶', portionSize: 1 }]
+      }) === null
+  )
+  const updatePortion = prepareAssistantChange(context, {
+    type: 'meal',
+    op: 'update',
+    id: 'meal-1',
+    itemId: 'item-rice',
+    portionSize: 0.5,
+    portionUnit: '碗'
+  })
+  ok(
+    '助手可改单条份量并保留同餐其它条目',
+    !!updatePortion &&
+      updatePortion.label.includes('米饭') &&
+      updatePortion.label.includes('0.5碗') &&
+      updatePortion.apply() &&
+      updateMealCalls[0]?.items.find(item => item.foodName === '米饭')?.portionSize === 0.5 &&
+      updateMealCalls[0]?.items.some(item => item.foodName === '鸡胸肉') === true
+  )
+  const updateMealTime = prepareAssistantChange(context, {
+    type: 'meal',
+    op: 'update',
+    id: 'meal-1',
+    time: '13:00'
+  })
+  ok(
+    '助手可改用餐时间',
+    !!updateMealTime &&
+      updateMealTime.label.includes('时间改为 13:00') &&
+      updateMealTime.apply() &&
+      updateMealCalls[1]?.time === '13:00'
+  )
+  const removeMealItem = prepareAssistantChange(context, {
+    type: 'meal',
+    op: 'remove_item',
+    id: 'meal-1',
+    itemId: 'item-chicken'
+  })
+  ok(
+    '助手可删单条食物',
+    !!removeMealItem &&
+      removeMealItem.label.includes('鸡胸肉') &&
+      removeMealItem.apply() &&
+      meals[0]?.items.length === 1
+  )
+  const deleteMeal = prepareAssistantChange(context, { type: 'meal', op: 'delete', id: 'meal-1' })
+  ok(
+    '助手可删除整餐',
+    !!deleteMeal && deleteMeal.label.includes('2026-10-12') && deleteMeal.apply() && meals.length === 0
+  )
+
+  const feedback = prepareAssistantChange(context, {
+    type: 'feedback',
+    id: 's-1',
+    discomfort: true,
+    notes: '膝盖有点紧'
+  })
+  ok(
+    '助手可补训练不适与备注并保留未提到的 RPE',
+    !!feedback &&
+      feedback.label.includes('有不适') &&
+      feedback.label.includes('膝盖有点紧') &&
+      feedback.apply() &&
+      feedbackCalls[0]?.rpe === 6 &&
+      feedbackCalls[0]?.discomfort === true &&
+      feedbackCalls[0]?.notes === '膝盖有点紧'
+  )
+  const rpeFeedback = prepareAssistantChange(context, { type: 'feedback', id: 's-1', value: 7 })
+  ok(
+    '只改 RPE 的旧请求仍然可用',
+    !!rpeFeedback &&
+      rpeFeedback.label.includes('RPE 7/10') &&
+      rpeFeedback.apply() &&
+      feedbackCalls[1]?.discomfort === true &&
+      feedbackCalls[1]?.notes === '膝盖有点紧'
+  )
+  ok(
+    '助手拒绝越界 RPE 与无变化反馈',
+    prepareAssistantChange(context, { type: 'feedback', id: 's-1', value: 99 }) === null &&
+      prepareAssistantChange(context, { type: 'feedback', id: 's-1', discomfort: true }) === null
+  )
 }
 
 console.log('\n两仪助手 · 主动提醒规则')

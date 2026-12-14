@@ -236,7 +236,7 @@ const emit = defineEmits<{ (e: 'close'): void; (e: 'open'): void }>()
 const store = useAppStore()
 const route = useRoute()
 const router = useRouter()
-const { reminders, toggleReminder } = useSupplementReminders()
+const { reminders, toggleReminder, addReminder, updateReminder, removeReminder } = useSupplementReminders()
 const { history: proactiveHistory, bubble, unread, setPanelOpen, dismissBubble } = useAssistantProactive()
 const { modalOpen: wellnessModalOpen } = useWellnessDock()
 const owner = computed(() => syncState.user?.id || store.userProfile?.id || 'demo-user')
@@ -571,7 +571,10 @@ async function send() {
     },
     setReminder: (id, enabled) => {
       if (reminders.value.some(row => row.id === id && row.enabled !== enabled)) toggleReminder(id)
-    }
+    },
+    addReminder: input => addReminder(input),
+    updateReminder: (id, input) => updateReminder(id, input),
+    removeReminder: id => removeReminder(id)
   }
   request = controller
   busy.value = true
