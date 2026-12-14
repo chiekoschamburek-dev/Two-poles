@@ -7822,6 +7822,18 @@ console.log('\n两仪助手 · 设置、档案、计划与分析的修改')
   )
   const clearTarget = prepareAssistantChange(biContext, { type: 'profile', key: 'targetEvent', value: null })
   ok('助手可清空比赛目标', !!clearTarget && clearTarget.apply() && biProfile.targetEvent === undefined)
+  // 同一批里的两个档案字段修改：各自只校验自己那一项是否被别处改过
+  const batchProfileWeight = prepareAssistantChange(biContext, { type: 'profile', key: 'weight', value: 71 })
+  const batchProfileExp = prepareAssistantChange(biContext, { type: 'profile', key: 'experience', value: '有一定基础' })
+  ok(
+    '同一批里的两个档案字段修改互不影响',
+    !!batchProfileWeight &&
+      !!batchProfileExp &&
+      batchProfileWeight.apply() &&
+      batchProfileExp.apply() &&
+      biProfile.weight === 71 &&
+      biProfile.experience === '有一定基础'
+  )
 
   // 单位换算
   const rememberPreview = prepareAssistantChange(biContext, {

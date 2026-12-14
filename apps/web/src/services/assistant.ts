@@ -23,7 +23,15 @@ import { toISODate } from '@/utils/time'
 import { callLlmChat, extractJson, type LlmConfig, type LlmMessage } from './llm'
 import { buildWeekFacts } from './bridgeRules'
 import { MEAL_TYPE_LABELS, suggestCategory } from './mealRules'
-import { AGE_RANGE, HEIGHT_RANGE, TIME_RANGE, WEIGHT_RANGE, cycleRangeError, timeLabel } from './profileRules'
+import {
+  AGE_RANGE,
+  HEIGHT_RANGE,
+  TIME_RANGE,
+  WEIGHT_RANGE,
+  cycleRangeError,
+  disciplinesOf,
+  timeLabel
+} from './profileRules'
 import { weekStart } from './weekRules'
 import { UNIT_GRAMS, unitKey } from './foodComposition'
 import { buildAdjustmentSuggestions } from './adjustmentRules'
@@ -682,10 +690,17 @@ export function prepareAssistantChange(context: AssistantContext, value: unknown
       } else {
         return null
       }
+      const readField = (row: UserProfile) =>
+        field === 'disciplines' ? disciplinesOf(row) : ((row as unknown as Record<string, unknown>)[field] ?? null)
+      const profileId = profile.id
+      const previousValue = JSON.stringify(readField(profile))
       return {
         label: `${labels[field]}改为${description}`,
         apply: () => {
-          if (profileFor(context) !== profile) return false
+          const current = profileFor(context)
+          if (!current || current.id !== profileId) return false
+          // 按字段判断是否被别处改过：同一批里的另一个档案字段修改不会把这项误判成过期
+          if (JSON.stringify(readField(current)) !== previousValue) return false
           store.updateProfile(patch)
           return true
         }
