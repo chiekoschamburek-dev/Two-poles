@@ -1,4 +1,4 @@
-﻿// 纯逻辑自检：不依赖浏览器，直接断言这次冲突修复后的规则行为。
+// 纯逻辑自检：不依赖浏览器，直接断言这次冲突修复后的规则行为。
 // 运行：npm run selfcheck
 import { readFileSync } from 'node:fs'
 import {
@@ -59,6 +59,7 @@ import {
   askAssistant,
   assistantSnapshot,
   prepareAssistantChange,
+  readAssistantData,
   resolveCancelIntent,
   type AssistantContext
 } from '@/services/assistant'
@@ -7589,6 +7590,425 @@ console.log('\n两仪助手 · 补剂、体重、餐食与训练反馈修改')
     '助手拒绝越界 RPE 与无变化反馈',
     prepareAssistantChange(context, { type: 'feedback', id: 's-1', value: 99 }) === null &&
       prepareAssistantChange(context, { type: 'feedback', id: 's-1', discomfort: true }) === null
+  )
+}
+
+console.log('\n两仪助手 · 设置、档案、计划与分析的修改')
+{
+  const biNow = new Date()
+  const biToday = toISODate(biNow)
+  const biMonday = new Date(weekStart(biNow))
+  const biSunday = new Date(biMonday)
+  biSunday.setDate(biSunday.getDate() + 6)
+  const biTomorrow = new Date(biNow)
+  biTomorrow.setDate(biTomorrow.getDate() + 1)
+  const biDaysAgo = (days: number) => {
+    const date = new Date(biNow)
+    date.setDate(date.getDate() - days)
+    return toISODate(date)
+  }
+  const biItem: PlanItem = {
+    id: 'bi-item',
+    planId: 'bi-plan',
+    date: biToday,
+    exerciseName: '深蹲',
+    type: '其他',
+    plannedDuration: 40,
+    plannedSets: 3,
+    plannedReps: 10,
+    completed: false
+  }
+  const biPlan: Plan = {
+    id: 'bi-plan',
+    userId: 'u1',
+    version: 2,
+    reason: '',
+    createdAt: '2026-10-12',
+    weekStartDate: toISODate(biMonday),
+    weekEndDate: toISODate(biSunday),
+    items: [biItem]
+  }
+  const biAnalysis = {
+    id: 'bi-analysis',
+    userId: 'u1',
+    date: '2026-10-10',
+    action: 'squat',
+    exerciseName: '深蹲',
+    view: 'side',
+    status: 'completed',
+    findings: [
+      {
+        ruleId: 'BI-R1',
+        title: '膝内扣',
+        detail: 'x',
+        timeMs: 1,
+        measured: 1,
+        thresholdLabel: 'a',
+        sourceLabel: 'b',
+        level: 'official'
+      },
+      {
+        ruleId: 'BI-R2',
+        title: '参考',
+        detail: 'y',
+        timeMs: 2,
+        measured: 2,
+        thresholdLabel: 'a',
+        sourceLabel: 'b',
+        level: 'reference'
+      }
+    ],
+    metrics: [],
+    repCount: 5,
+    ruleVersion: 'r1',
+    createdAt: '2026-10-10T08:00:00.000Z'
+  } as MotionAnalysis
+  const biForeignAnalysis = { ...biAnalysis, id: 'foreign-analysis', userId: 'u-other' } as MotionAnalysis
+  const biAnalyses: MotionAnalysis[] = [biAnalysis, biForeignAnalysis]
+  const biSession = (id: string, date: string): TrainingSession => ({
+    id,
+    userId: 'u1',
+    date,
+    exerciseName: '深蹲',
+    type: '其他',
+    completionStatus: 'completed',
+    rpe: 8,
+    discomfort: false,
+    cameraUsed: false,
+    manualCorrections: 0,
+    createdAt: `${date}T08:00:00.000Z`
+  })
+  const biUnits: Record<string, number> = { '米饭|碗': 200 }
+  let biProfile = p({
+    height: 170,
+    weight: 65,
+    disciplines: ['力量训练'],
+    cyclePhase: '基础准备',
+    cycleStartDate: '2026-10-01',
+    cycleEndDate: '2026-10-14',
+    targetEvent: '秋季赛',
+    targetEventDate: '2026-11-01',
+    targetResult: '2:05'
+  })
+  const biAcceptCalls: { planId: string; changes: unknown; reason: string }[] = []
+  const biResolved: { key: string; status: string }[] = []
+  const biMarked: { planId: string; itemId: string; completed: boolean }[] = []
+  const biProfilePatches: Partial<UserProfile>[] = []
+  const biContext: AssistantContext = {
+    owner: 'u1',
+    reminders: [],
+    setReminder() {},
+    store: {
+      ...store,
+      get userProfile() {
+        return biProfile
+      },
+      plans: [biPlan],
+      sessions: [],
+      meals: [],
+      weighIns: [],
+      analyses: biAnalyses,
+      adjustmentResolutions: {},
+      unitGrams: biUnits,
+      weekPlan: () => biPlan,
+      updateProfile(patch) {
+        biProfilePatches.push(patch)
+        biProfile = { ...biProfile, ...patch } as UserProfile
+      },
+      acceptAdjustment(planId, changes, reason) {
+        biAcceptCalls.push({ planId, changes, reason })
+        return { ...biPlan, version: 3 } as Plan
+      },
+      resolveAdjustment(key, status) {
+        biResolved.push({ key, status })
+      },
+      markItemCompleted(planId, itemId, completed) {
+        biMarked.push({ planId, itemId, completed })
+      },
+      rememberUnitGrams(food, unit, grams) {
+        biUnits[`${food}|${unit}`] = Math.round(grams)
+        return true
+      },
+      forgetUnitGrams(food, unit) {
+        delete biUnits[`${food}|${unit}`]
+        return true
+      },
+      removeAnalysis(id) {
+        const index = biAnalyses.findIndex(row => row.id === id)
+        if (index >= 0) biAnalyses.splice(index, 1)
+      }
+    }
+  }
+
+  // 档案：第一批只开放 5 个字段，第二批补齐年龄/身高体重/经验/专项/周期/比赛目标
+  const agePreview = prepareAssistantChange(biContext, { type: 'profile', key: 'age', value: 28 })
+  ok('助手可改年龄', !!agePreview && agePreview.label.includes('28 岁') && agePreview.apply() && biProfile.age === 28)
+  const heightPreview = prepareAssistantChange(biContext, { type: 'profile', key: 'height', value: 178.4 })
+  ok(
+    '助手可改身高',
+    !!heightPreview && heightPreview.label.includes('178.4 cm') && heightPreview.apply() && biProfile.height === 178.4
+  )
+  const weightPreview = prepareAssistantChange(biContext, { type: 'profile', key: 'weight', value: 70.5 })
+  ok(
+    '助手可改体重',
+    !!weightPreview && weightPreview.label.includes('70.5 kg') && weightPreview.apply() && biProfile.weight === 70.5
+  )
+  const clearHeight = prepareAssistantChange(biContext, { type: 'profile', key: 'height', value: null })
+  ok(
+    '助手可清空身高体重',
+    !!clearHeight && clearHeight.label.includes('清空') && clearHeight.apply() && biProfile.height === undefined
+  )
+  ok(
+    '助手拒绝越界档案数值',
+    prepareAssistantChange(biContext, { type: 'profile', key: 'age', value: 9 }) === null &&
+      prepareAssistantChange(biContext, { type: 'profile', key: 'height', value: 300 }) === null &&
+      prepareAssistantChange(biContext, { type: 'profile', key: 'weight', value: 500 }) === null &&
+      prepareAssistantChange(biContext, { type: 'profile', key: 'age', value: 28 }) === null
+  )
+  const expPreview = prepareAssistantChange(biContext, { type: 'profile', key: 'experience', value: '长期规律训练' })
+  ok('助手可改运动经验', !!expPreview && expPreview.apply() && biProfile.experience === '长期规律训练')
+  ok(
+    '助手拒绝不存在的运动经验',
+    prepareAssistantChange(biContext, { type: 'profile', key: 'experience', value: '随便写' }) === null
+  )
+  const discPreview = prepareAssistantChange(biContext, {
+    type: 'profile',
+    key: 'disciplines',
+    value: ['跑步', '力量训练']
+  })
+  ok(
+    '助手可改专项并清掉旧单选字段',
+    !!discPreview &&
+      discPreview.apply() &&
+      biProfile.disciplines?.join('|') === '跑步|力量训练' &&
+      biProfilePatches[biProfilePatches.length - 1]?.discipline === undefined &&
+      'discipline' in (biProfilePatches[biProfilePatches.length - 1] ?? {})
+  )
+  const phasePreview = prepareAssistantChange(biContext, { type: 'profile', key: 'cyclePhase', value: '强度建立' })
+  ok('助手可改训练周期阶段', !!phasePreview && phasePreview.apply() && biProfile.cyclePhase === '强度建立')
+  ok(
+    '助手拒绝未知周期阶段',
+    prepareAssistantChange(biContext, { type: 'profile', key: 'cyclePhase', value: '乱写' }) === null
+  )
+  ok(
+    '助手拒绝周期开始晚于结束',
+    prepareAssistantChange(biContext, { type: 'profile', key: 'cycleStartDate', value: '2026-10-20' }) === null
+  )
+  const cycleEndPreview = prepareAssistantChange(biContext, {
+    type: 'profile',
+    key: 'cycleEndDate',
+    value: '2026-10-20'
+  })
+  ok('助手可改周期结束日期', !!cycleEndPreview && cycleEndPreview.apply() && biProfile.cycleEndDate === '2026-10-20')
+  const targetPreview = prepareAssistantChange(biContext, { type: 'profile', key: 'targetEvent', value: '春季赛' })
+  const targetApplied = !!targetPreview && targetPreview.apply()
+  const targetDatePreview = prepareAssistantChange(biContext, {
+    type: 'profile',
+    key: 'targetEventDate',
+    value: '2026-12-01'
+  })
+  const targetDateApplied = !!targetDatePreview && targetDatePreview.apply()
+  const targetResultPreview = prepareAssistantChange(biContext, { type: 'profile', key: 'targetResult', value: '1:58' })
+  const targetResultApplied = !!targetResultPreview && targetResultPreview.apply()
+  ok(
+    '助手可改比赛目标、日期与目标成绩',
+    targetApplied &&
+      targetDateApplied &&
+      targetResultApplied &&
+      biProfile.targetEvent === '春季赛' &&
+      biProfile.targetEventDate === '2026-12-01' &&
+      biProfile.targetResult === '1:58'
+  )
+  const clearTarget = prepareAssistantChange(biContext, { type: 'profile', key: 'targetEvent', value: null })
+  ok('助手可清空比赛目标', !!clearTarget && clearTarget.apply() && biProfile.targetEvent === undefined)
+
+  // 单位换算
+  const rememberPreview = prepareAssistantChange(biContext, {
+    type: 'unit_grams',
+    op: 'remember',
+    food: '米饭',
+    unit: '碗',
+    grams: 300
+  })
+  ok(
+    '助手可改单位换算并说明旧值',
+    !!rememberPreview &&
+      rememberPreview.label.includes('从 200 克改为 300 克') &&
+      rememberPreview.apply() &&
+      biUnits['米饭|碗'] === 300
+  )
+  const addUnitPreview = prepareAssistantChange(biContext, {
+    type: 'unit_grams',
+    op: 'remember',
+    food: '牛奶',
+    unit: '杯',
+    grams: 250
+  })
+  ok(
+    '助手可新增单位换算',
+    !!addUnitPreview &&
+      addUnitPreview.label.includes('1 杯「牛奶」= 250 克') &&
+      addUnitPreview.apply() &&
+      biUnits['牛奶|杯'] === 250
+  )
+  ok(
+    '助手拒绝不可换算单位与越界克数',
+    prepareAssistantChange(biContext, { type: 'unit_grams', op: 'remember', food: '牛奶', unit: '勺', grams: 100 }) ===
+      null &&
+      prepareAssistantChange(biContext, { type: 'unit_grams', op: 'remember', food: '牛奶', unit: '杯', grams: 0 }) ===
+        null &&
+      prepareAssistantChange(biContext, {
+        type: 'unit_grams',
+        op: 'remember',
+        food: '牛奶',
+        unit: '杯',
+        grams: 6000
+      }) === null
+  )
+  const forgetPreview = prepareAssistantChange(biContext, {
+    type: 'unit_grams',
+    op: 'forget',
+    food: '米饭',
+    unit: '碗'
+  })
+  ok(
+    '助手可忘掉单位换算',
+    !!forgetPreview && forgetPreview.label.includes('忘掉') && forgetPreview.apply() && biUnits['米饭|碗'] === undefined
+  )
+  ok(
+    '不存在的换算不能忘掉',
+    prepareAssistantChange(biContext, { type: 'unit_grams', op: 'forget', food: '鸡蛋', unit: '个' }) === null
+  )
+
+  // 计划条目：组数/次数/距离/保持时间
+  const planEditPreview = prepareAssistantChange(biContext, {
+    type: 'plan_item',
+    planId: 'bi-plan',
+    version: 2,
+    id: 'bi-item',
+    minutes: 25,
+    sets: 4,
+    reps: 12,
+    distance: 100,
+    holdSeconds: 45
+  })
+  const planEditApplied = !!planEditPreview && planEditPreview.apply()
+  const planEditChange = biAcceptCalls[biAcceptCalls.length - 1]?.changes as
+    { newValue?: Partial<PlanItem> }[] | undefined
+  ok(
+    '助手可改组数、次数、距离与保持时间',
+    !!planEditPreview &&
+      planEditPreview.label.includes('25 分钟') &&
+      planEditPreview.label.includes('4 组') &&
+      planEditPreview.label.includes('12 次') &&
+      planEditPreview.label.includes('100 米') &&
+      planEditPreview.label.includes('保持 45 秒') &&
+      planEditApplied &&
+      planEditChange?.[0]?.newValue?.plannedSets === 4 &&
+      planEditChange?.[0]?.newValue?.plannedReps === 12 &&
+      planEditChange?.[0]?.newValue?.plannedDistance === 100 &&
+      planEditChange?.[0]?.newValue?.plannedHoldSeconds === 45 &&
+      planEditChange?.[0]?.newValue?.plannedDuration === 25
+  )
+  ok(
+    '助手拒绝越界的组数与次数',
+    prepareAssistantChange(biContext, {
+      type: 'plan_item',
+      planId: 'bi-plan',
+      version: 2,
+      id: 'bi-item',
+      sets: 99
+    }) === null &&
+      prepareAssistantChange(biContext, {
+        type: 'plan_item',
+        planId: 'bi-plan',
+        version: 2,
+        id: 'bi-item',
+        reps: 500
+      }) === null
+  )
+  const completePreview = prepareAssistantChange(biContext, {
+    type: 'plan_item',
+    planId: 'bi-plan',
+    version: 2,
+    id: 'bi-item',
+    completed: true
+  })
+  ok(
+    '助手仍可切换完成状态',
+    !!completePreview &&
+      completePreview.label.includes('标记为已完成') &&
+      completePreview.apply() &&
+      biMarked[biMarked.length - 1]?.completed === true
+  )
+
+  // 调整建议：接受 / 暂不调整
+  const adjRows = readAssistantData(biContext, 'adjustments').rows as {
+    key?: string
+    source?: string
+    canApply?: boolean
+  }[]
+  const adjRow = adjRows.find(row => row.source === 'time-conflict')
+  ok('助手资料包含待确认调整建议', !!adjRow?.key && adjRow.canApply === true)
+  const adjKey = adjRow?.key ?? ''
+  const dismissPreview = prepareAssistantChange(biContext, { type: 'adjustment', op: 'dismiss', key: adjKey })
+  ok(
+    '助手可暂不调整建议',
+    !!dismissPreview &&
+      dismissPreview.label.includes('暂不调整') &&
+      dismissPreview.apply() &&
+      biResolved.some(row => row.key === adjKey && row.status === 'dismissed')
+  )
+  const acceptPreview = prepareAssistantChange(biContext, { type: 'adjustment', op: 'accept', key: adjKey })
+  ok(
+    '助手可接受可应用的调整建议',
+    !!acceptPreview &&
+      acceptPreview.label.includes('接受调整建议') &&
+      acceptPreview.apply() &&
+      biResolved.some(row => row.key === adjKey && row.status === 'accepted') &&
+      biAcceptCalls.length === 2 &&
+      JSON.stringify(biAcceptCalls[1]?.changes).includes(toISODate(biTomorrow))
+  )
+  const biNoPlanContext: AssistantContext = {
+    ...biContext,
+    store: {
+      ...biContext.store,
+      plans: [],
+      weekPlan: () => null,
+      sessions: [biSession('bi-s1', biDaysAgo(2)), biSession('bi-s2', biDaysAgo(1))]
+    }
+  }
+  const pendingRows = readAssistantData(biNoPlanContext, 'adjustments').rows as { key?: string; canApply?: boolean }[]
+  const pendingRow = pendingRows.find(row => row.canApply === false)
+  ok(
+    '需要先建计划的建议不能直接接受',
+    !!pendingRow?.key &&
+      prepareAssistantChange(biNoPlanContext, { type: 'adjustment', op: 'accept', key: pendingRow.key }) === null
+  )
+
+  // 动作分析：删除一条记录
+  const motionRows = readAssistantData(biContext, 'motion').rows as { id?: string }[]
+  ok(
+    '分析资料带记录 id',
+    motionRows.some(row => row.id === 'bi-analysis')
+  )
+  const deleteAnalysisPreview = prepareAssistantChange(biContext, {
+    type: 'analysis',
+    op: 'delete',
+    id: 'bi-analysis'
+  })
+  ok(
+    '助手可删除动作分析记录',
+    !!deleteAnalysisPreview &&
+      deleteAnalysisPreview.label.includes('删除') &&
+      deleteAnalysisPreview.label.includes('含 1 条关注项') &&
+      deleteAnalysisPreview.apply() &&
+      !biAnalyses.some(row => row.id === 'bi-analysis')
+  )
+  ok(
+    '助手拒绝删除不存在或不属于当前账号的分析',
+    prepareAssistantChange(biContext, { type: 'analysis', op: 'delete', id: 'nope' }) === null &&
+      prepareAssistantChange(biContext, { type: 'analysis', op: 'delete', id: 'foreign-analysis' }) === null
   )
 }
 

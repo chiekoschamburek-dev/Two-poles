@@ -42,13 +42,18 @@
 1. **入口**：桌面左侧图标脊的「助手」、手机右下 FAB、主动提醒气泡；`AssistantHost` 是
    `position: fixed` 的非模态面板（`role="dialog"`、`aria-modal="false"`），不拦页面点击。
 2. **资料组装**：`askAssistant()` 调 `assistantSnapshot()`，带 `today`、本周 7 天摘要、档案、
-   设置，以及 `plans / training / food / motion / reminders / weighIns` 各一页（每页 8 条，按日期倒序；
-   `plans` 只看今天起 7 天）。补剂条目带剂量、餐食条目带条目 id、体重区块带体重/体脂/备注。
+   设置，以及 `plans / training / food / motion / reminders / weighIns / adjustments` 各一页（每页 8 条，按日期倒序；
+   `plans` 只看今天起 7 天）。补剂条目带剂量、餐食条目带条目 id、体重区块带体重/体脂/备注，
+   `adjustments` 是与计划页同一套规则算出的待确认调整建议（带 key 与 canApply）。
    勾选「参考我的记录」（默认开）才发送；取消勾选只发问题。
 3. **提示词**：`SYSTEM` 固定 JSON 协议 `{"message": "...", "action"?: ..., "read"?: ...}`；
    action 白名单：`theme / speech / completion_style / setting / profile / create_plan /
-   plan_item / cancel_day / remove_item / meal / feedback / reminder / supplement / weigh_in`，每次最多一项。
+   plan_item / cancel_day / remove_item / meal / feedback / reminder / supplement / weigh_in /
+   unit_grams / adjustment / analysis`，每次最多一项。
    今天日期随系统消息注入，用户说「7 号」「明天」时按它换算。
+   档案动作覆盖 goal / availableTimes / equipment / availableVenues / restrictions / age / height /
+   weight / experience / disciplines / cyclePhase / cycleStartDate / cycleEndDate / targetEvent /
+   targetEventDate / targetResult；计划条目可改 date / minutes / sets / reps / distance / holdSeconds。
 4. **补读**：模型可返回 `{"read":{"section","from","to","offset"}}` 要求补数据；最多 3 轮，
    第 2 轮之后只回「请根据已有资料回答」。补读同样按 owner 过滤、分页 8 条。
 5. **预览**：`prepareAssistantChange()` 把 action 变成 `{label, apply}`；UI 只显示
@@ -115,7 +120,7 @@
 发送：
 
 - 对话勾选「参考我的记录」时，发送**结构化快照**（档案、设置、最近 7 天摘要、最近
-  plans/training/food/motion/reminders/weighIns 各 8 条）；不含头像；只含当前 owner 的记录。
+  plans/training/food/motion/reminders/weighIns/adjustments 各 8 条）；不含头像；只含当前 owner 的记录。
 - 图片只随本条消息发送，不写入本地记录；原始视频/照片存储不进请求。
 - 自定义密钥只在本机 `twopoles_llm`，仅当用户选择自定义并开启代理开关时才会随请求发出。
 
