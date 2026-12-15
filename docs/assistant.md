@@ -38,7 +38,9 @@
 | 文件 | 职责 |
 |---|---|
 | `components/assistant/AssistantHost.vue` | 非模态浮层：对话、修改预览、主动提醒气泡、手机 FAB；不锁页面滚动 |
-| `services/assistant.ts` | 资料快照、修改预览（`prepareAssistantChange`）、系统提示词、能力清单、取消意图兜底、`askAssistant` 主流程 |
+| `services/assistant.ts` | `askAssistant` 主流程（协议解析、补读回灌、批量校验、取消意图兜底）；兼容转发 `prepareAssistantChange`、`ASSISTANT_CAPABILITIES` 等导出 |
+| `services/assistantTools.ts` | **工具注册表**：`ASSISTANT_TOOLS`（id、标题、给模型看的参数格式、确认级别、能力分组、校验/执行器）；`ASSISTANT_TOOL_FORMATS`、`ASSISTANT_CAPABILITIES` 与 `prepareAssistantChange` 的白名单都由这张表生成 |
+| `services/assistantData.ts` | 上下文资料：`assistantSnapshot()` 快照组装与 `readAssistantData()` 按板块/日期/offset 分页读取 |
 | `services/assistantProactive.ts` | 主动提醒的纯规则：计划/饮食/补剂 findings 与文案拼装 |
 | `composables/useAssistantProactive.ts` | 主动提醒状态：调度、去重、持久化、可选模型润色、切账号/清数据 |
 | `services/llm.ts` | 模型配置（本机）、`/api/llm/*` 调用、其余提示词与 JSON 解析 |

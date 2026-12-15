@@ -64,6 +64,7 @@ import {
   resolveCancelIntent,
   type AssistantContext
 } from '@/services/assistant'
+import { ASSISTANT_TOOLS, ASSISTANT_TOOL_FORMATS, assistantToolFor } from '@/services/assistantTools'
 import {
   ASSISTANT_PERSONA_MAX,
   ASSISTANT_PERSONA_TEMPLATES,
@@ -8499,11 +8500,45 @@ console.log('\n两仪助手 · 页面跳转、批量修改与能力清单')
       JSON.stringify(ASSISTANT_CAPABILITIES).includes('补剂') &&
       JSON.stringify(ASSISTANT_CAPABILITIES).includes('删除账号')
   )
+  // 工具注册表：id 唯一、格式与能力清单同源、SYSTEM 提示词包含全部工具格式
+  const toolIds = ASSISTANT_TOOLS.map(tool => tool.id)
+  ok(
+    '工具注册表 id 唯一且都有格式与执行器',
+    new Set(toolIds).size === toolIds.length &&
+      ASSISTANT_TOOLS.every(tool => !!tool.title && !!tool.format && typeof tool.prepare === 'function') &&
+      toolIds.length === 18
+  )
+  ok(
+    '工具格式清单与工具注册表一一对应',
+    ASSISTANT_TOOL_FORMATS.length === ASSISTANT_TOOLS.length &&
+      ASSISTANT_TOOLS.every((tool, index) => ASSISTANT_TOOL_FORMATS[index] === tool.format)
+  )
+  ok(
+    '能力清单从工具注册表分组生成',
+    ASSISTANT_CAPABILITIES.every(group => ASSISTANT_TOOLS.some(tool => tool.capability?.group === group.title))
+  )
+  ok(
+    '按 type 查询工具并拒绝未登记工具',
+    assistantToolFor('meal')?.title === '补记或修改饮食' &&
+      assistantToolFor('theme')?.confirmation === 'confirm' &&
+      assistantToolFor('open')?.confirmation === 'navigate' &&
+      assistantToolFor('evil') === null &&
+      assistantToolFor(undefined) === null
+  )
 
   const originalFetch = globalThis.fetch
   try {
+    let lastSystem = ''
     const ask = (payload: unknown) => {
-      globalThis.fetch = async () => Response.json({ text: JSON.stringify(payload) })
+      globalThis.fetch = async (_input, init) => {
+        try {
+          const body = JSON.parse(String(init?.body ?? '{}'))
+          lastSystem = String(body?.messages?.[0]?.content ?? '')
+        } catch {
+          // 非 JSON 请求体不影响测试；system 断言会因空串失败
+        }
+        return Response.json({ text: JSON.stringify(payload) })
+      }
       return askAssistant({
         config: { baseUrl: '', apiKey: '', model: '' },
         context,
@@ -8513,6 +8548,15 @@ console.log('\n两仪助手 · 页面跳转、批量修改与能力清单')
         signal: new AbortController().signal
       })
     }
+    await ask({ message: '好的。' })
+    ok(
+      'SYSTEM 提示词包含每个工具的格式说明',
+      ASSISTANT_TOOL_FORMATS.every(format => lastSystem.includes(format))
+    )
+    ok(
+      'SYSTEM 提示词不再手写重复的 action 格式列表',
+      lastSystem.includes('允许的 action 格式如下') && lastSystem.includes('{"message":"给用户看的答复"')
+    )
     const batch = await ask({
       message: '好的，马上打开。',
       actions: [
