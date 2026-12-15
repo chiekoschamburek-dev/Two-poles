@@ -108,28 +108,26 @@ public class SupplementAlarmReceiver extends BroadcastReceiver {
         AlarmManager manager = alarmManager(context);
         boolean canExact = canScheduleExact(manager);
         boolean exact = canExact;
-        boolean force = command.getBooleanExtra("force", false);
         String timeZone = TimeZone.getDefault().getID();
+        long now = System.currentTimeMillis();
         try {
             for (Map.Entry<Integer, JSONObject> entry : desired.entrySet()) {
                 int id = entry.getKey();
                 JSONObject alarm = entry.getValue();
                 JSONObject previous = alarms.get(id);
-                // 同一时刻的每日提醒保留当前预约，避免回到前台时把待交付的今天提醒改为明天。
+                // 同一时刻且尚未过期的每日提醒保留当前预约，避免回到前台时把待交付的今天提醒改为明天。
                 boolean sameTime = alarm.optBoolean("repeat") && previous != null && previous.optBoolean("repeat")
                     && alarm.getInt("hour") == previous.optInt("hour", -1)
                     && alarm.getInt("minute") == previous.optInt("minute", -1)
                     && timeZone.equals(previous.optString("timeZone"))
-                    && previous.optLong("at") > 0;
-                if (sameTime) alarm.put("at", previous.getLong("at"));
-                if (sameTime && !force && previous.has("exact") && previous.getBoolean("exact") == canExact) {
-                    alarm.put("exact", canExact);
-                } else {
-                    if (alarm.optBoolean("repeat") && !sameTime) {
-                        alarm.put("at", nextOccurrence(alarm.getInt("hour"), alarm.getInt("minute")));
-                    }
-                    schedule(context, manager, alarm);
+                    && previous.optLong("at") > now;
+                if (sameTime) {
+                    alarm.put("at", previous.getLong("at"));
+                } else if (alarm.optBoolean("repeat")) {
+                    alarm.put("at", nextOccurrence(alarm.getInt("hour"), alarm.getInt("minute")));
                 }
+                // 即使时刻和权限都没变也幂等重排一次：被系统/ROM 清掉的闹钟回到 App 时自动补回来。
+                schedule(context, manager, alarm);
                 if (alarm.optBoolean("repeat")) alarm.put("timeZone", timeZone);
                 exact &= alarm.getBoolean("exact");
                 alarms.put(id, alarm);
@@ -270,13 +268,15 @@ public class SupplementAlarmReceiver extends BroadcastReceiver {
         Context context, SharedPreferences prefs, Map<Integer, JSONObject> alarms, boolean permissionChanged
     ) {
         AlarmManager manager = alarmManager(context);
-        if (permissionChanged && !canScheduleExact(manager)) return;
+        long now = System.currentTimeMillis();
         var iterator = alarms.values().iterator();
         while (iterator.hasNext()) {
             JSONObject alarm = iterator.next();
             try {
                 if (alarm.optBoolean("repeat")) {
-                    if (!permissionChanged) alarm.put("at", nextOccurrence(alarm.getInt("hour"), alarm.getInt("minute")));
+                    if (!permissionChanged || alarm.optLong("at") <= now) {
+                        alarm.put("at", nextOccurrence(alarm.getInt("hour"), alarm.getInt("minute")));
+                    }
                     alarm.put("timeZone", TimeZone.getDefault().getID());
                 } else if (!permissionChanged && alarm.getLong("at") <= System.currentTimeMillis()) {
                     iterator.remove();
