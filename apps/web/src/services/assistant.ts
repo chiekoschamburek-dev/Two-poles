@@ -17,6 +17,12 @@ import {
   type ProposedChange
 } from './assistantTools'
 import { assistantSnapshot, readAssistantData, sections, type DataSection } from './assistantData'
+import {
+  SECTION_STEP_LABELS,
+  type AssistantApplyItem,
+  type AssistantApplyOutcome,
+  type AssistantStep
+} from './assistantSteps'
 
 export { ASSISTANT_CAPABILITIES, prepareAssistantChange }
 export type { AssistantContext }
@@ -243,13 +249,27 @@ const SYSTEM = [
   '同一份计划的多项改动（改日期、时长、组数、次数、距离、保持时间，或新增/删除条目）请放进同一个 actions 数组，各项使用相同的 planId 与 version（仍最多 5 项）；系统会合并成一次确认并只生成一个新版本，不要分轮逐项修改。不同计划之间或与其它类型动作混用时分轮处理。'
 ].join('\n')
 
-/** 把一轮里的多项修改合成一次「应用」：全部成功才算成功 */
+/**
+ * 把一轮里的多项修改合成一次「应用」。各项彼此独立：单项失败不中断其余项，
+ * 全部执行完后逐项返回真实结果，由界面标出哪些生效、哪些需要重新发出指令。
+ * 单项内部的过期校验（stillCurrent 等）保持不变，杜绝单项半写。
+ */
 function combineChanges(changes: ProposedChange[]): ProposedChange {
   return {
     label: `共 ${changes.length} 项修改：${changes.map(change => change.label).join('；')}`,
     apply: async () => {
-      for (const change of changes) if (!(await change.apply())) return false
-      return true
+      const items: AssistantApplyItem[] = []
+      for (const change of changes) {
+        let ok = false
+        try {
+          const outcome: AssistantApplyOutcome = await change.apply()
+          ok = typeof outcome === 'boolean' ? outcome : outcome.ok
+        } catch {
+          ok = false
+        }
+        items.push({ label: change.label, ok })
+      }
+      return { ok: items.every(item => item.ok), items }
     }
   }
 }
@@ -264,10 +284,13 @@ export async function askAssistant(options: {
   persona?: string
   photo?: string
   signal: AbortSignal
+  /** 执行步骤事件：在真实读取/生成/校验发生处发射，供界面渲染实时清单 */
+  onStep?: (step: AssistantStep) => void
 }) {
-  const { config, context, includeData, history, question, persona, photo, signal } = options
+  const { config, context, includeData, history, question, persona, photo, signal, onStep } = options
   const now = new Date()
   const clock = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+  const snapshot = includeData ? assistantSnapshot(context, now, onStep) : null
   const messages: LlmMessage[] = [
     {
       role: 'system',
@@ -276,8 +299,8 @@ export async function askAssistant(options: {
     ...history.slice(-8),
     {
       role: 'user',
-      content: includeData
-        ? `供参考的当前资料（已含各板块最近记录，${sections.join('、')}；只有需要更早或更多时才补读）：${JSON.stringify(assistantSnapshot(context))}`
+      content: snapshot
+        ? `供参考的当前资料（已含各板块最近记录，${sections.join('、')}；只有需要更早或更多时才补读）：${JSON.stringify(snapshot)}`
         : '本轮关闭参考记录。'
     },
     {
@@ -293,9 +316,12 @@ export async function askAssistant(options: {
   const startedAt = Date.now()
   for (let pass = 0; pass < 3; pass++) {
     signal.throwIfAborted()
+    const replyLabel = pass ? `生成答复（第 ${pass + 1} 轮）` : '生成答复'
+    onStep?.({ key: `reply:${pass + 1}`, label: replyLabel, state: 'running' })
     const result = await callLlmChat(config, messages, { signal, temperature: 0.2 })
     signal.throwIfAborted()
     if (result.error) throw new Error(result.error)
+    onStep?.({ key: `reply:${pass + 1}`, label: replyLabel, state: 'done' })
     const response = record(extractJson(result.text))
     const read = record(response?.read)
     // 最多补读一次且只在首轮很快返回时补读：每次补读都要再等一轮模型响应，
@@ -311,14 +337,22 @@ export async function askAssistant(options: {
       messages.push({ role: 'assistant', content: result.text })
       const from = date(read.from)
       const to = date(read.to)
-      const data =
-        (read.from != null && !from) || (read.to != null && !to)
-          ? '查询日期无效。'
-          : readAssistantData(context, read.section as DataSection, {
-              from: from ?? undefined,
-              to: to ?? undefined,
-              offset: integer(read.offset, 0, 100_000) ?? 0
-            })
+      let data: string | ReturnType<typeof readAssistantData>
+      if ((read.from != null && !from) || (read.to != null && !to)) {
+        data = '查询日期无效。'
+      } else {
+        data = readAssistantData(context, read.section as DataSection, {
+          from: from ?? undefined,
+          to: to ?? undefined,
+          offset: integer(read.offset, 0, 100_000) ?? 0
+        })
+        onStep?.({
+          key: `extra:${read.section}`,
+          label: `补充读取${SECTION_STEP_LABELS[read.section as DataSection]}`,
+          state: 'done',
+          detail: `共 ${data.total} 条`
+        })
+      }
       messages.push({
         role: 'user',
         content: `按请求补充的资料：${JSON.stringify(data)}。请根据已有资料回答，本轮不再补读。`
@@ -374,11 +408,22 @@ export async function askAssistant(options: {
         }
       }
     }
+    // 模型带了 action 才有校验事件：通过/整批拒绝都如实上报，无 action 不虚构这一步
+    if (rawActions.length) {
+      const validated = !!change && !invalidChange
+      onStep?.({
+        key: 'validate',
+        label: '校验修改内容',
+        state: validated ? 'done' : 'failed',
+        detail: validated ? `${rawActions.length} 项` : '未通过，已整批拒绝'
+      })
+    }
     // 模型只回“已取消”却没带 action 时，按明确的取消日期在本地补一张预览
     if (!rawActions.length && includeData) {
       const cancelDate = resolveCancelIntent(question, history, now)
       const cancelChange = cancelDate ? prepareAssistantChange(context, { type: 'cancel_day', date: cancelDate }) : null
       if (cancelChange) {
+        onStep?.({ key: 'fallback', label: '生成本地取消预览', state: 'done', detail: cancelDate ?? undefined })
         message = `好，先确认一下：${cancelChange.label}。点「应用修改」后才会真正取消。`
         change = cancelChange
       }

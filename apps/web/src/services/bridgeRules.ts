@@ -8,7 +8,7 @@
 import type { FoodCategory, Meal, TrainingSession } from '@/types/domain'
 import { toISODate } from '@/utils/time'
 import { FOOD_CATEGORIES, MEAL_SLOTS } from './mealRules'
-import { weekDates, weekStart } from './weekRules'
+import { roundMinutes, sumSessionMinutes, weekDates, weekStart } from './weekRules'
 
 export const BRIDGE_RULE_VERSION = 'bridge-rules-v1'
 
@@ -107,7 +107,7 @@ export function readDayFacts(sessions: TrainingSession[], meals: Meal[], date: s
   return {
     date,
     sessions: daySessions.length,
-    sessionMinutes: daySessions.reduce((sum, s) => sum + (s.actualDuration ?? 0), 0),
+    sessionMinutes: sumSessionMinutes(daySessions),
     avgRpe: rpes.length ? round1(rpes.reduce((sum, rpe) => sum + rpe, 0) / rpes.length) : null,
     discomfort: daySessions.some(s => s.discomfort),
     meals: dayMeals.length,
@@ -153,7 +153,7 @@ export function buildWeekFacts(sessions: TrainingSession[], meals: Meal[], refer
     nutritionOnlyDays,
     emptyDays,
     sessionCount: days.reduce((sum, d) => sum + d.sessions, 0),
-    sessionMinutes: days.reduce((sum, d) => sum + d.sessionMinutes, 0),
+    sessionMinutes: roundMinutes(days.reduce((sum, d) => sum + d.sessionMinutes, 0)),
     mealCount: days.reduce((sum, d) => sum + d.meals, 0),
     completeMeals: days.reduce((sum, d) => sum + d.completeMeals, 0),
     avgCoverageTraining: avgTraining === null ? null : round1(avgTraining),

@@ -1,13 +1,16 @@
 // 两仪助手的对话历史：按账号存本机，刷新/重开后可继续上一段对话；
 // 不随备份导出、不参与服务端同步；清除全部数据时由 clearStoredState() 一并删除。
 import { ASSISTANT_CHAT_KEY_PREFIX } from './storage'
+import type { AssistantApplyItem, AssistantStep, AssistantStepState } from './assistantSteps'
 
-export type StoredChangeState = 'applied' | 'discarded' | 'stale' | 'expired'
+export type StoredChangeState = 'applied' | 'discarded' | 'stale' | 'expired' | 'partial'
 
 export interface StoredAssistantChange {
   label: string
   actionLabel?: string
   state?: StoredChangeState
+  /** 跨类型批量应用后的逐项真实结果；单项修改没有 items */
+  items?: AssistantApplyItem[]
 }
 
 export interface StoredAssistantMessage {
@@ -19,6 +22,8 @@ export interface StoredAssistantMessage {
   change?: StoredAssistantChange
   owner?: string
   usedData?: boolean
+  /** 本轮真实执行步骤；中间态在入库前降级（running 丢弃、waiting 转 expired） */
+  steps?: AssistantStep[]
 }
 
 export interface AssistantChatState {
@@ -59,7 +64,11 @@ function cleanChange(value: unknown): StoredAssistantChange | undefined {
   const rawState = row.state
   // 旧会话里未决的预览在本次会话重开后无法再 apply，统一降级为 expired
   const state: StoredChangeState | undefined =
-    rawState === 'applied' || rawState === 'discarded' || rawState === 'stale' || rawState === 'expired'
+    rawState === 'applied' ||
+    rawState === 'discarded' ||
+    rawState === 'stale' ||
+    rawState === 'expired' ||
+    rawState === 'partial'
       ? rawState
       : rawState === 'pending'
         ? 'expired'
@@ -67,8 +76,54 @@ function cleanChange(value: unknown): StoredAssistantChange | undefined {
   return {
     label: row.label.trim().slice(0, 300),
     actionLabel: typeof row.actionLabel === 'string' ? row.actionLabel.trim().slice(0, 30) || undefined : undefined,
-    state
+    state,
+    items: cleanApplyItems(row.items)
   }
+}
+
+/** 逐项结果只保留有 label 且 ok 为布尔的行；上限即一轮批量的 5 项 */
+function cleanApplyItems(value: unknown): AssistantApplyItem[] | undefined {
+  if (!Array.isArray(value) || !value.length) return undefined
+  const items: AssistantApplyItem[] = []
+  for (const raw of value.slice(0, 5)) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
+    const row = raw as Record<string, unknown>
+    if (typeof row.label !== 'string' || !row.label.trim() || typeof row.ok !== 'boolean') continue
+    items.push({ label: row.label.trim().slice(0, 300), ok: row.ok })
+  }
+  return items.length ? items : undefined
+}
+
+/** 入库前的步骤清洗：running 等中间态丢弃，waiting 与预览的 pending 同口径降级为 expired */
+function cleanSteps(value: unknown): AssistantStep[] | undefined {
+  if (!Array.isArray(value) || !value.length) return undefined
+  const steps: AssistantStep[] = []
+  for (const raw of value.slice(0, 16)) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
+    const row = raw as Record<string, unknown>
+    const key = typeof row.key === 'string' ? row.key.trim().slice(0, 60) : ''
+    const label = typeof row.label === 'string' ? row.label.trim().slice(0, 80) : ''
+    const rawState = row.state
+    if (!key || !label) continue
+    let state: AssistantStepState | null = null
+    if (
+      rawState === 'done' ||
+      rawState === 'failed' ||
+      rawState === 'applied' ||
+      rawState === 'partial' ||
+      rawState === 'stale' ||
+      rawState === 'discarded' ||
+      rawState === 'expired'
+    ) {
+      state = rawState
+    } else if (rawState === 'waiting') {
+      state = 'expired'
+    }
+    if (!state) continue
+    const detail = typeof row.detail === 'string' && row.detail.trim() ? row.detail.trim().slice(0, 120) : undefined
+    steps.push({ key, label, state, detail })
+  }
+  return steps.length ? steps : undefined
 }
 
 /** 解析并清洗本机对话记录；坏条目丢弃，不因为一条脏数据丢掉整段对话 */
@@ -98,7 +153,8 @@ export function normalizeAssistantChat(raw: unknown, owner: string): AssistantCh
       photoName: typeof row.photoName === 'string' ? row.photoName.slice(0, 160) : undefined,
       change: cleanChange(row.change),
       owner: typeof row.owner === 'string' ? row.owner.slice(0, 80) : undefined,
-      usedData: typeof row.usedData === 'boolean' ? row.usedData : undefined
+      usedData: typeof row.usedData === 'boolean' ? row.usedData : undefined,
+      steps: cleanSteps(row.steps)
     })
   }
   messages.sort((a, b) => a.at - b.at || a.id - b.id)

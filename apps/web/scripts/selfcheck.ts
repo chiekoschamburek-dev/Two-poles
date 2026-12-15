@@ -65,6 +65,7 @@ import {
   type AssistantContext
 } from '@/services/assistant'
 import { ASSISTANT_TOOLS, ASSISTANT_TOOL_FORMATS, assistantToolFor } from '@/services/assistantTools'
+import type { AssistantStep } from '@/services/assistantSteps'
 import {
   ASSISTANT_PERSONA_MAX,
   ASSISTANT_PERSONA_TEMPLATES,
@@ -511,6 +512,14 @@ ok(
 )
 const hurt = buildWeeklyReport([s('2026-10-12', 20, 5, { discomfort: true })], [], iso(0), {})
 ok('报了不适则阻止自动加量', hurt.blockedByDiscomfort === true)
+
+const floatWeek = buildWeeklyReport(
+  [s('2026-10-12', 0.6, 5), s('2026-10-12', 0.6, 5)],
+  [],
+  iso(0),
+  { plannedDates: [] }
+)
+ok('周总时长累加不产生浮点噪声', floatWeek.totalDuration === 1.2, String(floatWeek.totalDuration))
 
 const daily = buildDailyActivity(
   [s('2026-10-12', 20, 5), s('2026-10-14', 30, null), s('2026-10-16', 10, 4)],
@@ -1420,6 +1429,11 @@ ok('未记 RPE 的时长单独统计，不塞进任一侧', split.unknownMinutes
 ok('占比按可归类时长算（120 / 130）', Math.abs((split.lowShare ?? 0) - 120 / 130) < 1e-9, String(split.lowShare))
 ok('没有可归类时长时占比为 null', intensitySplit([]).lowShare === null)
 ok('分界阈值默认 7', split.threshold === 7)
+const decimalSplit = intensitySplit([
+  { ...sess(dayFromRef(0), 0.3, 4), id: 'split-decimal-a' },
+  { ...sess(dayFromRef(0), 0.6, 4), id: 'split-decimal-b' }
+])
+ok('强度分布时长累加不产生浮点噪声', decimalSplit.lowMinutes === 0.9, String(decimalSplit.lowMinutes))
 
 console.log('\n10. 档案：身体数据、成绩解析、PB、目标摘要')
 ok('径赛成绩 11.23 → 11.23 秒', parseResult('11.23', true) === 11.23, String(parseResult('11.23', true)))
@@ -1835,6 +1849,12 @@ ok('任一场次报不适即为 true', oneDay.discomfort === true)
 ok('类别覆盖按出现过的类去重', oneDay.coverage.length === 6, oneDay.coverage.join('、'))
 ok('没出现的类进 missing', oneDay.missing.includes('坚果类') && oneDay.missing.includes('豆类'))
 ok('训练时长是当天合计', oneDay.sessionMinutes === 40)
+const floatDay = readDayFacts(
+  [mkBridgeSession('2026-10-12', 5, 0.6), mkBridgeSession('2026-10-12', 8, 0.6)],
+  [],
+  '2026-10-12'
+)
+ok('同期对照的当日与本周时长不含浮点噪声', floatDay.sessionMinutes === 1.2, String(floatDay.sessionMinutes))
 
 const weekSessions = [mkBridgeSession(bridgeDate(0), 5, 30), mkBridgeSession(bridgeDate(2), 7, 20)]
 const weekMeals = [
@@ -2484,6 +2504,19 @@ ok(
 ok('无记录块为 none', rolling.blocks[2].load === null && rolling.blocks[2].loadCompleteness === 'none')
 ok('总负荷只累计完整日', rolling.totalLoad === 200 && rolling.loadDays === 3 && rolling.unloadedDays === 1)
 ok('训练天数与总时长', rolling.trainingDays === 4 && rolling.totalSessions === 4 && rolling.totalMinutes === 50)
+const decimalRolling = buildRollingFourWeeksReport(
+  [
+    { ...mkBridgeSession('2026-10-28', 5, 0.6), id: 'decimal-a' },
+    { ...mkBridgeSession('2026-10-28', 8, 0.6), id: 'decimal-b' }
+  ],
+  [],
+  new Date(2026, 10, 2)
+)
+ok(
+  '期间报告的分块与总时长保留一位小数',
+  decimalRolling.blocks[3].minutes === 1.2 && decimalRolling.totalMinutes === 1.2,
+  `block=${decimalRolling.blocks[3].minutes} total=${decimalRolling.totalMinutes}`
+)
 const everyDayRolling = Array.from({ length: 28 }, (_, index) =>
   mkBridgeSession(toISODate(new Date(2026, 9, 6 + index)), 5, 10)
 )
@@ -7516,6 +7549,128 @@ console.log('\n两仪助手 · 资料范围与修改预览')
   } finally {
     globalThis.fetch = originalFetchCancel
   }
+
+  // 执行步骤事件：全部来自真实读取/生成/校验/兜底；无 action 时不能虚构校验步骤
+  const snapshotSteps: AssistantStep[] = []
+  JSON.stringify(assistantSnapshot(todayContext, realNow, step => snapshotSteps.push(step)))
+  const snapshotKeys = snapshotSteps.map(step => step.key)
+  ok(
+    '资料快照逐板块发射真实读取事件',
+    snapshotKeys.length === 9 &&
+      snapshotKeys[0] === 'read:week' &&
+      snapshotKeys[1] === 'read:profile' &&
+      snapshotKeys[2] === 'read:plans' &&
+      snapshotSteps[2]?.detail === '共 1 条' &&
+      snapshotSteps.some(step => step.key === 'read:training' && step.detail === '共 0 条') &&
+      snapshotSteps.every(step => step.state === 'done')
+  )
+
+  const originalFetchSteps = globalThis.fetch
+  try {
+    let calls = 0
+    const rawSteps: AssistantStep[] = []
+    // shownSteps 按 key 原地更新，与界面 putStep 同一累积口径
+    const shownSteps: AssistantStep[] = []
+    const collect = (step: AssistantStep) => {
+      rawSteps.push(step)
+      const index = shownSteps.findIndex(row => row.key === step.key)
+      if (index >= 0) shownSteps[index] = step
+      else shownSteps.push(step)
+    }
+    globalThis.fetch = async () => {
+      calls++
+      return Response.json({
+        text: JSON.stringify(
+          calls === 1
+            ? { read: { section: 'training', from: '2026-01-01', to: '2026-12-31' } }
+            : { message: '最近练得不错。', action: { type: 'theme', value: 'dark' } }
+        )
+      })
+    }
+    const stepped = await askAssistant({
+      config: { baseUrl: '', apiKey: '', model: '' },
+      context: todayContext,
+      includeData: true,
+      history: [],
+      question: '最近练得怎么样？顺便把主题改成深色',
+      signal: new AbortController().signal,
+      onStep: collect
+    })
+    const shownKeys = shownSteps.map(step => step.key)
+    ok(
+      '一轮对话发射真实链路：读取→答复→补读→二轮答复→校验',
+      shownKeys.length === 13 &&
+        shownKeys.slice(0, 9).every(key => key.startsWith('read:')) &&
+        shownKeys[9] === 'reply:1' &&
+        shownSteps[9]?.state === 'done' &&
+        rawSteps[9]?.state === 'running' &&
+        shownKeys[10] === 'extra:training' &&
+        shownKeys[11] === 'reply:2' &&
+        shownSteps[11]?.label === '生成答复（第 2 轮）' &&
+        shownKeys[12] === 'validate' &&
+        shownSteps[12]?.state === 'done' &&
+        shownSteps[12]?.detail === '1 项' &&
+        !!stepped.change &&
+        !stepped.invalidChange
+    )
+    const plainSteps: AssistantStep[] = []
+    globalThis.fetch = async () => Response.json({ text: JSON.stringify({ message: '先说说你的安排？' }) })
+    const plain = await askAssistant({
+      config: { baseUrl: '', apiKey: '', model: '' },
+      context: todayContext,
+      includeData: true,
+      history: [],
+      question: '今天练什么？',
+      signal: new AbortController().signal,
+      onStep: step => plainSteps.push(step)
+    })
+    const badSteps: AssistantStep[] = []
+    globalThis.fetch = async () =>
+      Response.json({
+        text: JSON.stringify({
+          message: '好的。',
+          actions: [
+            { type: 'theme', value: 'dark' },
+            { type: 'open', target: 'evil' }
+          ]
+        })
+      })
+    const invalidSteps = await askAssistant({
+      config: { baseUrl: '', apiKey: '', model: '' },
+      context: todayContext,
+      includeData: true,
+      history: [],
+      question: '改两处',
+      signal: new AbortController().signal,
+      onStep: step => badSteps.push(step)
+    })
+    ok(
+      '无 action 不虚构校验步骤，非法 action 如实报校验失败',
+      !plain.change &&
+        !plainSteps.some(step => step.key === 'validate') &&
+        invalidSteps.invalidChange &&
+        badSteps.some(step => step.key === 'validate' && step.state === 'failed')
+    )
+    const fallbackSteps: AssistantStep[] = []
+    globalThis.fetch = async () =>
+      Response.json({ text: JSON.stringify({ message: '好的，我已经取消了今天的计划。' }) })
+    const fallbackStepChat = await askAssistant({
+      config: { baseUrl: '', apiKey: '', model: '' },
+      context: todayContext,
+      includeData: true,
+      history: [],
+      question: '把今天的训练计划取消',
+      signal: new AbortController().signal,
+      onStep: step => fallbackSteps.push(step)
+    })
+    ok(
+      '漏 action 时本地兜底发射真实事件',
+      !!fallbackStepChat.change &&
+        fallbackSteps.some(step => step.key === 'fallback' && step.state === 'done' && step.detail === todayIso)
+    )
+  } finally {
+    globalThis.fetch = originalFetchSteps
+  }
 }
 
 console.log('\n两仪助手 · 补剂、体重、餐食与训练反馈修改')
@@ -8574,6 +8729,105 @@ console.log('\n两仪助手 · 页面跳转、批量修改与能力清单')
         navigated[navigated.length - 2] === '/plan' &&
         navigated[navigated.length - 1] === '/supplements'
     )
+
+    // 跨类型批量：单项失败不中断其余独立项，逐项返回真实结果
+    const writes: string[] = []
+    const feedbackSession = {
+      id: 'sess-batch',
+      userId: 'u1',
+      date: '2026-10-12',
+      exerciseName: '深蹲',
+      type: '力量',
+      completionStatus: 'completed',
+      rpe: null,
+      discomfort: false,
+      cameraUsed: false,
+      manualCorrections: 0,
+      createdAt: '2026-10-12T08:00:00.000Z'
+    }
+    const mixedContext: AssistantContext = {
+      ...context,
+      addReminder: input => {
+        writes.push(`supplement:${input.name}`)
+        return {
+          id: 'sup-batch',
+          name: input.name,
+          dosage: input.dosage ?? '',
+          times: input.times,
+          enabled: true,
+          createdAt: '2026-10-12T00:00:00.000Z',
+          updatedAt: '2026-10-12T00:00:00.000Z'
+        }
+      },
+      store: {
+        ...context.store,
+        sessions: [feedbackSession],
+        setTheme: value => {
+          writes.push(`theme:${value}`)
+        },
+        applyFeedback: (id, feedback) => {
+          writes.push(`feedback:${feedback.rpe}`)
+        }
+      }
+    }
+    const mixedActions = [
+      { type: 'theme', value: 'dark' },
+      { type: 'supplement', op: 'add', name: '蛋白粉', times: ['08:00'] },
+      { type: 'feedback', id: 'sess-batch', value: 7 }
+    ]
+    globalThis.fetch = async () =>
+      Response.json({ text: JSON.stringify({ message: '好的，三项都改好了。', actions: mixedActions }) })
+    const mixed = await askAssistant({
+      config: { baseUrl: '', apiKey: '', model: '' },
+      context: mixedContext,
+      includeData: false,
+      history: [],
+      question: '按指令批量修改',
+      signal: new AbortController().signal
+    })
+    ok(
+      '跨类型三项批量生成一次确认',
+      !!mixed.change && !mixed.invalidChange && mixed.change.label.includes('共 3 项修改')
+    )
+    // 预览后、确认前：第三项目标记录被别处改掉，前两项仍应真实生效
+    mixedContext.store.sessions = []
+    const mixedOutcome = await mixed.change!.apply()
+    const mixedItems = typeof mixedOutcome === 'object' && mixedOutcome.items ? mixedOutcome.items : []
+    ok(
+      '批量中单项失败不中断其余项并逐项返回真实结果',
+      typeof mixedOutcome === 'object' &&
+        mixedOutcome.ok === false &&
+        mixedItems.length === 3 &&
+        mixedItems[0]?.ok === true &&
+        mixedItems[1]?.ok === true &&
+        mixedItems[2]?.ok === false &&
+        writes.includes('theme:dark') &&
+        writes.includes('supplement:蛋白粉') &&
+        !writes.some(entry => entry.startsWith('feedback:'))
+    )
+    // 目标记录完好时全部执行：逐项全绿
+    mixedContext.store.sessions = [feedbackSession]
+    globalThis.fetch = async () => Response.json({ text: JSON.stringify({ message: '好的。', actions: mixedActions }) })
+    const allOk = await askAssistant({
+      config: { baseUrl: '', apiKey: '', model: '' },
+      context: mixedContext,
+      includeData: false,
+      history: [],
+      question: '再来一轮',
+      signal: new AbortController().signal
+    })
+    writes.length = 0
+    const allOkOutcome = await allOk.change!.apply()
+    ok(
+      '跨类型批量全部成功时逐项全绿',
+      typeof allOkOutcome === 'object' &&
+        allOkOutcome.ok === true &&
+        allOkOutcome.items?.length === 3 &&
+        allOkOutcome.items?.every(item => item.ok) &&
+        writes.includes('theme:dark') &&
+        writes.includes('supplement:蛋白粉') &&
+        writes.includes('feedback:7')
+    )
     const beforeBad = navigated.length
     const badBatch = await ask({
       message: '好的。',
@@ -9136,6 +9390,50 @@ console.log('\n两仪助手 · 对话历史持久化')
     '历史里未决的修改预览恢复后降级为过期',
     normalized.messages.find(message => message.text === '第二条')?.change?.state === 'expired' &&
       normalized.messages.find(message => message.text === '已应用')?.change?.state === 'applied'
+  )
+
+  // 执行步骤与逐项结果的入库口径：running 丢弃、waiting 同预览降级为 expired、坏行清洗
+  const stepChat = normalizeAssistantChat(
+    {
+      messages: [
+        {
+          id: 6,
+          role: 'assistant',
+          text: '带步骤的回复',
+          at: 600,
+          change: {
+            label: '共 2 项修改',
+            state: 'partial',
+            items: [{ label: '主题改为深色', ok: true }, { label: '补记早餐', ok: false }, '坏行']
+          },
+          steps: [
+            { key: 'read:week', label: '汇总本周训练与饮食', state: 'done' },
+            { key: 'reply:1', label: '生成答复', state: 'running' },
+            { key: 'apply', label: '应用修改', state: 'waiting' },
+            { key: 'bad', label: '', state: 'done' },
+            'garbage'
+          ]
+        }
+      ],
+      conversationStart: 0
+    },
+    'u1'
+  )
+  const storedSteps = stepChat.messages[0]?.steps
+  const storedItems = stepChat.messages[0]?.change?.items
+  ok(
+    '执行步骤入库时清洗：running 丢弃、等待行降级为已失效',
+    storedSteps?.length === 2 &&
+      storedSteps[0]?.key === 'read:week' &&
+      storedSteps.some(step => step.key === 'apply' && step.state === 'expired') &&
+      !storedSteps.some(step => step.state === 'running')
+  )
+  ok(
+    '跨类型批量的逐项结果与部分应用状态随预览持久化',
+    stepChat.messages[0]?.change?.state === 'partial' &&
+      storedItems?.length === 2 &&
+      storedItems[0]?.ok === true &&
+      storedItems[1]?.ok === false
   )
 
   const chatOwner = 'u-chat-a'

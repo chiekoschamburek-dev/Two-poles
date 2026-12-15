@@ -24,6 +24,7 @@ import type {
 } from '@/types/domain'
 import { toISODate } from '@/utils/time'
 import { newId } from '@/utils/id'
+import type { AssistantApplyOutcome } from './assistantSteps'
 import { dataUrlToBlob } from './foodRecognition'
 import { saveMealPhoto } from './mealPhotos'
 import { MEAL_TYPE_LABELS, suggestCategory } from './mealRules'
@@ -100,7 +101,8 @@ export interface AssistantContext {
 
 export interface ProposedChange {
   label: string
-  apply: () => boolean | Promise<boolean>
+  /** 单项修改返回布尔；跨类型批量恒返回 {ok, items} 逐项真实结果 */
+  apply: () => AssistantApplyOutcome | Promise<AssistantApplyOutcome>
   /** 确认按钮文案；打开页面等非写入操作可以不叫「应用修改」 */
   actionLabel?: string
 }
@@ -753,13 +755,7 @@ function prepareMeal(context: AssistantContext, action: Record<string, unknown>)
   }
   const day = date(action.date)
   const time = text(action.time, 5)
-  if (
-    !day ||
-    !CLOCK_RE.test(time) ||
-    !Array.isArray(action.foods) ||
-    !action.foods.length ||
-    action.foods.length > 12
-  )
+  if (!day || !CLOCK_RE.test(time) || !Array.isArray(action.foods) || !action.foods.length || action.foods.length > 12)
     return null
   const items: MealItemInput[] = []
   const names: string[] = []
@@ -924,7 +920,8 @@ function prepareSupplement(context: AssistantContext, action: Record<string, unk
     const dosage = hasDosage ? text(action.dosage, 40) : reminder.dosage
     const times = hasTimes ? validTimes(action.times) : reminder.times
     if (!times) return null
-    if (name === reminder.name && dosage === reminder.dosage && times.join('|') === reminder.times.join('|')) return null
+    if (name === reminder.name && dosage === reminder.dosage && times.join('|') === reminder.times.join('|'))
+      return null
     const parts: string[] = []
     if (name !== reminder.name) parts.push(`名称改为 ${name}`)
     if (dosage !== reminder.dosage) parts.push(`剂量改为 ${dosage || '空'}`)
@@ -1202,7 +1199,8 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = [
   {
     id: 'create_plan',
     title: '按档案生成周计划',
-    format: 'create_plan: {type:"create_plan",date:"YYYY-MM-DD"}，按档案生成这一天所在周的计划，只在该周没有计划时使用。',
+    format:
+      'create_plan: {type:"create_plan",date:"YYYY-MM-DD"}，按档案生成这一天所在周的计划，只在该周没有计划时使用。',
     confirmation: 'confirm',
     prepare: prepareCreatePlan
   },
@@ -1244,7 +1242,8 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = [
   {
     id: 'feedback',
     title: '修改训练反馈',
-    format: 'feedback: {type:"feedback",id:训练记录 ID,value?:0 到 10 的整数或 null,discomfort?:布尔,reason?:字符串,notes?:字符串}，只改用户提到的字段。',
+    format:
+      'feedback: {type:"feedback",id:训练记录 ID,value?:0 到 10 的整数或 null,discomfort?:布尔,reason?:字符串,notes?:字符串}，只改用户提到的字段。',
     confirmation: 'confirm',
     capability: { group: '记录与反馈', items: ['改训练反馈：RPE、不适、原因、备注'] },
     prepare: prepareFeedback

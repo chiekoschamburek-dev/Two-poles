@@ -5,6 +5,19 @@ import { FOOD_CATEGORIES, RULE_VERSION } from './mealRules'
 
 export const WEEK_LABELS = ['一', '二', '三', '四', '五', '六', '日']
 
+/**
+ * 训练时长（actualDuration）按 0.1 分钟保存；直接累加会出现
+ * 0.6 + 0.6 = 1.2000000000000002 这类浮点噪声，汇总展示前统一保留一位小数。
+ */
+export function roundMinutes(value: number): number {
+  return Math.round(value * 10) / 10
+}
+
+/** 多条训练记录的时长合计（分钟，一位小数） */
+export function sumSessionMinutes(sessions: readonly Pick<TrainingSession, 'actualDuration'>[]): number {
+  return roundMinutes(sessions.reduce((sum, session) => sum + (session.actualDuration ?? 0), 0))
+}
+
 export interface ReportContext {
   /**
    * 这一周的计划日（ISO 日期），来源是**计划条目**，不是按档案规则推算。
@@ -139,7 +152,7 @@ export function buildWeeklyReport(
     // 计划日中有记录的天数：completionRate 的分子，单独给出来才能被复算
     recordedPlannedSessions: recordedPlannedDays.length,
     offPlanSessions: offPlanDays.length,
-    totalDuration: inWeek.reduce((sum, s) => sum + (s.actualDuration ?? 0), 0),
+    totalDuration: sumSessionMinutes(inWeek),
     totalDistance: inWeek.reduce((sum, s) => sum + (s.actualDistance ?? 0), 0),
     totalLoad,
     loadByDay,

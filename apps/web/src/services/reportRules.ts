@@ -3,7 +3,7 @@
 import type { FoodCategory, Meal, TrainingSession } from '@/types/domain'
 import { toISODate } from '@/utils/time'
 import { FOOD_CATEGORIES, RULE_VERSION } from '@/services/mealRules'
-import { loadOf } from '@/services/weekRules'
+import { loadOf, sumSessionMinutes } from '@/services/weekRules'
 
 export type LoadCompleteness = 'complete' | 'incomplete' | 'none'
 
@@ -59,7 +59,7 @@ export function buildDailyActivity(
       load,
       loadCompleteness: !ofDay.length ? 'none' : incomplete ? 'incomplete' : 'complete',
       sessions: ofDay.length,
-      minutes: ofDay.reduce((sum, session) => sum + (session.actualDuration ?? 0), 0),
+      minutes: sumSessionMinutes(ofDay),
       meals: ofMeals.length,
       completeMeals: ofMeals.filter(meal => meal.completeness === 'complete').length,
       planned: planned.has(date)
@@ -152,7 +152,7 @@ function blockOf(start: Date, end: Date, sessions: TrainingSession[], meals: Mea
     loadCompleteness: !inBlock.length ? 'none' : hasIncompleteLoad ? 'incomplete' : 'complete',
     trainingDays: trainingDays.size,
     sessions: inBlock.length,
-    minutes: inBlock.reduce((sum, s) => sum + (s.actualDuration ?? 0), 0),
+    minutes: sumSessionMinutes(inBlock),
     plannedDays: (ctx.plannedDates ?? []).filter(day => days.includes(day)).length,
     mealDays: new Set(blockMeals.map(m => m.date)).size,
     completeMeals,
@@ -221,7 +221,7 @@ function periodOf(blocks: ReportBlock[], sessions: TrainingSession[], meals: Mea
     unloadedDays,
     trainingDays: trainingDays.size,
     totalSessions: inRange.length,
-    totalMinutes: inRange.reduce((sum, s) => sum + (s.actualDuration ?? 0), 0),
+    totalMinutes: sumSessionMinutes(inRange),
     plannedDays,
     // 有记录天数含非计划日；与计划天数不是同一个分母，比率只用下面两个字段复算
     recordedPlannedSessions: recordedPlannedDays,

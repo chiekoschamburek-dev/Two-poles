@@ -83,6 +83,10 @@ const loadOf = (session) => {
   return Math.round(session.actualDuration * session.rpe)
 }
 
+/** 训练时长按 0.1 分钟保存，直接累加会出现浮点噪声；汇总统一保留一位小数。 */
+const roundMinutes = (value) => Math.round(value * 10) / 10
+const sumSessionMinutes = (sessions) => roundMinutes(sessions.reduce((sum, s) => sum + (s.actualDuration ?? 0), 0))
+
 export function buildWeeklyReport({ start, userId, sessions, meals, planItems }) {
   const monday = mondayOf(start)
   if (!monday) return null
@@ -143,7 +147,7 @@ export function buildWeeklyReport({ start, userId, sessions, meals, planItems })
     // 有记录场次含非计划日；比率只用下面两个字段复算，避免与 completedSessions/plannedSessions 打架
     recordedPlannedSessions: recordedPlannedDays.length,
     offPlanSessions: offPlanDays.length,
-    totalDuration: inWeek.reduce((sum, session) => sum + (session.actualDuration ?? 0), 0),
+    totalDuration: sumSessionMinutes(inWeek),
     totalDistance: inWeek.reduce((sum, session) => sum + (session.actualDistance ?? 0), 0),
     totalLoad,
     loadByDay,

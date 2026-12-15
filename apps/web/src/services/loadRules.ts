@@ -7,7 +7,7 @@
 // 3) ACWR = 近 7 天平均负荷 / 近 28 天平均负荷，样本不足时返回 null，不给一个假数字。
 import type { TrainingSession } from '@/types/domain'
 import { toISODate } from '@/utils/time'
-import { loadOf } from './weekRules'
+import { loadOf, roundMinutes } from './weekRules'
 
 export type LoadDayState = 'load' | 'rest' | 'missing' | 'unknown'
 
@@ -189,9 +189,9 @@ export function intensitySplit(
   }
   const classified = low + high
   return {
-    lowMinutes: low,
-    highMinutes: high,
-    unknownMinutes: unknown,
+    lowMinutes: roundMinutes(low),
+    highMinutes: roundMinutes(high),
+    unknownMinutes: roundMinutes(unknown),
     lowShare: classified ? low / classified : null,
     highShare: classified ? high / classified : null,
     threshold

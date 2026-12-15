@@ -68,6 +68,10 @@
             <p v-if="message.photoName" class="image-name">
               <Image :size="14" aria-hidden="true" />{{ message.photoName }}
             </p>
+            <details v-if="message.steps?.length" class="steps-detail">
+              <summary>执行过程 · {{ message.steps.length }} 步</summary>
+              <AssistantSteps :steps="message.steps" />
+            </details>
             <p class="message-text">{{ message.text }}</p>
             <div v-if="message.proactive && message.findings?.length" class="message-links">
               <button
@@ -81,18 +85,28 @@
             </div>
             <div v-if="message.change" class="change">
               <strong>{{ message.change.label }}</strong>
+              <ul v-if="message.applyItems?.length" class="change-items" aria-label="逐项结果">
+                <li v-for="item in message.applyItems" :key="item.label" :data-ok="item.ok">
+                  <span aria-hidden="true">{{ item.ok ? '✓' : '✗' }}</span>{{ item.label }}
+                </li>
+              </ul>
               <div v-if="message.changeState === 'pending'" class="change-actions">
                 <BaseButton size="sm" :disabled="busy || applying" @click="applyChange(message)">{{
                   message.change.actionLabel ?? '应用修改'
                 }}</BaseButton>
-                <button type="button" class="text-button" @click="message.changeState = 'discarded'">暂不修改</button>
+                <button type="button" class="text-button" @click="discardChange(message)">暂不修改</button>
               </div>
-              <small v-else-if="message.changeState" :class="{ error: message.changeState === 'stale' }">{{
-                changeStatus[message.changeState]
-              }}</small>
+              <small
+                v-else-if="message.changeState"
+                :class="{ error: message.changeState === 'stale', warn: message.changeState === 'partial' }"
+                >{{ changeStatus[message.changeState] }}</small
+              >
             </div>
           </article>
-          <p v-if="busy" class="working" role="status">正在整理答复…</p>
+          <div v-if="busy && liveSteps.length" class="live-steps" role="status">
+            <AssistantSteps :steps="liveSteps" live />
+          </div>
+          <p v-else-if="busy" class="working" role="status">正在整理答复…</p>
         </div>
 
         <form class="composer" @submit.prevent="send">
@@ -239,10 +253,12 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BaseButton from '@/components/common/BaseButton.vue'
 import FoodCaptureDialog from '@/components/meals/FoodCaptureDialog.vue'
+import AssistantSteps from './AssistantSteps.vue'
 import { useSupplementReminders } from '@/composables/useSupplementReminders'
 import { useAssistantProactive, type ProactiveLink } from '@/composables/useAssistantProactive'
 import { useWellnessDock } from '@/composables/useWellnessDock'
 import { askAssistant, ASSISTANT_CAPABILITIES, type AssistantContext } from '@/services/assistant'
+import type { AssistantApplyItem, AssistantStep, AssistantStepState } from '@/services/assistantSteps'
 import {
   ASSISTANT_CHAT_FOLD_THRESHOLD,
   clearAssistantChat,
@@ -291,6 +307,8 @@ const busy = ref(false)
 const applying = ref(false)
 const checking = ref(false)
 const error = ref('')
+/** 发送中收到的真实步骤事件；按 key 原地更新，答复落地后随消息持久化 */
+const liveSteps = ref<AssistantStep[]>([])
 const modelReady = computed(() => canUseLlm(store.llmConfig, store.llmDefault))
 const canSend = computed(
   () => !reading.value && !busy.value && modelReady.value && !!(input.value.trim() || photo.value)
@@ -298,13 +316,17 @@ const canSend = computed(
 const ideas = ['看看这周的训练安排', '回顾最近的饮食', '把主题改为深色']
 const changeStatus = {
   applied: '已应用',
+  partial: '部分应用；未生效的项请重新发出指令。',
   discarded: '未应用',
   stale: '相关记录已变化，请重新发出指令。',
   expired: '对话已恢复，之前的修改预览已失效；需要的话请重新发出指令。'
 }
 const statusLine = computed(() => {
   if (!modelReady.value) return checking.value ? '正在检查 AI 服务…' : 'AI 服务暂不可用'
-  if (busy.value) return '正在整理答复…'
+  if (busy.value) {
+    const current = liveSteps.value[liveSteps.value.length - 1]
+    return current?.state === 'running' ? `正在${current.label}…` : '正在整理答复…'
+  }
   return unread.value ? `${unread.value} 条主动提醒` : '会看计划、饮食和补剂'
 })
 
@@ -318,6 +340,10 @@ interface ChatMessage {
   changeState?: 'pending' | keyof typeof changeStatus
   owner?: string
   usedData?: boolean
+  /** 本轮真实执行步骤；应用行（key=apply）随确认/过期事件继续更新 */
+  steps?: AssistantStep[]
+  /** 跨类型批量应用后的逐项真实结果 */
+  applyItems?: AssistantApplyItem[]
 }
 
 interface TimelineMessage extends ChatMessage {
@@ -346,6 +372,8 @@ function storedToChat(message: StoredAssistantMessage): ChatMessage {
     owner: message.owner,
     usedData: message.usedData,
     changeState: message.change?.state,
+    applyItems: message.change?.items,
+    steps: message.steps,
     change: message.change
       ? {
           label: message.change.label,
@@ -365,10 +393,17 @@ function chatToStored(message: ChatMessage): StoredAssistantMessage {
     photoName: message.photoName,
     owner: message.owner,
     usedData: message.usedData,
+    // 入库前降级：running 步骤是瞬态直接丢弃；waiting 与未决预览同口径转 expired
+    steps: message.steps?.length
+      ? message.steps
+          .filter(step => step.state !== 'running')
+          .map(step => (step.state === 'waiting' ? { ...step, state: 'expired' as const } : step))
+      : undefined,
     change: message.change
       ? {
           label: message.change.label,
           actionLabel: message.change.actionLabel,
+          items: message.applyItems,
           // 未决预览在持久化时降级为 expired：重开页面后无法再调用 apply()
           state:
             message.changeState === 'pending'
@@ -376,7 +411,8 @@ function chatToStored(message: ChatMessage): StoredAssistantMessage {
               : message.changeState === 'applied' ||
                   message.changeState === 'discarded' ||
                   message.changeState === 'stale' ||
-                  message.changeState === 'expired'
+                  message.changeState === 'expired' ||
+                  message.changeState === 'partial'
                 ? message.changeState
                 : undefined
         }
@@ -549,6 +585,7 @@ function resetConversation() {
   selection++
   reading.value = false
   messages.value = []
+  liveSteps.value = []
   input.value = ''
   error.value = ''
   photo.value = null
@@ -556,6 +593,13 @@ function resetConversation() {
   historyExpanded.value = false
   conversationStart.value = Date.now()
   persistChat()
+}
+
+/** 步骤事件按 key 原地更新：同一轮的「生成答复」从 running 推进到 done，不新增行 */
+function putStep(step: AssistantStep) {
+  const index = liveSteps.value.findIndex(row => row.key === step.key)
+  if (index >= 0) liveSteps.value[index] = step
+  else liveSteps.value.push(step)
 }
 
 function toggleHistory() {
@@ -751,6 +795,7 @@ async function send() {
   request = controller
   busy.value = true
   error.value = ''
+  liveSteps.value = []
   messages.value.push({
     id: ++messageId,
     role: 'user',
@@ -775,9 +820,15 @@ async function send() {
       question,
       persona: store.assistantPersona,
       photo: attached?.url,
-      signal: controller.signal
+      signal: controller.signal,
+      onStep: putStep
     })
     if (request !== controller || owner.value !== currentOwner) return
+    // 步骤清单随答复归档：末尾追加「应用修改」等待行，之后随真实确认事件更新
+    const steps: AssistantStep[] = [...liveSteps.value]
+    if (result.change) {
+      steps.push({ key: 'apply', label: result.change.actionLabel ?? '应用修改', state: 'waiting' })
+    }
     messages.value.push({
       id: ++messageId,
       role: 'assistant',
@@ -785,6 +836,7 @@ async function send() {
       at: Date.now(),
       change: result.change ?? undefined,
       changeState: result.change ? 'pending' : undefined,
+      steps: steps.length ? steps : undefined,
       owner: currentOwner,
       usedData: withRecords
     })
@@ -812,19 +864,42 @@ async function send() {
   }
 }
 
+/** 步骤清单末尾的应用行与预览卡片保持同一状态：不说两套话 */
+function syncApplyStep(target: ChatMessage) {
+  const step = target.steps?.find(row => row.key === 'apply')
+  if (step && target.changeState && target.changeState !== 'pending') {
+    step.state = target.changeState as AssistantStepState
+  }
+}
+
 async function applyChange(message: TimelineMessage) {
   const target = message.source ?? message
   if (target.changeState !== 'pending' || !target.change || target.owner !== owner.value) return
   if (applying.value) return
   applying.value = true
   try {
-    target.changeState = (await target.change.apply()) ? 'applied' : 'stale'
+    // 单项返回布尔；跨类型批量返回逐项真实结果：单项失败不中断其余项
+    const outcome = await target.change.apply()
+    const ok = typeof outcome === 'boolean' ? outcome : outcome.ok
+    const items = typeof outcome === 'boolean' ? undefined : outcome.items
+    target.applyItems = items
+    target.changeState = ok ? 'applied' : items?.some(item => item.ok) ? 'partial' : 'stale'
+    syncApplyStep(target)
   } catch {
     target.changeState = 'stale'
+    syncApplyStep(target)
   } finally {
     applying.value = false
     persistChat()
   }
+}
+
+function discardChange(message: TimelineMessage) {
+  const target = message.source ?? message
+  if (target.changeState !== 'pending' || target.owner !== owner.value) return
+  target.changeState = 'discarded'
+  syncApplyStep(target)
+  persistChat()
 }
 </script>
 
@@ -1047,6 +1122,58 @@ async function applyChange(message: TimelineMessage) {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+.change small.warn {
+  color: var(--color-caution);
+}
+.change-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+.change-items li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.change-items li span {
+  flex: none;
+  color: var(--color-success);
+}
+.change-items li[data-ok='false'] span {
+  color: var(--color-danger);
+}
+
+.steps-detail {
+  margin: 0 0 6px;
+  font-size: 11px;
+}
+.steps-detail summary {
+  cursor: pointer;
+  color: var(--color-text-muted);
+  user-select: none;
+}
+.steps-detail summary:hover {
+  color: var(--color-ink);
+}
+.steps-detail summary:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.live-steps {
+  align-self: flex-start;
+  max-width: 92%;
+  padding: 9px 12px;
+  border-radius: var(--radius-xl);
+  background: var(--color-neutral-soft);
+  color: var(--color-text-secondary);
 }
 .text-button,
 .model-state a {

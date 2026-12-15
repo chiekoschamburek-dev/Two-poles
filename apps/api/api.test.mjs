@@ -677,6 +677,16 @@ test('weekly report uses server plan and sessions without filling missing RPE wi
   assert.ok(report.dataQuality.some((line) => line.includes('未记录 RPE')))
 })
 
+test('server weekly report rounds fractional duration sums', () => {
+  const start = '2026-11-02'
+  const sessions = [
+    { date: start, exerciseName: '跑步', rpe: 5, actualDuration: 0.6, discomfort: false },
+    { date: start, exerciseName: '拉伸', rpe: 5, actualDuration: 0.6, discomfort: false }
+  ]
+  const report = buildWeeklyReport({ start, userId: 'u1', sessions, meals: [], planItems: [] })
+  assert.equal(report.totalDuration, 1.2)
+})
+
 test('server weekly report caps plan coverage at 100% with off-plan days', () => {
   const start = '2026-11-02'
   const monday = new Date(`${start}T00:00:00`)

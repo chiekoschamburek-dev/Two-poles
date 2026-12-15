@@ -3,6 +3,7 @@
 import { toISODate } from '@/utils/time'
 import { buildWeekFacts } from './bridgeRules'
 import { adjustmentRows, owns, profileFor, text, type AssistantContext } from './assistantTools'
+import { SECTION_STEP_LABELS, type AssistantStep } from './assistantSteps'
 
 export type DataSection =
   'plans' | 'history' | 'training' | 'food' | 'motion' | 'reminders' | 'weighIns' | 'adjustments'
@@ -133,7 +134,11 @@ export function readAssistantData(
   return { section, from, to, total: rows.length, offset, rows: rows.slice(offset, offset + pageSize) }
 }
 
-export function assistantSnapshot(context: AssistantContext, now = new Date()) {
+/**
+ * 组装发给模型的资料快照；onStep 在每次真实读取后同步发射一条完成事件
+ * （读取本身瞬时完成，running 态没有展示意义），detail 带该板块的实际条数。
+ */
+export function assistantSnapshot(context: AssistantContext, now = new Date(), onStep?: (step: AssistantStep) => void) {
   const { store } = context
   const profile = profileFor(context)
   const today = toISODate(now)
@@ -146,6 +151,18 @@ export function assistantSnapshot(context: AssistantContext, now = new Date()) {
     store.meals.filter(row => owns(context.owner, row)),
     now
   )
+  onStep?.({ key: 'read:week', label: '汇总本周训练与饮食', state: 'done' })
+  onStep?.({ key: 'read:profile', label: '读取个人档案', state: 'done', detail: profile ? undefined : '未建立' })
+  const read = (section: DataSection, options: { from?: string; to?: string } = {}) => {
+    const data = readAssistantData(context, section, options)
+    onStep?.({
+      key: `read:${section}`,
+      label: `读取${SECTION_STEP_LABELS[section]}`,
+      state: 'done',
+      detail: `共 ${data.total} 条`
+    })
+    return data
+  }
   return {
     today,
     week: week.days.map(day => ({
@@ -192,12 +209,12 @@ export function assistantSnapshot(context: AssistantContext, now = new Date()) {
       exportFormat: store.privacy.exportFormat,
       unitGrams: Object.entries(store.unitGrams).slice(0, 30)
     },
-    activePlan: readAssistantData(context, 'plans', { from: today, to: toISODate(weekAhead) }),
-    training: readAssistantData(context, 'training'),
-    food: readAssistantData(context, 'food'),
-    motion: readAssistantData(context, 'motion'),
-    reminders: readAssistantData(context, 'reminders'),
-    weighIns: readAssistantData(context, 'weighIns'),
-    adjustments: readAssistantData(context, 'adjustments')
+    activePlan: read('plans', { from: today, to: toISODate(weekAhead) }),
+    training: read('training'),
+    food: read('food'),
+    motion: read('motion'),
+    reminders: read('reminders'),
+    weighIns: read('weighIns'),
+    adjustments: read('adjustments')
   }
 }
