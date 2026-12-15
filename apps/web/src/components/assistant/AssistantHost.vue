@@ -87,7 +87,7 @@
             <div v-if="message.change" class="change">
               <strong>{{ message.change.label }}</strong>
               <div v-if="message.changeState === 'pending'" class="change-actions">
-                <BaseButton size="sm" :disabled="busy" @click="applyChange(message)">{{
+                <BaseButton size="sm" :disabled="busy || applying" @click="applyChange(message)">{{
                   message.change.actionLabel ?? '应用修改'
                 }}</BaseButton>
                 <button type="button" class="text-button" @click="message.changeState = 'discarded'">暂不修改</button>
@@ -257,6 +257,7 @@ import {
   type StoredAssistantMessage
 } from '@/services/assistantChat'
 import { handOffAnalysisVideo } from '@/services/analysisIntake'
+import { makeFoodThumbnail } from '@/services/foodRecognition'
 import { canUseLlm, usingDefault, type LlmMessage } from '@/services/llm'
 import { syncState } from '@/services/sync'
 import { useAppStore } from '@/stores/app'
@@ -281,12 +282,18 @@ const inputEl = ref<HTMLTextAreaElement>()
 const fileEl = ref<HTMLInputElement>()
 const videoEl = ref<HTMLInputElement>()
 const input = ref('')
-const photo = ref<{ name: string; url: string; file: File } | null>(null)
+const photo = ref<{ name: string; url: string; file: File; thumb?: string } | null>(null)
+/**
+ * 上一轮带图后模型如果追问（例如“这餐是几点吃的？”），下一轮用户只回复文字时
+ * 仍把这张图带上，否则模型已经看不到图片内容，无法生成补记餐食的 action。
+ */
+const photoContext = ref<{ name: string; url: string; file: File; thumb?: string } | null>(null)
 /** 已选、还没确认去分析的视频；用户点「去分析」才交接 */
 const videoFile = ref<File | null>(null)
 const includeData = ref(true)
 const reading = ref(false)
 const busy = ref(false)
+const applying = ref(false)
 const checking = ref(false)
 const error = ref('')
 const modelReady = computed(() => canUseLlm(store.llmConfig, store.llmDefault))
@@ -472,6 +479,7 @@ watch(
     input.value = ''
     error.value = ''
     photo.value = null
+    photoContext.value = null
     close()
   },
   { flush: 'sync' }
@@ -487,6 +495,7 @@ watch(
     input.value = ''
     error.value = ''
     photo.value = null
+    photoContext.value = null
     conversationStart.value = Date.now()
     messageId = 0
     chatOwner = owner.value
@@ -548,6 +557,7 @@ function resetConversation() {
   input.value = ''
   error.value = ''
   photo.value = null
+  photoContext.value = null
   historyExpanded.value = false
   conversationStart.value = Date.now()
   persistChat()
@@ -591,7 +601,14 @@ async function attachPhoto(event: Event) {
   error.value = ''
   try {
     const url = await prepareModelImage(file)
-    if (attempt === selection) photo.value = { url, name: file.name, file }
+    let thumb: string | undefined
+    try {
+      const candidate = await makeFoodThumbnail(url)
+      if (candidate.length <= 120_000) thumb = candidate
+    } catch {
+      /* 缩略图生成失败时仍可发送原图，只是记录不带照片 */
+    }
+    if (attempt === selection) photo.value = { url, name: file.name, file, thumb }
   } catch (cause) {
     if (attempt === selection) error.value = cause instanceof Error ? cause.message : '无法读取图片。'
   } finally {
@@ -650,6 +667,7 @@ async function openPlanDraft() {
     // 计划截图里的字更小：按计划页的口径重压到 1600，而不是聊天用的 1024
     const imageDataUrl = await prepareModelImage(attached.file, 1600)
     photo.value = null
+    photoContext.value = null
     emit('close')
     void store.generatePlanDraft(new Date(), {}, { text: '', imageDataUrl, scope: 'week' })
     void router.push('/plan')
@@ -666,6 +684,7 @@ async function openPlanDraft() {
 function onMealSaved(meal: Meal) {
   captureOpen.value = false
   photo.value = null
+  photoContext.value = null
   messages.value.push({
     id: ++messageId,
     role: 'assistant',
@@ -702,7 +721,8 @@ function go(route: ProactiveLink['route']) {
 
 async function send() {
   if (!canSend.value || !props.open) return
-  const attached = photo.value
+  const fresh = photo.value
+  const attached = fresh ?? photoContext.value
   const question = input.value.trim() || '看看这张图片。'
   const withRecords = includeData.value
   const history: LlmMessage[] = timeline.value
@@ -730,7 +750,8 @@ async function send() {
     navigate: path => {
       close()
       void router.push(path)
-    }
+    },
+    attachedPhoto: attached ? { dataUrl: attached.url, thumb: attached.thumb } : undefined
   }
   request = controller
   busy.value = true
@@ -740,7 +761,7 @@ async function send() {
     role: 'user',
     text: question,
     at: Date.now(),
-    photoName: attached?.name,
+    photoName: fresh?.name,
     owner: currentOwner,
     usedData: withRecords
   })
@@ -771,6 +792,8 @@ async function send() {
       owner: currentOwner,
       usedData: withRecords
     })
+    if (result.change) photoContext.value = null
+    else if (fresh) photoContext.value = fresh
     persistChat()
   } catch (cause) {
     if (request !== controller) return
@@ -781,6 +804,7 @@ async function send() {
         : '无法获取 AI 回复。'
     input.value ||= question
     photo.value = attached
+    photoContext.value = null
     messages.value.pop()
     persistChat()
   } finally {
@@ -792,11 +816,19 @@ async function send() {
   }
 }
 
-function applyChange(message: TimelineMessage) {
+async function applyChange(message: TimelineMessage) {
   const target = message.source ?? message
   if (target.changeState !== 'pending' || !target.change || target.owner !== owner.value) return
-  target.changeState = target.change.apply() ? 'applied' : 'stale'
-  persistChat()
+  if (applying.value) return
+  applying.value = true
+  try {
+    target.changeState = (await target.change.apply()) ? 'applied' : 'stale'
+  } catch {
+    target.changeState = 'stale'
+  } finally {
+    applying.value = false
+    persistChat()
+  }
 }
 </script>
 

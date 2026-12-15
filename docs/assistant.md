@@ -39,7 +39,9 @@
 3. **提示词与协议**：`SYSTEM` 固定 JSON 协议 `{"message": "...", "action"?: ..., "actions"?: [...], "read"?: ...}`。action 白名单：`theme / speech / completion_style / setting / profile / create_plan / plan_item / cancel_day / remove_item / meal / feedback / reminder / supplement / weigh_in / unit_grams / adjustment / analysis / open`。
    - 一次改一处用 `action`；同时改 2–5 处彼此独立内容用 `actions`（不与 `action` 同时出现），界面合并为一张预览、一次确认；任一项无法解析或超过 5 项时整批拒绝。
    - **同一份计划的多项修改**（`plan_item` / `remove_item`，相同 `planId` 与 `version`）会合并成一次原子修改，通过 `store.applyPlanBatch()` 只生成一个新版本，不再逐项递增版本导致后续项过期；任一目标不存在、已完成或版本过期时整批拒绝。该项与其它类型动作混用时也整批拒绝。
-   - 今天日期随系统消息注入，用户说「7 号」「明天」时按它换算。
+   - 今天日期与当前时间随系统消息注入，用户说「7 号」「明天」时按它换算。
+   - **信息不足先询问**：用户只说「记录这个为午餐」而没有说时间时，提示词要求先问「这餐是几点吃的？」并只返回 `message`、不返回 action；补剂时间、体重数值、日期等必要信息缺失或指代不明时同样先询问。带图追问后用户只回复文字时，客户端会继续携带上一轮图片，直到生成修改或用户发送新图/新话题。
+   - 带图补记餐食：`AssistantContext.attachedPhoto` 会把当前附件传给 `meal` 动作，应用时保存 256px 缩略图到 `photoThumb`、原图写 IndexedDB（`photoId`），条目 `source` 标为 `photo`，因此饮食页显示为「照片识别」并附带照片。
    - 档案动作覆盖 goal / availableTimes / equipment / availableVenues / restrictions / age / height / weight / experience / disciplines / cyclePhase / cycleStartDate / cycleEndDate / targetEvent / targetEventDate / targetResult；计划条目可改 date / minutes / sets / reps / distance / holdSeconds。
    - `open` 只能打开白名单页面，或带 `section` 打开 `/settings#settings-<section>` 区块；导出/导入备份、清除数据、删除账号、登录同步、安装更新、模型密钥只做导航，由用户亲手确认。面板底部的「我能做什么」展示 `ASSISTANT_CAPABILITIES` 分组清单，与动作白名单同一口径。
 4. **补读**：模型可返回 `{"read":{"section","from","to","offset"}}` 要求补数据；最多补读一轮（多轮串联会放大慢模型的等待时间），补读后的第二轮要求「请根据已有资料回答」。补读同样按 owner 过滤、分页 8 条。资料已包含各板块最近记录，提示词要求能直接回答时不先返回 `read`。

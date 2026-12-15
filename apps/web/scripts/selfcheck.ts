@@ -7635,6 +7635,27 @@ console.log('\n两仪助手 · 补剂、体重、餐食与训练反馈修改')
       ) === true &&
       addedMealInput?.items.some(item => item.foodName === '燕麦' && item.portionSize === undefined) === true
   )
+  const photoMealContext: AssistantContext = {
+    ...context,
+    attachedPhoto: { dataUrl: 'data:image/jpeg;base64,/9j/4AAQ', thumb: 'data:image/jpeg;base64,AAA' }
+  }
+  const addMealWithPhoto = prepareAssistantChange(photoMealContext, {
+    type: 'meal',
+    date: '2026-10-13',
+    time: '12:00',
+    mealType: 'lunch',
+    foods: ['米饭', { name: '煎蛋', portionSize: 2, portionUnit: '个' }]
+  })
+  const addMealWithPhotoApplied = !!addMealWithPhoto && (await addMealWithPhoto.apply())
+  ok(
+    '助手带图补记餐食会保存照片缩略图与原图引用',
+    !!addMealWithPhoto &&
+      addMealWithPhotoApplied &&
+      addedMealInput?.photoThumb === 'data:image/jpeg;base64,AAA' &&
+      typeof addedMealInput?.photoId === 'string' &&
+      addedMealInput.photoId.length > 0 &&
+      addedMealInput?.items.every(item => item.source === 'photo') === true
+  )
   ok(
     '助手拒绝不可换算的份量单位与缺单位份量',
     prepareAssistantChange(context, {
@@ -7652,6 +7673,32 @@ console.log('\n两仪助手 · 补剂、体重、餐食与训练反馈修改')
         foods: [{ name: '牛奶', portionSize: 1 }]
       }) === null
   )
+
+  const originalFetchAsk = globalThis.fetch
+  const askBodies: string[] = []
+  try {
+    globalThis.fetch = async (_input, init) => {
+      askBodies.push(String(init?.body))
+      return Response.json({ text: JSON.stringify({ message: '这餐是几点吃的？' }) })
+    }
+    await askAssistant({
+      config: { baseUrl: '', apiKey: '', model: '' },
+      context,
+      includeData: true,
+      history: [],
+      question: '记录这个为午餐',
+      photo: 'data:image/jpeg;base64,/9j/4AAQ',
+      signal: new AbortController().signal
+    })
+    ok(
+      '助手提示词要求缺时间时先询问并带当前时间',
+      askBodies.some(body => body.includes('这餐是几点吃的')) &&
+        askBodies.some(body => body.includes('先询问')) &&
+        askBodies.some(body => body.includes('当前时间'))
+    )
+  } finally {
+    globalThis.fetch = originalFetchAsk
+  }
   const updatePortion = prepareAssistantChange(context, {
     type: 'meal',
     op: 'update',
@@ -8148,12 +8195,13 @@ console.log('\n两仪助手 · 设置、档案、计划与分析的修改')
           { type: 'remove_item', planId: 'bi-plan', version: 4, id: 'bi-item-d' }
         ]
       })
+      const movedApplied = !!moved.change && (await moved.change.apply())
       ok(
         '同一份计划的多项修改一次确认且原子应用',
         !!moved.change &&
           !moved.invalidChange &&
           moved.change.label.includes('共 3 项计划修改') &&
-          moved.change.apply() &&
+          movedApplied &&
           biBatchCalls.length === 1 &&
           biBatchCalls[0].baseVersion === 4 &&
           (biBatchCalls[0].edits as { changes?: unknown[]; removals?: unknown[] }).changes?.length === 2 &&
@@ -8330,12 +8378,13 @@ console.log('\n两仪助手 · 页面跳转、批量修改与能力清单')
         { type: 'open', target: 'supplements' }
       ]
     })
+    const batchApplied = !!batch.change && (await batch.change.apply())
     ok(
       '一轮可返回多项独立修改并一次确认',
       !!batch.change &&
         !batch.invalidChange &&
         batch.change.label.includes('共 2 项修改') &&
-        batch.change.apply() &&
+        batchApplied &&
         navigated[navigated.length - 2] === '/plan' &&
         navigated[navigated.length - 1] === '/supplements'
     )
@@ -8363,12 +8412,13 @@ console.log('\n两仪助手 · 页面跳转、批量修改与能力清单')
     })
     ok('超过 5 项的批量修改被拒绝', tooMany.change === null && tooMany.invalidChange === true)
     const single = await ask({ message: '打开计划。', action: { type: 'open', target: 'plan' } })
+    const singleApplied = !!single.change && (await single.change.apply())
     ok(
       '旧的单 action 协议仍然可用',
       !!single.change &&
         !single.invalidChange &&
         single.change.actionLabel === '打开页面' &&
-        single.change.apply() &&
+        singleApplied &&
         navigated[navigated.length - 1] === '/plan'
     )
   } finally {

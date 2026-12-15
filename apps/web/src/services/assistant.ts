@@ -21,9 +21,12 @@ import type {
   UserProfile
 } from '@/types/domain'
 import { toISODate } from '@/utils/time'
+import { newId } from '@/utils/id'
 import { callLlmChat, extractJson, type LlmConfig, type LlmMessage } from './llm'
 import { buildWeekFacts } from './bridgeRules'
 import { MEAL_TYPE_LABELS, suggestCategory } from './mealRules'
+import { dataUrlToBlob } from './foodRecognition'
+import { saveMealPhoto } from './mealPhotos'
 import {
   AGE_RANGE,
   HEIGHT_RANGE,
@@ -90,6 +93,8 @@ export interface AssistantContext {
   removeReminder?: (id: string) => void
   /** 打开页面或设置区块；由界面提供，助手只负责发起跳转 */
   navigate?: (path: string) => void
+  /** 本轮用户附加的图片（data URL 与已生成本机缩略图）：补记餐食时一并存为该餐照片 */
+  attachedPhoto?: { dataUrl: string; thumb?: string }
 }
 
 type DataSection = 'plans' | 'history' | 'training' | 'food' | 'motion' | 'reminders' | 'weighIns' | 'adjustments'
@@ -353,7 +358,7 @@ export function assistantSnapshot(context: AssistantContext, now = new Date()) {
 
 interface ProposedChange {
   label: string
-  apply: () => boolean
+  apply: () => boolean | Promise<boolean>
   /** 确认按钮文案；打开页面等非写入操作可以不叫「应用修改」 */
   actionLabel?: string
 }
@@ -973,9 +978,35 @@ export function prepareAssistantChange(context: AssistantContext, value: unknown
           ...(portionSize !== undefined ? { portionSize, portionUnit } : {})
         })
       }
+      const attached = context.attachedPhoto
+      if (!attached) {
+        return {
+          label: `${day} ${time} 补记${MEAL_TYPE_LABELS[type]}：${names.join('、')}`,
+          apply: () => !!store.addMeal({ date: day, time, mealType: type, items })
+        }
+      }
       return {
         label: `${day} ${time} 补记${MEAL_TYPE_LABELS[type]}：${names.join('、')}`,
-        apply: () => !!store.addMeal({ date: day, time, mealType: type, items })
+        apply: async () => {
+          const thumb = attached.thumb && attached.thumb.length <= 120_000 ? attached.thumb : undefined
+          const photoId = thumb ? newId() : undefined
+          const saved = store.addMeal({
+            date: day,
+            time,
+            mealType: type,
+            items: items.map(item => ({ ...item, source: 'photo' as const })),
+            photoThumb: thumb,
+            photoId
+          })
+          if (saved && photoId) {
+            try {
+              await saveMealPhoto(photoId, dataUrlToBlob(attached.dataUrl))
+            } catch {
+              // 原图写入 IndexedDB 失败时仍保留缩略图与记录
+            }
+          }
+          return !!saved
+        }
       }
     }
     case 'feedback': {
@@ -1503,6 +1534,7 @@ const SYSTEM = [
   '只返回 JSON 对象：{"message":"给用户看的答复","action":可选操作,"actions":可选操作数组（最多 5 项，不能与 action 同时出现）}。需要补读时只返回 {"read":{"section":"training","from":"YYYY-MM-DD","to":"YYYY-MM-DD","offset":0}}。',
   'section 可选 plans、history、training、food、motion、reminders、weighIns、adjustments；from/to 可省略；每页 8 项，读取完再回答。关闭参考记录时不可读取。',
   '当前资料里已经带了各板块最近记录。能直接从资料回答就直接回答，不要为了补读而返回 read；只有用户明确要查更早的日期、或资料里没有该板块时才返回 read。',
+  '信息不足时先询问，不要自行假设或编造：用户要记录饮食但没有说明几点（例如只说“记录这个为午餐”）时，先问“这餐是几点吃的？”，本轮只返回 {"message":"..."}、不要返回 action；等用户回答后再返回 meal action。补剂时间、体重数值、日期等必要信息缺失或指代不明时同样先询问；只有用户明确说“按现在时间/默认/随便”或上下文已经给出时才可直接填写。',
   '允许的 action 格式如下，键名和值照写。用户明确要求取消计划时用 cancel_day 或 remove_item；不要说没有权限。没把握时询问用户：',
   'theme: {type:"theme",value:"dark|light|system"}；speech: {type:"speech",value:布尔}；completion_style: {type:"completion_style",value:"highlight|strike"}。',
   'setting: {type:"setting",key:"cameraEnabled|showEnergyEstimate|saveFoodPhotoLocally|saveMotionSeriesLocally",value:布尔} 或 key:"exportFormat",value:"json|csv"。',
@@ -1511,7 +1543,7 @@ const SYSTEM = [
   'plan_item: {type:"plan_item",planId,version,id:原 itemId,date:可选同周日期,minutes?:时长整数, sets?:组数 1-20, reps?:次数 0-200, distance?:距离米, holdSeconds?:保持秒数}，也可只给 completed:布尔。新增项省略 id，给 exercise、date、minutes，需要已有计划。',
   'cancel_day: {type:"cancel_day",date:"YYYY-MM-DD"}，取消当天所有未完成项，已完成项保留；用户说「今天不练了」「把今天的计划取消」「把7号的也取消了」时使用，不要说自己没有权限。日期换算：今天=资料 today，7号= today 所在月份的7日，周几=该周对应日期（已过则下一周）。',
   'remove_item: {type:"remove_item",planId,version,id}，只取消一个未完成项；用户明确点名不要某一项时使用。',
-  'meal: {type:"meal",date,time:"HH:mm",mealType:"breakfast|lunch|dinner|snack",foods:["食物名称"或{name,portionSize:数字,portionUnit:"碗|盘|份|个|杯|片|把|克"}]}，用户说了份量就照写，没说就不要编。改餐次用 {type:"meal",id,mealType}。改已有记录的时间或某一条的份量用 {type:"meal",op:"update",id,time?,itemId?,portionSize?,portionUnit?}；删单个条目用 {type:"meal",op:"remove_item",id,itemId}；删整餐用 {type:"meal",op:"delete",id}。',
+  'meal: {type:"meal",date,time:"HH:mm",mealType:"breakfast|lunch|dinner|snack",foods:["食物名称"或{name,portionSize:数字,portionUnit:"碗|盘|份|个|杯|片|把|克"}]}，date、time、mealType、foods 必须是用户明确说过的或资料里已有的；时间没说就按上一条先问，不要自己猜 12:00 之类的默认时间。用户说了份量就照写，没说就不要编。改餐次用 {type:"meal",id,mealType}。改已有记录的时间或某一条的份量用 {type:"meal",op:"update",id,time?,itemId?,portionSize?,portionUnit?}；删单个条目用 {type:"meal",op:"remove_item",id,itemId}；删整餐用 {type:"meal",op:"delete",id}。',
   'feedback: {type:"feedback",id:训练记录 ID,value?:0 到 10 的整数或 null,discomfort?:布尔,reason?:字符串,notes?:字符串}，只改用户提到的字段。reminder: {type:"reminder",id,value:布尔}，只开关已有提醒。',
   'supplement: 新增 {type:"supplement",op:"add",name,times:["HH:mm"],dosage?:字符串}；修改 {type:"supplement",op:"update",id,name?,dosage?,times?}；删除 {type:"supplement",op:"delete",id}。补剂名称、剂量、时间照用户口述原样记录，用户没说的不要补全，也不给剂量或用法建议。',
   'weigh_in: 记录或改某天 {type:"weigh_in",op:"add",date,weightKg,bodyFatPct?,note?}（同一天再记就是修正）；删除 {type:"weigh_in",op:"delete",id}。',
@@ -1527,8 +1559,8 @@ const SYSTEM = [
 function combineChanges(changes: ProposedChange[]): ProposedChange {
   return {
     label: `共 ${changes.length} 项修改：${changes.map(change => change.label).join('；')}`,
-    apply: () => {
-      for (const change of changes) if (!change.apply()) return false
+    apply: async () => {
+      for (const change of changes) if (!(await change.apply())) return false
       return true
     }
   }
@@ -1545,8 +1577,9 @@ export async function askAssistant(options: {
 }) {
   const { config, context, includeData, history, question, photo, signal } = options
   const now = new Date()
+  const clock = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
   const messages: LlmMessage[] = [
-    { role: 'system', content: `${SYSTEM}\n今天（本机日期）：${toISODate(now)}。用户说“N号”时按这个月份换算。` },
+    { role: 'system', content: `${SYSTEM}\n今天（本机日期）：${toISODate(now)}，当前时间 ${clock}。用户说“N号”时按这个月份换算。` },
     ...history.slice(-8),
     {
       role: 'user',
