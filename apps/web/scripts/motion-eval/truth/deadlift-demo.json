@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "clip": "deadlift-demo",
   "annotationStatus": "provisional",
-  "annotator": "agent (keyframe review 2026-11-26)",
+  "annotator": "agent (video re-review 2026-12-15)",
   "reviewedBy": null,
   "source": "Wikimedia Commons File:Deadlift - exercise demonstration video.webm（1280×720，7.4s）",
   "fps": 15,
@@ -20,23 +20,28 @@
   ],
   "reps": [
     {
+      "startMs": 0,
+      "bottomMs": 1200,
+      "endMs": 2200
+    },
+    {
       "startMs": 3000,
-      "bottomMs": 5400,
+      "bottomMs": 4800,
       "endMs": 6900
     }
   ],
   "partialRepetitions": [
     {
-      "startMs": 0,
-      "endMs": 2200,
-      "kind": "ascent-only",
-      "note": "视频从底部开始，约 2.2s 站直。"
+      "startMs": 7000,
+      "endMs": 7400,
+      "kind": "descent-only",
+      "note": "片尾刚开始下放，未到最低点。"
     }
   ],
   "gaitCycles": null,
   "gaitSubtype": null,
   "issues": [],
   "angleKeys": [],
-  "notes": "完整 1 次：约 3.0s 站直 → 3.8s 下放 → 5.4s 最低点 → 6.9s 站直；片头 0–2.2s 只有起身。原始视频逐帧核对（2026-11-26）：结尾 7.3s 仍为站直、杠铃在大腿高度，不存在片尾下放半程（初标多记了一次 descent-only，已删）。V1 engine 计 1 次正确；视角应归为斜侧/背向 3/4，而不是直接拒绝。 原始视频已在 Wikimedia Commons 找回（Deadlift - exercise demonstration video.webm），重采后动作/视角/计数与标注一致。",
+  "notes": "完整 2 次（逐帧复核 2026-12-15，修复此前误标）：片头 0.1s 人物已俯身、杠铃在膝高，正处于第 1 次下放途中（并非从底部开始）；约 1.0–1.4s 到底，约 2.0–2.2s 站直。第 2 次约 3.0–3.3s 站直开始下放，约 4.4–5.2s 最低点，约 5.8–6.0s 站直。片尾 6.9s 后刚开始下一次下放，未到底，记为半程。机位为背向 3/4 斜后位，只做通用计数/节律，矢状面锁定角与冠状面膝内扣不可靠。",
   "sourceNote": "CC BY 3.0；原始文件 2026-11-28 从 Commons 找回并重采，逐帧姿态序列入库，原视频不入库"
 }

@@ -47,6 +47,8 @@ export function openDatabase(path = ':memory:') {
   // 这里只负责给没有重建过的旧库补列，避免重建时把刚补的列丢掉。
   ensureColumn('profiles', 'client_updated_at', 'client_updated_at TEXT')
   ensureColumn('privacy_settings', 'client_updated_at', 'client_updated_at TEXT')
+  // AI 动作分析结果（JSON 文本）：老库补列，新库由 SCHEMA 直接建出
+  ensureColumn('motion_analyses', 'ai_analysis', 'ai_analysis TEXT')
   migrateMotionActionCheck(db)
   migrateMotionViewCheck(db)
   dropUnusedTablesOnce(db)

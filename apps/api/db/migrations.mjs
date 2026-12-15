@@ -8,7 +8,7 @@ import { transaction, jsonParse } from './tx.mjs'
 const MOTION_ANALYSIS_COPY_COLUMNS = [
   'id', 'client_id', 'user_id', 'date', 'action', 'exercise_name', 'view', 'status',
   'low_confidence_reasons', 'findings', 'metrics', 'rep_count', 'gait_cycles', 'usable_ratio', 'evidence',
-  'session_id', 'rule_version', 'created_at', 'updated_at', 'deleted_at'
+  'ai_analysis', 'session_id', 'rule_version', 'created_at', 'updated_at', 'deleted_at'
 ]
 
 function rebuildMotionAnalysesTable(db) {
@@ -34,6 +34,7 @@ function rebuildMotionAnalysesTable(db) {
           gait_cycles INTEGER,
           usable_ratio REAL,
           evidence TEXT,
+          ai_analysis TEXT,
           session_id TEXT,
           rule_version TEXT NOT NULL,
           created_at TEXT NOT NULL,

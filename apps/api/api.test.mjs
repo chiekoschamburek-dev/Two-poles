@@ -286,6 +286,28 @@ test('motion analyses are idempotent, linkable and soft-deleted', async () => {
   const missingSession = await request('/analyses/local-analysis-1', { method: 'PATCH', body: { sessionId: 'missing-session' } })
   assert.equal(missingSession.status, 404)
 
+  // AI 动作分析结果随记录同步；只收有界纯文本，省略字段不清空已有内容
+  const aiAnalysis = {
+    summary: '整体下蹲稳定',
+    observations: [{ title: '深度', detail: '两次最低点接近', basis: 'NSCA' }],
+    suggestions: ['保持节奏', '', '下一组继续拍侧面'],
+    limitations: '只有侧面 2D 画面',
+    model: 'test-model',
+    createdAt: '2026-11-02T08:05:00.000Z',
+    image: 'data:image/jpeg;base64,/9j/AAAA'
+  }
+  const withAi = await request('/analyses/local-analysis-1', { method: 'PATCH', body: { aiAnalysis } })
+  assert.equal(withAi.status, 200)
+  assert.equal(withAi.body.analysis.aiAnalysis.summary, '整体下蹲稳定')
+  assert.equal(withAi.body.analysis.aiAnalysis.observations.length, 1)
+  assert.deepEqual(withAi.body.analysis.aiAnalysis.suggestions, ['保持节奏', '下一组继续拍侧面'])
+  assert.equal('image' in withAi.body.analysis.aiAnalysis, false, 'AI 分析不接受图片字段')
+  assert.equal(withAi.body.analysis.sessionId, undefined, '只传 aiAnalysis 不改已有会话关联')
+  const aiOnly = await request('/analyses/local-analysis-1', { method: 'PATCH', body: {} })
+  assert.equal(aiOnly.body.analysis.aiAnalysis.summary, '整体下蹲稳定', '没带 aiAnalysis 不能把已有分析清掉')
+  const badAi = await request('/analyses/local-analysis-1', { method: 'PATCH', body: { aiAnalysis: { observations: [] } } })
+  assert.equal(badAi.body.analysis.aiAnalysis.summary, '整体下蹲稳定', '格式不完整的 AI 分析不清掉旧结果')
+
   const removed = await request('/analyses/local-analysis-1', { method: 'DELETE' })
   assert.equal(removed.status, 204)
   assert.equal((await request('/analyses')).body.analyses.length, 0)

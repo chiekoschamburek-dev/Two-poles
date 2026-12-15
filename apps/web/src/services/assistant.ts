@@ -389,6 +389,7 @@ const SETTINGS_SECTIONS: Record<string, string> = {
   model: '模型接入',
   privacy: '隐私',
   persona: '助手性格',
+  'motion-ai': '动作分析 AI',
   diet: '饮食建议',
   speech: '语音播报',
   theme: '外观',
@@ -1552,7 +1553,7 @@ const SYSTEM = [
   'unit_grams: 记住换算 {type:"unit_grams",op:"remember",food:"食物名",unit:"碗|盘|份|个|杯|片|把|克",grams:正整数}；忘掉换算 {type:"unit_grams",op:"forget",food,unit}。只在用户明确说「1 碗米饭算 300 克」这类换算时使用。',
   'adjustment: 计划页的待确认调整建议（见资料 adjustments 里的 key）——接受 {type:"adjustment",op:"accept",key}；暂不调整 {type:"adjustment",op:"dismiss",key}。只有 canApply 为 true 的建议才能接受。',
   'analysis: 删除一条动作分析记录 {type:"analysis",op:"delete",id}（见 motion 里的 id）。',
-  'open: {type:"open",target:"home|movement|nutrition|supplements|plan|meals|report|analysis|library|settings|onboarding|execution",section?:仅 settings 用 "account|model|privacy|persona|diet|speech|theme|completion|help|install|data|danger"}；只用于打开页面或定位到设置区块。',
+  'open: {type:"open",target:"home|movement|nutrition|supplements|plan|meals|report|analysis|library|settings|onboarding|execution",section?:仅 settings 用 "account|model|privacy|persona|motion-ai|diet|speech|theme|completion|help|install|data|danger"}；只用于打开页面或定位到设置区块。',
   '导出/导入备份、清除全部数据、删除账号、登录同步、安装或更新 App、修改模型密钥：不要声称已完成，也不要尝试直接执行；用 open 打开 settings 对应 section（data/danger/account/install/model），让用户自己点。',
   '同一份计划的多项改动（改日期、时长、组数、次数、距离、保持时间，或新增/删除条目）请放进同一个 actions 数组，各项使用相同的 planId 与 version（仍最多 5 项）；系统会合并成一次确认并只生成一个新版本，不要分轮逐项修改。不同计划之间或与其它类型动作混用时分轮处理。'
 ].join('\n')

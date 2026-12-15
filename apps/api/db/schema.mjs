@@ -304,6 +304,7 @@ CREATE TABLE IF NOT EXISTS motion_analyses (
   gait_cycles INTEGER,
   usable_ratio REAL,
   evidence TEXT,
+  ai_analysis TEXT,
   session_id TEXT,
   rule_version TEXT NOT NULL,
   created_at TEXT NOT NULL,

@@ -389,6 +389,23 @@ export interface MotionPrecheckResult {
   }
 }
 
+/** AI 动作分析的一条观察：结论 + 说明 + 参考依据 */
+export interface MotionAiObservation {
+  title: string
+  detail: string
+  basis: string
+}
+
+/** AI 动作分析的完整结果：由测量数据 + 关键帧截图生成，只展示文字结论，测量值仍留在记录里供复查 */
+export interface MotionAiAnalysis {
+  summary: string
+  observations: MotionAiObservation[]
+  suggestions: string[]
+  limitations?: string
+  model?: string
+  createdAt: string
+}
+
 export interface MotionAnalysis {
   id: string
   userId: string
@@ -414,6 +431,8 @@ export interface MotionAnalysis {
   engineVersion?: string
   /** V2：六层证据 JSON 文本（服务端 evidence TEXT 列同口径） */
   evidence?: string
+  /** AI 动作分析结果；旧记录或关闭 AI 分析时没有 */
+  aiAnalysis?: MotionAiAnalysis
   createdAt: string
   clientId?: string
   serverId?: string

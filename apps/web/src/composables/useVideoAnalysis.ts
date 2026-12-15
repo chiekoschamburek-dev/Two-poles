@@ -6,6 +6,7 @@ import { POSE_MODEL_PATHS, POSE_ASSETS_HINT } from './poseLandmarkerFactory'
 import { isPoseTimeoutError, poseInputSize } from '@/services/analysisRuntime'
 import { extractMotionFrame, type MotionFrame } from '@/services/motionAnalysis'
 import { templateFor } from '@/services/motionTemplates'
+import { canvasToJpegDataUrl } from '@/utils/modelImage'
 import { coarseGridTimes, fineGridTimes } from '@/services/motion-engine/pipeline/precheck'
 import { capFpsToSource, estimateFrameRate } from '@/services/motion-engine/pipeline/frameRate'
 import {
@@ -758,6 +759,48 @@ export function useVideoAnalysis() {
     return capture
   }
 
+  /**
+   * 取几张缩小后的关键帧 data URL，只用于本次 AI 分析，不落盘。
+   * 和关键帧截图共用同一条取帧队列，避免同时 seek 同一个 <video>。
+   */
+  async function captureFrameDataUrls(timesMs: number[], maxEdge = 640): Promise<(string | null)[]> {
+    const seq = runSeq
+    const capture = captureQueue.then(async () => {
+      const out: (string | null)[] = []
+      for (const timeMs of timesMs) {
+        if (seq !== runSeq) break
+        try {
+          await seekTo(timeMs / 1000)
+          if (seq !== runSeq) break
+          const element = video
+          if (!element) {
+            out.push(null)
+            continue
+          }
+          const scale = Math.min(1, maxEdge / Math.max(element.videoWidth || 1, element.videoHeight || 1))
+          const canvas = document.createElement('canvas')
+          canvas.width = Math.max(1, Math.round((element.videoWidth || 640) * scale))
+          canvas.height = Math.max(1, Math.round((element.videoHeight || 480) * scale))
+          const context = canvas.getContext('2d')
+          if (!context) {
+            out.push(null)
+            continue
+          }
+          context.drawImage(element, 0, 0, canvas.width, canvas.height)
+          out.push(await canvasToJpegDataUrl(canvas, 0.72))
+        } catch {
+          out.push(null)
+        }
+      }
+      return out
+    })
+    captureQueue = capture.then(
+      () => undefined,
+      () => undefined
+    )
+    return capture
+  }
+
   function cancel() {
     cancelled = true
     runSeq++
@@ -795,6 +838,7 @@ export function useVideoAnalysis() {
     precheck,
     analyze,
     captureKeyframes,
+    captureFrameDataUrls,
     cancel,
     dispose,
     process,

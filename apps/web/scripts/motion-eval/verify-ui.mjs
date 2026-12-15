@@ -137,27 +137,22 @@ async function main() {
       action: document.querySelector('.analysis-page')?.dataset.detectedAction,
       actionConfirmed: document.querySelector('.analysis-page')?.dataset.actionConfident === 'true',
       text: main?.innerText ?? '',
+      countText: document.querySelector('.result-count')?.innerText ?? '',
+      keyframeButtons: document.querySelectorAll('.keyframe-actions button').length,
+      aiPanel: document.querySelector('.ai-analysis .ai-head h2')?.innerText ?? '',
+      aiToggle: document.querySelector('.ai-switch input')?.checked ?? null,
+      aiNote: document.querySelector('.ai-analysis .ai-note')?.innerText ?? '',
       curveCards: document.querySelectorAll('.curve-block').length,
-      polylines: document.querySelectorAll('.curve-block polyline').length,
-      explainPanel: document.querySelector('.explain-head h2')?.innerText === 'AI 动作解读',
-      engineTags: [...document.querySelectorAll('.engine-tag')].map(e => e.innerText),
-      hasHipSwitch: [...document.querySelectorAll('.switch-group[aria-label="选择关节"] .switch-chip')]
-        .some(button => button.innerText === '髋关节'),
-      seriesNote: document.querySelector('.curve-note')?.innerText ?? ''
+      hasMeasurementTable: Boolean(document.querySelector('.metrics, .metric-cards, .rep-measurements'))
     };
   })()`)
 
-  console.log('\nU2. 结果页：角度曲线与证据链')
-  if (['squat', 'deadlift', 'running'].includes(result.action)) {
-    ok('渲染角度曲线卡片', result.curveCards >= 1, String(result.curveCards))
-    ok('曲线有折线段', result.polylines >= 1, String(result.polylines))
-    ok('支持时标示序列仅在本次会话中查看', result.seriesNote.includes('仅在本次会话中查看'), result.seriesNote)
-  }
+  console.log('\nU2. 结果页：次数/周期 + 关键画面回看')
+  ok('结果页突出显示次数或周期', /\d/.test(result.countText), result.countText)
+  ok('结果页不再展示角度曲线与测量表', result.curveCards === 0 && !result.hasMeasurementTable)
   const replay = await cdp.evaluate(`(async () => {
-    const button = document.querySelector('.rep-phase-actions button:not(:disabled)');
+    const button = document.querySelector('.keyframe-actions button:not(:disabled)');
     if (!button) return null;
-    const details = button.closest('details');
-    if (details) details.open = true;
     button.click();
     const until = Date.now() + 5000;
     do {
@@ -168,36 +163,17 @@ async function main() {
     return null;
   })()`)
   if (['squat', 'deadlift', 'curl', 'sit-to-stand'].includes(result.action)) {
-    ok(
-      '点动作阶段可定位本机原片',
-      replay?.source.startsWith('blob:') && Number.isFinite(replay.time),
-      JSON.stringify(replay)
-    )
+    ok('点关键画面可定位本机原片', replay?.source.startsWith('blob:') && Number.isFinite(replay.time), JSON.stringify(replay))
   }
 
-  console.log('\nU3. 结果页：置信度与解读')
-  ok('只有动作已确认时才显示 AI 解读', result.explainPanel === result.actionConfirmed)
-  ok(
-    '解读默认标注规则原文',
-    result.engineTags.length === 0 || result.engineTags.every(t => t === '规则原文'),
-    JSON.stringify(result.engineTags)
-  )
+  console.log('\nU3. 结果页：AI 动作分析')
+  ok('结果页有 AI 动作分析面板', result.aiPanel === '这段动作说明了什么', result.aiPanel)
+  ok('AI 动作分析默认开启', result.aiToggle === true, String(result.aiToggle))
+  ok('说明文字提示只上传文本与截图', result.aiNote.includes('不上传原视频'), result.aiNote)
   // 「不评分」是产品口号本身，不能当成评分证据；只查真正的分数表达
   ok('结果页不给分数', !/得分|总分|\d{1,3}\s*分(?!钟|\/)/.test(result.text.replace(/不评分/g, '')))
 
-  if (result.hasHipSwitch) {
-    console.log('\nU4. 切到髋角曲线')
-    const hipSwitch = await cdp.evaluate(`(async () => {
-      const sleep = ms => new Promise(r => setTimeout(r, ms));
-      const btn = [...document.querySelectorAll('.switch-group[aria-label="选择关节"] .switch-chip')].find(b => b.innerText === '髋关节');
-      if (!btn) return { clicked: false };
-      btn.click(); await sleep(300);
-      return { clicked: true, title: document.querySelector('.curve-block h3')?.innerText ?? '', polylines: document.querySelectorAll('.curve-block polyline').length };
-    })()`)
-    ok('可切换到髋角', hipSwitch.clicked && hipSwitch.title.includes('髋'), JSON.stringify(hipSwitch))
-  }
-
-  console.log('\nU5. 历史与趋势')
+  console.log('\nU4. 历史列表不再展示趋势图')
   const hist = await cdp.evaluate(`(async () => {
     const sleep = ms => new Promise(r => setTimeout(r, ms));
     const btn = [...document.querySelectorAll('button')].find(b => b.innerText.includes('换一个视频'));
@@ -207,26 +183,27 @@ async function main() {
     return { text: main?.innerText ?? '', trendCards: document.querySelectorAll('.trend-card').length, historyItems: document.querySelectorAll('.an-history li').length };
   })()`)
   ok('分析记录进入历史列表', hist.historyItems >= 1, String(hist.historyItems))
-  const supportsTrend = ['squat', 'deadlift', 'running'].includes(result.action)
-  ok('长期趋势按动作模板显示', hist.trendCards > 0 === supportsTrend, String(hist.trendCards))
-  if (supportsTrend) ok('样本不足时如实标注', hist.text.includes('样本不足'))
+  ok('历史页不渲染趋势图', hist.trendCards === 0, String(hist.trendCards))
 
-  console.log('\nU6. 设置页：新开关默认关闭')
+  console.log('\nU5. 设置页：动作分析 AI 默认开启；保存动作数据默认关闭')
   await cdp.send('Page.navigate', { url: `${baseUrl}/settings` })
   await sleep(3000)
   const settings = await cdp.evaluate(`(() => {
     const labels = [...document.querySelectorAll('label.toggle')];
     const find = name => labels.find(l => l.innerText.includes(name));
     const series = find('保存动作数据');
+    const motionAi = find('AI 动作分析');
     return {
       hasSeriesToggle: Boolean(series),
       seriesChecked: series ? series.querySelector('input')?.checked : null,
-      privacyCopy: document.body.innerText.includes('画面与视频本身始终不保存')
+      hasMotionAiToggle: Boolean(motionAi),
+      motionAiChecked: motionAi ? motionAi.querySelector('input')?.checked : null
     };
   })()`)
   ok('设置页有「保存动作数据」开关', settings.hasSeriesToggle)
   ok('该开关默认关闭', settings.seriesChecked === false, String(settings.seriesChecked))
-  ok('隐私文案说明画面始终不保存', settings.privacyCopy)
+  ok('设置页有「AI 动作分析」开关', settings.hasMotionAiToggle)
+  ok('AI 动作分析默认开启', settings.motionAiChecked === true, String(settings.motionAiChecked))
 
   if (args.includes('--series')) {
     console.log('\nU7. 开启留存后落盘，删除记录时级联清理')
@@ -247,12 +224,11 @@ async function main() {
       const keys = await new Promise((res, rej) => { const tx = db.transaction('series', 'readonly'); const q = tx.objectStore('series').getAllKeys(); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
       const rec = await new Promise((res, rej) => { const tx = db.transaction('series', 'readonly'); const q = tx.objectStore('series').getAll(); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
       db.close();
-      return { count: keys.length, angles: rec[0]?.angles?.length ?? 0, landmarkJoints: rec[0]?.landmarks?.[0]?.points?.length ?? 0, note: document.querySelector('.curve-note')?.innerText ?? '' };
+      return { count: keys.length, angles: rec[0]?.angles?.length ?? 0, landmarkJoints: rec[0]?.landmarks?.[0]?.points?.length ?? 0 };
     })()`)
     ok('开启后序列落进本机 IndexedDB', saved.count >= 1, JSON.stringify(saved))
-    if (result.curveCards) ok('落盘记录含逐帧角度', saved.angles > 0, String(saved.angles))
+    ok('落盘记录含逐帧角度', saved.angles > 0, String(saved.angles))
     ok('落盘关键点为 16 关节并集', saved.landmarkJoints === 16, String(saved.landmarkJoints))
-    if (saved.note) ok('曲线标注已保存在本机', saved.note.includes('已保存在本机'), saved.note)
 
     const cascade = await cdp.evaluate(`(async () => {
       const sleep = ms => new Promise(r => setTimeout(r, ms));

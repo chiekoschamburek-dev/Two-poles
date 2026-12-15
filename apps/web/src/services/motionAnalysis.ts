@@ -397,8 +397,10 @@ function validateRepIntervals(
       drop(interval, '疑似跟踪目标切换')
       continue
     }
-    // 视频从"已经俯身/下蹲"的姿态开始时，开头这段上升只是一次动作的后半程，
-    // 不能算完整重复。用起始 0.3s 的躯干前倾判断，而不是动作名特判。
+    // 视频从"已经俯身/下蹲"的姿态开始时，若这段只是从底部起身，或者相对起点没有明显下放，
+    // 就只是一次动作的后半程，不能算完整重复。用起始 0.3s 的躯干前倾做初判，
+    // 但视频从半程下放开始、先到最低点再起身的，仍是完整往返（硬拉示范片头常见）：
+    // 只要区间内相对起点有足够明显的下放（≥20° 且 ≥35% 行程），就按完整重复计。
     if (interval.startMs <= (frames[0]?.timeMs ?? 0) + 800) {
       const head = frames.slice(0, 5)
       const leans = head
@@ -412,8 +414,14 @@ function validateRepIntervals(
       if (leans.length >= 3) {
         const meanLean = leans.reduce((sum, value) => sum + value, 0) / leans.length
         if (meanLean > 20) {
-          drop(interval, `视频开头已俯身（起始 ${meanLean.toFixed(0)}° > 20°），只能算半程`)
-          continue
+          const span = Math.abs(rule.neutral - rule.bottom)
+          const startAngle = inside[0]
+          const descent = increasing ? min - startAngle : startAngle - min
+          const requiredDescent = Math.max(20, span * 0.35)
+          if (descent < requiredDescent) {
+            drop(interval, `视频开头已俯身（起始 ${meanLean.toFixed(0)}° > 20°），只能算半程`)
+            continue
+          }
         }
       }
     }

@@ -258,6 +258,7 @@ function analysisJson(row) {
     gaitCycles: row.gait_cycles ?? null,
     ...(row.usable_ratio === null || row.usable_ratio === undefined ? {} : { usableRatio: row.usable_ratio }),
     ...(row.evidence ? { evidence: row.evidence } : {}),
+    ...(row.ai_analysis ? { aiAnalysis: jsonParse(row.ai_analysis, null) } : {}),
     sessionId: row.session_id ?? undefined,
     ruleVersion: row.rule_version,
     createdAt: row.created_at,

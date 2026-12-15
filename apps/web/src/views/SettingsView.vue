@@ -381,6 +381,30 @@
     </BaseCard>
 
     <!-- 饮食反馈：规则检测保底，配置了模型才润色；默认开，时间可改 -->
+    <!-- 动作分析 AI 开关：默认开启；开启后会把测量数据与关键帧截图发给当前模型 -->
+    <BaseCard id="settings-motion-ai" class="section animate-slide-in-up">
+      <div class="llm-head">
+        <div>
+          <h2>动作分析 AI</h2>
+          <p class="sub">默认开启。分析动作视频后，会把测量数据（次数、角度、节奏等）和几张关键帧截图发给当前模型，生成看得懂的动作分析。</p>
+        </div>
+        <StatusBadge :variant="motionAiEnabled ? 'success' : 'neutral'">{{ motionAiEnabled ? '已开启' : '已关闭' }}</StatusBadge>
+      </div>
+      <label class="toggle">
+        <input
+          type="checkbox"
+          role="switch"
+          :checked="motionAiEnabled"
+          @change="setMotionAiEnabled(($event.target as HTMLInputElement).checked)"
+        />
+        <span class="tg"><i></i></span>
+        <span class="tlabel"
+          ><strong>AI 动作分析</strong
+          ><small>关闭后只显示次数与步态周期，不上传测量数据或截图；原视频始终只在本机处理。</small></span
+        >
+      </label>
+    </BaseCard>
+
     <BaseCard id="settings-diet" class="section animate-slide-in-up">
       <h2>饮食建议</h2>
       <p class="sub">按当天饮食结构给出提示，仅作参考，不做营养诊断。</p>
@@ -669,6 +693,7 @@ import { SITE_INFO } from '@/config/site'
 import { useAppStore } from '@/stores/app'
 import { useSpeech } from '@/composables/useSpeech'
 import { useDietFeedback, type DietFeedbackSettings } from '@/composables/useDietFeedback'
+import { useMotionAiSettings } from '@/composables/useMotionAiAnalysis'
 import { DIET_THRESHOLDS } from '@/services/dietFeedbackRules'
 import type { Plan, PlanCompletionStyle, PrivacySettings, ThemePreference } from '@/types/domain'
 import { mergeBackup, parseBackup, type BackupParseResult } from '@/services/backup'
@@ -998,6 +1023,10 @@ function setDietFeedback<K extends 'enabled' | 'summaryTime'>(key: K, value: Die
   updateDietFeedbackSettings({ [key]: value })
   store.showToast({ type: 'success', title: '设置已保存', duration: 1600 })
 }
+
+// ——— 动作分析 AI ———
+const { settings: motionAiSettings, setEnabled: setMotionAiEnabled } = useMotionAiSettings()
+const motionAiEnabled = computed(() => motionAiSettings.value.enabled)
 
 // ——— 语音播报（F19）———
 const { chineseVoices, degradeReason: speechDegrade, preview: speakPreview } = useSpeech()

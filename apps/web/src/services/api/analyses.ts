@@ -10,11 +10,12 @@ export async function create(analysis: MotionAnalysis): Promise<MotionAnalysis> 
   return body.analysis
 }
 
+/** 只更新关联训练记录与 AI 动作分析字段，其余测量数据创建后不可改 */
 export async function updateLink(analysis: MotionAnalysis): Promise<MotionAnalysis> {
   const id = analysis.serverId ?? analysis.clientId ?? analysis.id
   const body = await request<{ analysis: MotionAnalysis }>(`/analyses/${encodeURIComponent(id)}`, {
     method: 'PATCH',
-    body: { sessionId: analysis.sessionId ?? null }
+    body: { sessionId: analysis.sessionId ?? null, aiAnalysis: analysis.aiAnalysis ?? null }
   })
   return body.analysis
 }

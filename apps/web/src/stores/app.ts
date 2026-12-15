@@ -1044,7 +1044,16 @@ export const useAppStore = defineStore('app', () => {
     enqueueSync(kind, analysis.clientId, {
       ...analysis,
       findings: analysis.findings.map(finding => ({ ...finding })),
-      metrics: analysis.metrics.map(metric => ({ ...metric }))
+      metrics: analysis.metrics.map(metric => ({ ...metric })),
+      ...(analysis.aiAnalysis
+        ? {
+            aiAnalysis: {
+              ...analysis.aiAnalysis,
+              observations: analysis.aiAnalysis.observations.map(item => ({ ...item })),
+              suggestions: [...analysis.aiAnalysis.suggestions]
+            }
+          }
+        : {})
     })
   }
 
@@ -2290,6 +2299,17 @@ export const useAppStore = defineStore('app', () => {
     return true
   }
 
+  /** AI 动作分析完成后写回记录并排队同步；分析文字属于记录内容，跨设备可见 */
+  function setAnalysisAiAnalysis(id: string, aiAnalysis: MotionAnalysis['aiAnalysis']) {
+    const analysis = allAnalyses.value.find(item => item.id === id)
+    if (!analysis) return false
+    if (aiAnalysis) analysis.aiAnalysis = aiAnalysis
+    else delete analysis.aiAnalysis
+    queueAnalysisSync(analysis, 'analysis.update')
+    persistState()
+    return true
+  }
+
   /**
    * Clear all data
    */
@@ -2406,6 +2426,7 @@ export const useAppStore = defineStore('app', () => {
     applyBackup,
     removeAnalysis,
     linkAnalysisToSession,
+    setAnalysisAiAnalysis,
     queueAnalysisSync,
     setTheme,
     setPlanCompletionStyle,
