@@ -4,7 +4,7 @@
       pole="neutral"
       label="设置"
       title="设置与数据"
-      subtitle="档案、训练与饮食记录默认只存在这台设备的浏览器里；登录是可选的，登录后才会同步到服务端。需要云端模型时，只发送这次操作所需的内容，密钥留在服务端。"
+      subtitle="档案、训练与饮食记录默认保存在本机；登录后可同步到账号。"
       class="animate-slide-in-up"
     >
       <template #actions>
@@ -25,7 +25,6 @@
           >{{ store.hasProfile ? '修改档案' : '去建档' }} <ArrowRight :size="14"
         /></RouterLink>
       </div>
-      <p class="fine">训练与饮食安排按档案生成；专项、周期与比赛目标等信息选填，填写后会纳入计划与负荷展示。</p>
     </BaseCard>
 
     <!-- 账号与同步：未配置后端时保持纯本机；登录后才启用 outbox 补传 -->
@@ -33,15 +32,13 @@
       <div class="llm-head">
         <div>
           <h2>账号与同步</h2>
-          <p class="sub">
-            不登录也能完整使用，数据只在这台设备。登录后本机记录会补传到账号；断网时继续保存在本机，恢复网络后自动补传，重复提交不会多记一条。
-          </p>
+          <p class="sub">不登录也能完整使用，数据保存在本机；登录后自动同步到账号。</p>
         </div>
         <StatusBadge :variant="syncBadgeVariant">{{ syncBadge }}</StatusBadge>
       </div>
 
       <template v-if="!syncState.apiEnabled">
-        <p class="fine">当前为纯本机模式。账号与同步尚未启用，记录会保存在这台设备的浏览器中。</p>
+        <p class="fine">当前为纯本机模式，记录只保存在本机。</p>
       </template>
 
       <template v-else-if="!syncState.user">
@@ -81,7 +78,7 @@
           >
         </div>
         <p v-if="authError" class="error" role="alert">{{ authError }}</p>
-        <p class="fine">设备账号不需要邮箱密码，数据只归属这台设备；以后可以再注册正式账号。</p>
+        <p class="fine">设备账号无需邮箱密码，之后可升级为正式账号。</p>
       </template>
 
       <template v-else>
@@ -111,9 +108,7 @@
         <p v-if="syncState.error" class="error" role="alert">{{ syncState.error }}</p>
         <div v-if="syncState.user.type === 'anonymous'" class="bind-account">
           <strong>绑定正式账号</strong>
-          <p class="fine">
-            绑定后设备账号会升级为正式账号，服务端已有记录随账号保留，不会复制或丢弃；绑定后也可以用这组邮箱/手机号和密码在其他设备登录。
-          </p>
+          <p class="fine">绑定后升级为正式账号，现有记录保留，可在其他设备登录。</p>
           <div class="fields">
             <label class="field">
               <span class="field-label">邮箱或手机号</span>
@@ -198,9 +193,7 @@
       <div class="llm-head">
         <div>
           <h2>模型接入</h2>
-          <p class="sub">
-            留空就用服务端的内置模型；填了自己的接口就用你自己的。计划生成与照片食物识别共用这份配置，识别照片时模型必须支持图片输入。
-          </p>
+          <p class="sub">留空用内置模型，填了就用自己的接口；计划生成与照片识别共用这份配置。</p>
         </div>
         <StatusBadge :variant="llmReady ? 'success' : 'neutral'">{{ llmBadge }}</StatusBadge>
       </div>
@@ -212,8 +205,7 @@
         <template v-else> 服务端没有配置默认模型{{ hasCustom ? '' : '，需要自己填一个才能生成计划' }}。 </template>
       </p>
       <p v-if="store.llmDefault.route === 'spa-fallback'" class="llm-default route-warn" role="alert">
-        /api/llm/status 返回了 HTML：线上函数入口没有接管 /api/*。 请确认 esa.jsonc 的 entry 指向 apps/api/llm.js，并在
-        ESA 重新发布函数；本地请用 npm run dev 或 npm run preview。
+        模型服务暂时不可用，请稍后重试或检查接口配置。
       </p>
 
       <!-- 用哪个模型是偏好，不是清空：切到内置后，下面填的配置原样保留 -->
@@ -261,25 +253,58 @@
         </BaseButton>
         <span class="llm-msg" :class="{ bad: llmMsgBad }">{{ llmMsg }}</span>
       </div>
+    </BaseCard>
 
-      <p class="fine">
-        浏览器直连第三方接口会被 CORS 拦掉，所以请求经同源 <code>/api/llm/chat</code> 转发：本地由 Vite
-        中间件，线上由阿里云 ESA 函数入口（<code>apps/api/llm.js</code>）。
-        你自己的密钥只存在这台设备上，只在这次请求里经过同源代理，不写日志、不入库；
-        服务端默认模型的密钥只存在于边缘函数环境变量里，不会下发到浏览器。两者都没有时，应用仍然按内置规则生成计划。
-      </p>
-      <p class="fine">
-        拍照识别同样走这条代理，会把这一张照片发给所选模型；不支持图片输入的模型会在识别时报错。
-        失败时仍可改用本机识别或手动补录，原图不保存。
-      </p>
+    <!-- 助手性格：只影响「两仪助手」答复的语气与措辞，不改变 JSON 输出、动作白名单与确认流程 -->
+    <BaseCard id="settings-persona" class="section animate-slide-in-up">
+      <div class="llm-head">
+        <div>
+          <h2>助手性格</h2>
+          <p class="sub">给「两仪助手」换一种说话风格：选模板或自定义提示词，只影响语气，不改变它能做的事。</p>
+        </div>
+        <StatusBadge :variant="store.assistantPersona ? 'success' : 'neutral'">{{ personaBadge }}</StatusBadge>
+      </div>
+
+      <div class="persona-templates" role="group" aria-label="助手性格模板">
+        <button
+          v-for="t in personaTemplates"
+          :key="t.id"
+          type="button"
+          class="persona-template"
+          :class="{ active: personaDraft.trim() === t.prompt }"
+          :aria-pressed="personaDraft.trim() === t.prompt"
+          @click="pickPersonaTemplate(t)"
+        >
+          <strong>{{ t.name }}</strong>
+          <small>{{ t.tagline }}</small>
+        </button>
+      </div>
+
+      <label class="field persona-field">
+        <span class="field-label"
+          >自定义说话风格（最多 {{ ASSISTANT_PERSONA_MAX }} 字；留空 = 默认风格）</span
+        >
+        <textarea
+          v-model="personaDraft"
+          rows="4"
+          :maxlength="ASSISTANT_PERSONA_MAX"
+          placeholder="例如：像一起运动的好朋友，语气轻松，偶尔开个小玩笑，但建议要具体。"
+        ></textarea>
+        <span class="persona-count">{{ personaDraft.trim().length }} / {{ ASSISTANT_PERSONA_MAX }}</span>
+      </label>
+
+      <div class="actions persona-actions">
+        <BaseButton size="sm" :disabled="!personaDirty" @click="savePersona">保存性格</BaseButton>
+        <BaseButton variant="secondary" size="sm" :disabled="!personaDirty && !personaDraft" @click="resetPersona"
+          >恢复默认</BaseButton
+        >
+      </div>
+      <p class="fine">选模板后点「保存性格」生效，下一轮对话起按新风格回复。</p>
     </BaseCard>
 
     <BaseCard id="settings-privacy" class="section animate-slide-in-up">
       <h2>隐私</h2>
-      <p class="sub">
-        当前实现里，摄像头画面只在本机做姿态推理，不上传、也不落盘。下面的开关记录的是你的偏好。开启「保存动作数据」后，动作分析产生的关节角度、角速度、角加速度、归一化线速度与关键点坐标等派生数据会保存在本机
-        IndexedDB，用于回看角度与运动学曲线；画面与视频本身始终不保存。
-      </p>
+      <p class="sub">摄像头画面只在本机处理，不上传、不保存；下面的偏好只记在本机。</p>
 
       <label class="toggle">
         <input
@@ -304,10 +329,7 @@
         <span class="tg"><i></i></span>
         <span class="tlabel"
           ><strong>显示热量粗估</strong
-          ><small
-            >默认关闭。开启后按"区间 +
-            来源"显示，依赖你填的份量与内置参考值（未与权威成分表核对），不作为营养建议。</small
-          ></span
+          ><small>默认关闭。开启后按区间显示粗估热量，仅供参考。</small></span
         >
       </label>
 
@@ -321,10 +343,7 @@
         <span class="tg"><i></i></span>
         <span class="tlabel"
           ><strong>保存饮食照片（仅本机）</strong
-          ><small
-            >开启后，拍照记录会保存 256px 缩略图，并把原图存到本机 IndexedDB，点缩略图即可查看原图；两者都不会进入
-            JSON/CSV 导出，但会占用本地磁盘。关闭后新记录只保留识别结果，已有照片不会自动删除。</small
-          ></span
+          ><small>开启后保存缩略图与原图（仅本机），不进导出；关闭后新记录不保存照片。</small></span
         >
       </label>
 
@@ -338,19 +357,9 @@
         <span class="tg"><i></i></span>
         <span class="tlabel"
           ><strong>保存动作数据（仅本机）</strong
-          ><small
-            >默认关闭。开启后保存关节角度、角速度、角加速度、归一化线速度与关键点坐标，用于回看角度/运动学曲线与长期对比；只存本机
-            IndexedDB，不同步、不进导出，删除分析记录时一起删除，最多保留 30 条或 90
-            天。画面与视频始终不保存。关闭后曲线只在当次会话内存中可用。</small
-          ></span
+          ><small>开启后在本机保存关节角度等测量数据，最多保留 30 条或 90 天；画面与视频始终不保存。</small></span
         >
       </label>
-
-      <p class="fine">
-        饮食拍照识别：使用上面「模型接入」里的配置（或服务端默认模型）时，拍照前会明确说明这张照片会发送到该服务并征得你的同意；
-        没有配置模型时使用本机模型，照片不上传。识别结果和可选的本机照片只在这台设备：开启时缩略图随记录保存，原图存
-        IndexedDB；关闭时只保留识别结果。
-      </p>
 
       <div class="fields">
         <div class="field">
@@ -374,9 +383,7 @@
     <!-- 饮食反馈：规则检测保底，配置了模型才润色；默认开，时间可改 -->
     <BaseCard id="settings-diet" class="section animate-slide-in-up">
       <h2>饮食建议</h2>
-      <p class="sub">
-        按当天已记条目的类别结构给提示（如主食占比偏高、蛋白质类缺失）。规则文案保底；配置了「模型接入」时会把建议润色得更口语。只做结构参考，不做营养诊断。
-      </p>
+      <p class="sub">按当天饮食结构给出提示，仅作参考，不做营养诊断。</p>
 
       <label class="toggle">
         <input
@@ -389,10 +396,7 @@
         <span class="tlabel"
           ><strong>开启饮食建议</strong
           ><small
-            >记录或修改餐食后即时提示，每条建议每天最多弹一次；{{
-              dietSettings.summaryTime
-            }}
-            汇总一次全天。卡片上的「今日不再提醒」只关当天的弹出，卡片本身仍可查看。</small
+            >记录或修改餐食后即时提示，每天最多弹一次；{{ dietSettings.summaryTime }} 汇总当天。</small
           ></span
         >
       </label>
@@ -409,18 +413,13 @@
           />
         </div>
       </div>
-      <p class="fine">
-        当天正餐记不满
-        {{ DIET_THRESHOLDS.summaryMinMeals }} 餐时不生成全天结论；规则与阈值见饮食记录页卡片的版本标注。设置只写在本机。
-      </p>
+      <p class="fine">当天正餐不足 {{ DIET_THRESHOLDS.summaryMinMeals }} 餐时不生成全天总结。</p>
     </BaseCard>
 
     <!-- 语音播报（F19）：本机 speechSynthesis，零上传；默认关闭避免与读屏双声道 -->
     <BaseCard id="settings-speech" class="section animate-slide-in-up">
       <h2>语音播报</h2>
-      <p class="sub">
-        用设备自带的中文音色播报组数、次数与休息计时，声音只在本机合成，不上传任何内容。默认关闭：开启后可能与读屏软件的提示同时发声，读屏用户建议保持关闭，页面文字提示始终可用。
-      </p>
+      <p class="sub">用设备自带的中文音色播报组数、次数与休息计时，只在本机合成；默认关闭，避免与读屏提示同时发声。</p>
 
       <label class="toggle">
         <input
@@ -432,15 +431,13 @@
         <span class="tg"><i></i></span>
         <span class="tlabel"
           ><strong>开启语音节奏播报</strong
-          ><small
-            >只播"第 2 组开始""组间剩 5 秒""本组完成"这类节奏与计时，不做动作纠错，也不输出姿势安全结论。</small
-          ></span
+          ><small>只播组数、次数与休息计时，不做动作纠错。</small></span
         >
       </label>
 
       <div class="fields speech-fields">
         <div class="field">
-          <span class="field-label">音色（本机枚举到的中文音色）</span>
+          <span class="field-label">音色</span>
           <select
             :value="store.speech.voiceURI || firstVoiceURI"
             :disabled="!store.speech.enabled || !chineseVoices.length"
@@ -466,14 +463,11 @@
       </div>
 
       <p v-if="speechDegrade" class="fine">{{ speechDegrade }}</p>
-      <p v-else class="fine">
-        没有枚举到音色、设备静音或浏览器不支持时，播报会静默跳过，不报错也不显示"已播报"；开关与音色选择保存在本机。
-      </p>
     </BaseCard>
 
     <BaseCard id="settings-theme" class="section animate-slide-in-up">
       <h2>外观</h2>
-      <p class="sub">默认跟随系统。手动选浅色或深色后就固定下来，不再跟着系统变；这个偏好只存在本机。</p>
+      <p class="sub">默认跟随系统，也可固定为浅色或深色。</p>
       <div class="chips" role="group" aria-label="主题">
         <button
           v-for="t in themes"
@@ -493,9 +487,7 @@
 
     <BaseCard id="settings-completion" class="section animate-slide-in-up">
       <h2>计划页完成样式</h2>
-      <p class="sub">
-        在计划页点「标记完成」后，整行动作可以持续高亮，或加一条删除线。偏好只存在本机，不改写计划数据。
-      </p>
+      <p class="sub">标记完成后，整行持续高亮或加删除线。</p>
       <div class="chips" role="group" aria-label="计划页完成样式">
         <button
           v-for="s in completionStyles"
@@ -513,29 +505,19 @@
     <!-- 帮助：引导流只在首次进入时自动出现，这里给一个随时可用的重看入口 -->
     <BaseCard id="settings-help" class="section animate-slide-in-up">
       <h2>帮助</h2>
-      <p class="sub">
-        新手指引（四步，约 2
-        分钟）只在第一次进入时自动出现。想重看可以随时从这里重新进入；档案与完成标记都不会被清掉，进错了也能点「返回应用」直接退出。
-      </p>
+      <p class="sub">重看新手指引不会清掉现有档案，中途可点「返回应用」退出。</p>
       <div class="actions">
         <BaseButton variant="secondary" :icon="Compass" @click="replayOnboarding">重新查看新手指引</BaseButton>
       </div>
-      <p class="fine">重看时会用现有档案预填每一步；一路点完等于再确认一次同样的档案，不会生成重复计划。</p>
     </BaseCard>
 
     <!-- 安装 App：把本站装到手机；安卓下载 APK 直链，iOS 走添加到主屏幕 -->
     <BaseCard id="settings-install" class="section animate-slide-in-up">
       <h2>安装 App</h2>
-      <p class="sub">
-        把两仪装到手机，后台提醒与摄像头跟练更稳。安卓下载安装包，iPhone / iPad 用 Safari 添加到主屏幕；网页与 App
-        数据可在登录同一账号后同步。
-      </p>
+      <p class="sub">装到手机后后台提醒与摄像头跟练更稳；安卓下载安装包，iPhone / iPad 添加到主屏幕。</p>
       <div class="actions">
         <BaseButton :icon="Smartphone" @click="installOpen = true">安装到手机</BaseButton>
       </div>
-      <p class="fine">
-        点开后是本站的弹窗，里面说明各平台怎么装；真正的文件下载或系统安装确认由浏览器 / 手机系统完成。
-      </p>
     </BaseCard>
 
     <BaseCard id="settings-data" class="section animate-slide-in-up">
@@ -551,13 +533,10 @@
           <span>缺 RPE 的训练</span><b>{{ rpeMissing }}</b>
         </div>
         <div class="stat">
-          <span>localStorage 占用</span><b>{{ sizeKb }} KB</b>
+          <span>本机占用</span><b>{{ sizeKb }} KB</b>
         </div>
       </div>
-      <p class="sub">
-        导出会把档案、训练与餐食按下面的格式写到本机下载目录，不经过任何服务器。JSON 会包含已保存的照片缩略图，但不包含
-        IndexedDB 里的原图；CSV 不包含图片。登录后也可以让服务端生成导出作业，文件同样可被表格软件打开。
-      </p>
+      <p class="sub">导出文件会下载到本机；JSON 含照片缩略图，CSV 不含图片。</p>
       <div class="actions">
         <BaseButton :icon="Download" @click="exportData(store.privacy.exportFormat)"
           >导出 {{ store.privacy.exportFormat === 'json' ? 'JSON' : 'CSV' }}</BaseButton
@@ -571,9 +550,7 @@
 
       <div class="import-block">
         <h3>从备份恢复</h3>
-        <p class="sub">
-          选择之前导出的 JSON。可以先只预览条数，确认后再写入；不会覆盖本机已有的记录，除非勾选“整体替换”。
-        </p>
+        <p class="sub">选择之前导出的 JSON，确认后导入；默认合并，除非勾选“整体替换”。</p>
         <input
           ref="importInput"
           class="import-file"
@@ -614,7 +591,7 @@
 
       <div class="error-log">
         <h3>错误记录</h3>
-        <p class="sub">页面出问题时会在这里留一条本机日志，最多 20 条。导出一份发给开发者能更快定位；日志不上传。</p>
+        <p class="sub">页面出错时留下的本机日志，最多 20 条，不上传。</p>
         <ul v-if="errors.length" class="error-list">
           <li v-for="entry in errors" :key="`${entry.at}-${entry.kind}`">
             <span class="error-time">{{ entry.at.slice(5, 16).replace('T', ' ') }}</span>
@@ -632,9 +609,7 @@
 
     <BaseCard id="settings-danger" class="section danger animate-slide-in-up">
       <h2>清除全部数据</h2>
-      <p class="sub">
-        删除档案、全部训练与餐食记录，并清空本机存储。此操作不可撤销。登录状态下会先清除服务端数据，再清本机；两步都成功才提示完成。
-      </p>
+      <p class="sub">删除档案、训练与饮食记录并清空本机存储，不可撤销。登录状态下会同时清除服务端数据。</p>
       <template v-if="!confirming">
         <BaseButton variant="danger" :icon="Trash2" :disabled="!hasData && !syncState.user" @click="confirming = true"
           >清除全部数据</BaseButton
@@ -655,7 +630,7 @@
 
       <div v-if="syncState.user" class="account-danger">
         <h3>删除账号</h3>
-        <p class="sub">永久删除正式/设备账号、服务端全部数据与本机缓存。删除后无法用同一账号再登录。</p>
+        <p class="sub">永久删除账号、服务端与本机数据，无法恢复。</p>
         <template v-if="!deleteConfirming">
           <BaseButton variant="danger" :icon="Trash2" @click="deleteConfirming = true">删除账号</BaseButton>
         </template>
@@ -671,8 +646,6 @@
         <p v-if="accountError" class="error" role="alert">{{ accountError }}</p>
       </div>
     </BaseCard>
-
-    <p class="foot">记录规则与报告口径见记录报告页底部的数据质量说明。</p>
 
     <footer v-if="SITE_INFO.icp.number" class="site-beian" aria-label="站点备案信息">
       <a :href="SITE_INFO.icp.href" target="_blank" rel="noopener noreferrer">{{ SITE_INFO.icp.number }}</a>
@@ -704,6 +677,11 @@ import { displayName } from '@/utils/time'
 import { disciplinesOf, goalSummary } from '@/services/profileRules'
 import { canUseLlm, isLlmReady, llmPreference, testLlmConfig, usingDefault } from '@/services/llm'
 import type { LlmConfig } from '@/services/llm'
+import {
+  ASSISTANT_PERSONA_MAX,
+  ASSISTANT_PERSONA_TEMPLATES,
+  type AssistantPersonaTemplate
+} from '@/services/assistantPersona'
 import {
   bindAccount,
   clearConflict,
@@ -925,6 +903,35 @@ async function runTest() {
   }
 }
 
+// ——— 助手性格 ———
+const personaTemplates = ASSISTANT_PERSONA_TEMPLATES
+const personaDraft = ref(store.assistantPersona)
+const personaDirty = computed(() => personaDraft.value.trim() !== store.assistantPersona)
+const personaBadge = computed(() => {
+  if (!store.assistantPersona) return '默认风格'
+  return personaTemplates.find(t => t.prompt === store.assistantPersona)?.name ?? '自定义'
+})
+
+function pickPersonaTemplate(template: AssistantPersonaTemplate) {
+  personaDraft.value = template.prompt
+}
+
+function savePersona() {
+  store.setAssistantPersona(personaDraft.value)
+  personaDraft.value = store.assistantPersona
+  store.showToast({
+    type: 'success',
+    title: store.assistantPersona ? '助手性格已保存' : '已恢复默认风格',
+    message: '下一轮助手对话起按新说话风格回复；操作与确认流程不变',
+    duration: 2600
+  })
+}
+
+function resetPersona() {
+  personaDraft.value = ''
+  savePersona()
+}
+
 const systemDark = ref(typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)').matches : false)
 
 const profileLine = computed(() => {
@@ -964,7 +971,7 @@ const sizeKb = computed(() => Math.max(1, Math.round(new Blob([JSON.stringify(pa
 
 function setPrivacy<K extends keyof PrivacySettings>(key: K, value: PrivacySettings[K]) {
   store.updatePrivacy({ [key]: value } as Partial<PrivacySettings>)
-  store.showToast({ type: 'success', title: '设置已保存', message: '只写在本机 localStorage', duration: 2000 })
+  store.showToast({ type: 'success', title: '设置已保存', duration: 1600 })
 }
 
 /**
@@ -989,7 +996,7 @@ const { settings: dietSettings, updateSettings: updateDietFeedbackSettings } = u
 
 function setDietFeedback<K extends 'enabled' | 'summaryTime'>(key: K, value: DietFeedbackSettings[K]) {
   updateDietFeedbackSettings({ [key]: value })
-  store.showToast({ type: 'success', title: '设置已保存', message: '只写在本机 localStorage', duration: 2000 })
+  store.showToast({ type: 'success', title: '设置已保存', duration: 1600 })
 }
 
 // ——— 语音播报（F19）———
@@ -1560,6 +1567,81 @@ async function wipe() {
 .field select:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+.field textarea {
+  width: 100%;
+  padding: 11px 13px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  font-size: 14px;
+  font-family: inherit;
+  line-height: 1.7;
+  color: var(--color-ink);
+  background: var(--surface-field);
+  resize: vertical;
+}
+.persona-templates {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 8px;
+  margin-top: 4px;
+}
+.persona-template {
+  display: grid;
+  gap: 3px;
+  padding: 10px 12px;
+  text-align: left;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-border);
+  background: var(--color-card);
+  font-family: inherit;
+  color: var(--color-text-secondary);
+  transition:
+    border-color var(--motion-fast),
+    background var(--motion-fast),
+    color var(--motion-fast);
+}
+.persona-template strong {
+  font-size: 13px;
+  color: var(--color-ink);
+}
+.persona-template small {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+.persona-template:hover {
+  border-color: var(--color-accent-line);
+}
+.persona-template.active {
+  border-color: var(--color-accent-line);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+.persona-template.active strong,
+.persona-template.active small {
+  color: var(--color-accent);
+}
+.persona-field {
+  position: relative;
+  margin-top: 14px;
+}
+.persona-field textarea {
+  margin-top: 7px;
+  padding-bottom: 26px;
+}
+.persona-count {
+  position: absolute;
+  right: 12px;
+  bottom: 9px;
+  font-family: var(--font-num);
+  font-size: 11px;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.persona-actions {
+  margin-top: 12px;
 }
 .speech-fields {
   align-items: end;

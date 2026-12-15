@@ -44,10 +44,7 @@
     </dl>
 
     <p v-if="trend.caveat" class="axis-note">{{ trend.caveat }}</p>
-    <p class="axis-note">
-      纵轴为每次分析命中的关注项条数，不是评分。条数减少可能来自动作改善，也可能来自拍摄质量或规则口径变化；
-      低置信度记录以空心点标出。不能据此判断损伤风险。
-    </p>
+    <p class="axis-note">纵轴为每次分析命中的关注项条数，不是评分；空心点为低置信度记录，不能据此判断损伤风险。</p>
   </BaseCard>
 </template>
 

@@ -76,7 +76,8 @@ Vue 3 + TypeScript 单页应用，同时提供 PWA 与 Capacitor Android 外壳�
 
 ### 两仪助手
 
-- 客户端编排的对话与主动提醒模块，详见 [assistant.md](assistant.md)。
+- 客户端编排的对话与主动提醒模块（领域受限的客户端 agent harness），详见 [assistant.md](assistant.md)。
+- 模型只按固定 JSON 协议输出白名单动作；上下文组装、校验、预览、用户确认后执行与持久化都由本地 harness 完成。
 - 修改一律先出预览、用户确认后写入；模型走同源 `/api/llm/*`，默认密钥只在服务端，自定义密钥只存本机。
 
 ### 设置、数据与可靠性

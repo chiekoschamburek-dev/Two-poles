@@ -109,11 +109,9 @@
                     : '正在本机识别食物…'
               }}
             </p>
-            <small v-if="processingStage === 'reading'">大图先在本机压缩，尚未发送给模型。</small>
-            <small v-else-if="mode === 'cloud'"
-              >照片只用于这一次识别，不保存；通常几秒到半分钟，最长等待 2 分钟，可随时取消。</small
-            >
-            <small v-else>首次需要加载约 6.9 MB 模型；照片不会上传。</small>
+            <small v-if="processingStage === 'reading'">正在本机压缩照片…</small>
+            <small v-else-if="mode === 'cloud'">照片只用于本次识别，不保存；可随时取消。</small>
+            <small v-else>首次需加载约 6.9 MB 模型，照片不会上传。</small>
             <button type="button" class="text-btn processing-cancel" @click="cancelProcessing">取消识别</button>
           </div>
 
@@ -169,8 +167,8 @@
                 <p class="fine">
                   {{
                     isManual
-                      ? '只填名称也能保存；份量留空时标为部分记录，系统不会替你觉得克数。'
-                      : `识别来源：${recognizedModel}。结果可能认错或漏认，低置信度项已标出；默认保存即可，想改再展开。`
+                      ? '只填名称也能保存；份量留空记为部分记录。'
+                      : `识别来源：${recognizedModel}。低置信度项已标出，可展开修改。`
                   }}
                 </p>
               </div>
@@ -270,8 +268,8 @@
             <label v-if="!isManual && prepared" class="save-photo">
               <input v-model="saveThumb" type="checkbox" />
               <span>
-                <b>在记录里显示这张照片（可点开看原图）</b>
-                <small>缩略图和原图只存本机；这个选择也会作为以后记录的默认，可在设置里修改。</small>
+                <b>在记录里显示这张照片</b>
+                <small>仅存本机，并作为以后记录的默认。</small>
               </span>
             </label>
 
@@ -294,10 +292,10 @@
               </p>
               <p v-if="showEnergyEstimate && modelEnergyTotal">
                 <strong>模型粗估</strong>
-                <span>{{ modelEnergyTotal }}（未与权威成分表核对，仅作区间参考）</span>
+                <span>{{ modelEnergyTotal }}（仅供参考）</span>
               </p>
               <p v-else-if="!showEnergyEstimate && !isManual && hasAnyNutrition" class="summary-note">
-                热量粗估默认关闭；开启后才会显示模型提供的营养区间，统计口径不变。
+                开启热量粗估后才会显示营养区间。
               </p>
             </div>
 
@@ -305,10 +303,9 @@
             <p class="fine">
               {{
                 saveThumb && !isManual
-                  ? '保存后本机保留识别结果、缩略图和原图；原图只在本机存储。'
+                  ? '保存后本机保留识别结果、缩略图和原图。'
                   : '保存后只保留识别结果，不保存照片。'
               }}
-              记录会出现在今天的列表里，刷新后仍在。
             </p>
           </template>
         </div>

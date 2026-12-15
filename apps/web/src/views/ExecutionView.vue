@@ -1156,8 +1156,7 @@ const demoHint = computed(() => {
 const camNote = computed(() => {
   if (cameraConnecting.value) return '连接中…'
   if (live.value) {
-    const where = pose.runsIn.value === 'main' ? ' · 推理回落主线程' : ''
-    return `${pose.fps.value} FPS · ${pose.delegate.value === 'GPU' ? 'GPU' : 'CPU'} 推理${where}`
+    return `${pose.fps.value} FPS`
   }
   if (camErrored.value) return '不可用'
   return '未开启'
@@ -1166,8 +1165,8 @@ const camNote = computed(() => {
 /** 一旦有派生测量数据落盘，就不能再宣称「完全不落盘」 */
 const privacyLine = computed(() =>
   store.privacy.saveMotionSeriesLocally
-    ? '画面只在本机做姿态推理，不上传。关节角度等测量数据会保存在本机（可在设置关闭），画面本身不落盘。'
-    : '画面只在本机做姿态推理，不上传、不落盘'
+    ? '画面只在本机处理，不上传；关节角度等测量数据保存在本机（可在设置关闭）。'
+    : '画面只在本机处理，不上传、不保存。'
 )
 
 const camHint = computed(() => {
@@ -1180,8 +1179,8 @@ const camHint = computed(() => {
     if (isTimeMode.value) return '识别：端侧关键点 · 计时课次不需要摄像头计数，画面仅供自查姿势'
     if (isStepsMode.value) return '识别：端侧关键点 · 计步由设备运动传感器负责，画面仅供自查姿势'
     const c = counter.value
-    if (!c) return '该动作暂无自动计数规则，请使用上方手动计数；摄像头画面仅供姿势自查'
-    return `端侧关键点计数（${jointLabel.value}）· 阈值 ${Math.round(c.lowThreshold.value)}° · ${c.calibratedNeutral.value !== null ? '已校准' : '未校准'} · 完成一个往返记一次`
+    if (!c) return '该动作暂不支持自动计数，请手动计数'
+    return `自动计数（${jointLabel.value}）· ${c.calibratedNeutral.value !== null ? '已校准' : '未校准'}`
   }
   return privacyLine.value
 })

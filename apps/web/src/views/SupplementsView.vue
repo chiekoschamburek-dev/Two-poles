@@ -235,7 +235,7 @@
       </div>
     </BaseDialog>
 
-    <p class="sup-note">提醒只保存在本机。补剂使用请遵循产品说明或专业人士建议。</p>
+    <p class="sup-note">补剂使用请遵循产品说明或专业人士建议。</p>
   </div>
 </template>
 

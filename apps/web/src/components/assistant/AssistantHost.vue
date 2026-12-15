@@ -778,6 +778,7 @@ async function send() {
       includeData: withRecords,
       history,
       question,
+      persona: store.assistantPersona,
       photo: attached?.url,
       signal: controller.signal
     })

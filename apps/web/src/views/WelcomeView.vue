@@ -484,9 +484,7 @@
               <GymList v-model="draft.gymRecords" />
             </details>
 
-            <p class="confirm-note">
-              点击「开启运动计划」后，档案会立即保存并生成本周计划；之后可在档案页修改，也可在这里先补充 PB 或极限数据。
-            </p>
+            <p class="confirm-note">点「开启运动计划」后保存档案并生成本周计划，之后可在档案页修改。</p>
           </div>
 
           <p v-if="error || stepError" class="step-error" role="alert">{{ error || stepError }}</p>
@@ -509,7 +507,7 @@
           </footer>
         </BaseCard>
 
-        <p class="w-foot">资料只用于生成安排与提醒，不做医疗诊断。随时可以在「档案」里修改。</p>
+        <p class="w-foot">资料只用于生成计划与提醒，随时可在「档案」里修改。</p>
       </section>
     </main>
   </div>

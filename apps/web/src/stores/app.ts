@@ -52,6 +52,7 @@ import {
 import type { LlmConfig, LlmDefaultStatus, PlanDraft, PlanDraftState, PlanSourceInput } from '@/services/llm'
 import { weekDates, weekStart } from '@/services/weekRules'
 import { WELLNESS_DISMISS_KEY } from '@/services/wellnessCards'
+import { normalizeAssistantPersona } from '@/services/assistantPersona'
 import { toISODate } from '@/utils/time'
 import {
   clearStoredState,
@@ -125,6 +126,8 @@ export const useAppStore = defineStore('app', () => {
   const themePref = ref<ThemePreference>('system')
   /** 计划页标记完成后的整行显示方式；只影响展示，不写进计划数据 */
   const planCompletionStyle = ref<PlanCompletionStyle>('highlight')
+  /** 助手说话风格提示词；空串 = 默认风格，只存本机，不进同步与导出 */
+  const assistantPersona = ref('')
   const darkMedia = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null
   /** 每周一份当前计划（含版本）；被替换掉的旧版本进 planHistory，永不静默覆盖 */
   const allPlans = ref<Plan[]>([])
@@ -171,6 +174,12 @@ export const useAppStore = defineStore('app', () => {
     persistState()
   }
 
+  /** 自定义助手性格：清洗后落盘；下一轮助手对话立即按新风格生效 */
+  function setAssistantPersona(text: string) {
+    assistantPersona.value = normalizeAssistantPersona(text)
+    persistState()
+  }
+
   /**
    * Initialize app from localStorage
    */
@@ -207,6 +216,7 @@ export const useAppStore = defineStore('app', () => {
     if (Array.isArray(data.collapsed)) collapsedCards.value = data.collapsed
     if (data.theme === 'light' || data.theme === 'dark' || data.theme === 'system') themePref.value = data.theme
     planCompletionStyle.value = data.planCompletionStyle === 'strike' ? 'strike' : 'highlight'
+    assistantPersona.value = normalizeAssistantPersona(data.assistantPersona)
     applyTheme()
     if (Array.isArray(data.plans)) allPlans.value = data.plans
     if (Array.isArray(data.planHistory)) allPlanHistory.value = data.planHistory
@@ -254,6 +264,7 @@ export const useAppStore = defineStore('app', () => {
       collapsed: collapsedCards.value,
       theme: themePref.value,
       planCompletionStyle: planCompletionStyle.value,
+      assistantPersona: assistantPersona.value,
       onboardingCompleted: onboardingCompleted.value,
       plans: allPlans.value,
       planHistory: allPlanHistory.value,
@@ -2302,6 +2313,7 @@ export const useAppStore = defineStore('app', () => {
     collapsedCards.value = []
     themePref.value = 'system'
     planCompletionStyle.value = 'highlight'
+    assistantPersona.value = ''
     onboardingCompleted.value = false
     unitGrams.value = {}
     adjustmentResolutions.value = {}
@@ -2347,6 +2359,7 @@ export const useAppStore = defineStore('app', () => {
     collapsedCards,
     themePref,
     planCompletionStyle,
+    assistantPersona,
     plans,
     planHistory,
     unitGrams,
@@ -2396,6 +2409,7 @@ export const useAppStore = defineStore('app', () => {
     queueAnalysisSync,
     setTheme,
     setPlanCompletionStyle,
+    setAssistantPersona,
     applyTheme,
     ensureWeekPlan,
     weekPlan,

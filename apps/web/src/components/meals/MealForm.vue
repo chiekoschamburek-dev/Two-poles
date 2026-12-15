@@ -74,7 +74,7 @@
             记住 1{{ row.portionUnit }}={{ convOf(row).pending }} g
           </button>
           <button v-else-if="convOf(row).state === 'own'" type="button" class="conv-act" @click="forgetPer(row)">
-            撤销本机口径
+            撤销换算
           </button>
         </span>
       </div>
@@ -98,7 +98,7 @@
     <div class="m-search">
       <button type="button" class="panel-toggle" :aria-expanded="searchOpen" @click="searchOpen = !searchOpen">
         <Search :size="15" />
-        <span>{{ searchOpen ? '收起目录搜索' : `在内置目录里搜（${foodTable.length} 条，未与权威成分表核对）` }}</span>
+        <span>{{ searchOpen ? '收起目录搜索' : `在内置目录里搜（${foodTable.length} 条）` }}</span>
         <ChevronDown :size="14" :class="{ flip: searchOpen }" />
       </button>
       <div v-if="searchOpen" class="search-panel">
@@ -143,10 +143,7 @@
       开了热量粗估，但目前没有可估的条目：需要食物在内置参考表里、份量已填，且不是混合菜。
     </p>
 
-    <p class="tip">
-      份量可以留空——留空会记为"部分记录"，我们不会替你猜克数。常吃点一下填一行；改"1
-      碗=几克"只影响这一行，点"记住"才留在本机。按回车直接保存。
-    </p>
+    <p class="tip">份量可留空，留空记为“部分记录”；改「1 碗=几克」点「记住」可复用。按回车保存。</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
 
     <div class="form-actions">
@@ -325,7 +322,7 @@ function convOf(row: Row): Conv {
   }
 }
 
-const STATE_LABEL = { own: '本机口径', pending: '本行临时改的，还没记住', demo: '演示假设' } as const
+const STATE_LABEL = { own: '已记住的换算', pending: '临时换算（未记住）', demo: '默认换算' } as const
 
 /** 改的是"1 单位=几克"：先只影响这一行，点"记住"才落本机 */
 function onPer(row: Row, event: Event) {
@@ -356,8 +353,8 @@ function forgetPer(row: Row) {
   row.perOverride = undefined
   store.showToast({
     type: 'info',
-    title: `已撤销 ${c.food} 的本机口径`,
-    message: `1${c.unit} 退回演示假设`,
+    title: `已撤销 ${c.food} 的换算`,
+    message: `1${c.unit} 恢复默认换算`,
     duration: 2500
   })
 }
@@ -436,9 +433,9 @@ const unitBasisNote = computed(() => {
   const f = formEstimate.value
   if (!f) return ''
   const parts: string[] = []
-  if (f.own) parts.push(`${f.own} 项按本机口径`)
-  if (f.pending) parts.push(`${f.pending} 项本行临时改过（未记住）`)
-  if (f.demo) parts.push(`${f.demo} 项按演示假设`)
+  if (f.own) parts.push(`${f.own} 项按记住的换算`)
+  if (f.pending) parts.push(`${f.pending} 项临时改过（未记住）`)
+  if (f.demo) parts.push(`${f.demo} 项按默认换算`)
   if (f.asGrams) parts.push(`${f.asGrams} 项直接记的克数`)
   return parts.join('、')
 })
@@ -457,7 +454,7 @@ function submit() {
   }
   /** 落库的估算只认已记住的口径；有行还挂着临时口径就保存，界面显示的数与存下的数会分叉 */
   if (items.value.some(i => convOf(i).pending !== null)) {
-    error.value = '有条目的"1 单位=几克"改过但还没点"记住"。先记住这个换算，或点"撤销本机口径"退回演示假设，再保存。'
+    error.value = '有换算改过但还没点「记住」，请先记住或撤销后再保存。'
     return
   }
   error.value = ''

@@ -6,8 +6,8 @@
       title="动作库"
       :subtitle="
         coverage.covered === coverage.total
-          ? `${coverage.total} 个动作都配了教学视频。视频来自 B 站等外部平台，点开会在新页面播放。`
-          : `${coverage.total} 个动作，其中 ${coverage.covered} 个挂了教学视频；其余的给平台搜索出口。视频点开会在新页面播放。`
+          ? `${coverage.total} 个动作都配了教学视频。`
+          : `${coverage.total} 个动作中有 ${coverage.covered} 个配了教学视频，其余可跳转平台搜索。`
       "
     >
       <!-- 动作库不占导航位：有来路就回上一页，直接打开时回跟练开始页 -->
@@ -100,10 +100,7 @@
       <button type="button" class="chip active" @click="reset">清空筛选</button>
     </div>
 
-    <p class="foot">
-      视频是第三方平台的内容，本产品不保证其可用性与质量，也不据此给出姿势结论。清单条目只核对了原标题 / 时长 / 分P / UP
-      主，没有逐条播放验证内容；播放前请自行判断是否适合自己。链接失效时清单需要人工更换，当前没有自动检测。
-    </p>
+    <p class="foot">视频来自第三方平台，内容与可用性以平台为准，请自行判断是否适合自己。</p>
 
     <!-- 页面很长，滚到底也能直接回去，不用再去找左侧导航 -->
     <div class="foot-back">

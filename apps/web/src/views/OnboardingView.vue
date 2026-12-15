@@ -338,7 +338,7 @@
       </div>
     </form>
 
-    <p class="privacy">档案默认保存在本机。登录并启用同步后，档案会同步至账号。</p>
+    <p class="privacy">档案默认保存在本机，登录后可同步到账号。</p>
   </div>
 </template>
 

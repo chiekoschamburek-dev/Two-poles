@@ -217,26 +217,6 @@
       </BaseCard>
     </div>
 
-    <BaseCard v-if="timeline.length" class="timeline">
-      <div class="card-head">
-        <div>
-          <h2>
-            训练日用餐时间线 <em v-if="timeline.length">{{ timeline.length }} 个事件</em>
-          </h2>
-        </div>
-      </div>
-      <ul class="tl">
-        <li v-for="e in timeline" :key="e.key" :class="e.kind">
-          <span class="tl-time">{{ e.time }}</span>
-          <span class="tl-dot" aria-hidden="true"></span>
-          <span class="tl-body">
-            <strong>{{ e.title }}</strong>
-            <small>{{ e.detail }}</small>
-          </span>
-        </li>
-      </ul>
-    </BaseCard>
-
     <FoodCaptureDialog
       :open="captureOpen"
       :date="date"
@@ -347,37 +327,6 @@ const recognitionLabel = computed(() => {
   }
   const model = usingDefault(store.llmConfig) ? store.llmDefault.model : store.llmConfig.model
   return `AI 识别 · ${model || '已配置'}`
-})
-
-const timeline = computed(() => {
-  const completenessText = (c: Meal['completeness']) =>
-    c === 'complete' ? '完整记录' : c === 'partial' ? '部分记录' : '未记完整'
-  const rows = [
-    ...records.value.map(m => ({
-      key: `meal-${m.id}`,
-      kind: 'meal' as const,
-      time: m.time,
-      title: mealTypeLabel(m.mealType),
-      detail: `${m.items.map(i => i.foodName).join('、') || '没有条目'} · ${completenessText(m.completeness)}`
-    })),
-    ...store.sessions
-      .filter(s => s.date === date.value)
-      .map(s => ({
-        key: `train-${s.id}`,
-        kind: 'train' as const,
-        time: s.createdAt.slice(11, 16),
-        title: `${s.exerciseName}（训练记录）`,
-        detail: [
-          `${s.actualDuration ?? '—'} min`,
-          s.actualDistance ? `${(s.actualDistance / 1000).toFixed(1)} km` : '',
-          s.rpe === null ? 'RPE 未记录' : `RPE ${s.rpe}`,
-          s.cameraUsed ? '摄像头计数' : '手工记录'
-        ]
-          .filter(Boolean)
-          .join(' · ')
-      }))
-  ]
-  return rows.sort((a, b) => a.time.localeCompare(b.time))
 })
 
 // ——— 拍照入口 ———
@@ -1352,66 +1301,6 @@ function onEditSave(meal: Meal, value: { time: string; items: MealDraft[] }) {
   font-size: 11px;
   color: var(--color-text-muted);
 }
-/* ——— 时间线与说明 ——— */
-.timeline {
-  margin-top: 14px;
-}
-.tl {
-  list-style: none;
-  margin: 12px 0 0;
-  padding: 0 18px 16px;
-  display: grid;
-  gap: 2px;
-}
-.tl li {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 10px 0;
-  border-bottom: 1px dashed var(--color-divider);
-}
-.tl li:last-child {
-  border-bottom: 0;
-}
-.tl-time {
-  font-family: var(--font-num);
-  font-size: 12px;
-  color: var(--color-text-muted);
-  font-variant-numeric: tabular-nums;
-  min-width: 44px;
-}
-.tl-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  margin-top: 5px;
-  flex: none;
-}
-.tl li.meal .tl-dot {
-  background: var(--color-accent);
-}
-.tl li.train .tl-dot {
-  background: transparent;
-  box-shadow: inset 0 0 0 2px var(--color-accent-strong);
-}
-.tl-body {
-  flex: 1;
-}
-.tl-body strong,
-.tl-body small {
-  display: block;
-}
-.tl-body strong {
-  font-size: 14px;
-  color: var(--color-ink);
-}
-.tl-body small {
-  font-size: 12px;
-  color: var(--color-text-muted);
-  margin-top: 3px;
-  line-height: 1.6;
-}
-
 @media (max-width: 1099px) {
   .coverage-band {
     grid-template-columns: 1fr;
@@ -1491,9 +1380,6 @@ function onEditSave(meal: Meal, value: { time: string; items: MealDraft[] }) {
   .cov-list {
     grid-template-columns: 1fr 1fr;
     gap: 7px 12px;
-  }
-  .tl {
-    padding: 10px 14px 14px;
   }
 }
 </style>

@@ -53,9 +53,9 @@ const missingOriginal = ref(false)
 const loading = ref(false)
 const caption = computed(() => {
   if (loading.value) return '正在读取…'
-  if (isOriginal.value) return '本机原图 · 仅存于这台设备'
+  if (isOriginal.value) return '本机原图'
   if (missingOriginal.value) return '原图不在这台设备，显示缩略图'
-  return '本机缩略图（原图未保存）'
+  return '缩略图'
 })
 let objectUrl = ''
 let loadSeq = 0

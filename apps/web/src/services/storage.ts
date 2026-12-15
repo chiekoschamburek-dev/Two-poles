@@ -23,6 +23,8 @@ export interface StoredState {
   collapsed?: string[]
   theme?: ThemePreference
   planCompletionStyle?: PlanCompletionStyle
+  /** 两仪助手的自定义说话风格提示词；只存本机，不放进行为数据或同步 */
+  assistantPersona?: string
   /** 首次使用引导是否已完成；放在已有 meta key 里，不新建存储 key */
   onboardingCompleted?: boolean
   plans?: Plan[]
@@ -246,6 +248,7 @@ export function loadStoredState(): StoredState {
       collapsed: Array.isArray(meta.collapsed) ? (meta.collapsed as string[]) : [],
       theme: meta.theme === 'light' || meta.theme === 'dark' || meta.theme === 'system' ? meta.theme : 'system',
       planCompletionStyle: meta.planCompletionStyle === 'strike' ? 'strike' : 'highlight',
+      assistantPersona: typeof meta.assistantPersona === 'string' ? meta.assistantPersona : '',
       onboardingCompleted: typeof meta.onboardingCompleted === 'boolean' ? meta.onboardingCompleted : undefined,
       profile,
       sessions: readJson<TrainingSession[]>(KEYS.sessions, []),
@@ -274,10 +277,18 @@ export function saveStoredState(state: StoredState, options: { removeLegacy?: bo
       : typeof previousMeta.onboardingCompleted === 'boolean'
         ? previousMeta.onboardingCompleted
         : undefined
+  // 同完成标记：局部状态写入没带性格字段时保留 meta 里已有内容，避免误清空
+  const assistantPersona =
+    typeof state.assistantPersona === 'string'
+      ? state.assistantPersona
+      : typeof previousMeta.assistantPersona === 'string'
+        ? previousMeta.assistantPersona
+        : ''
   const meta = {
     collapsed: state.collapsed ?? [],
     theme: state.theme ?? 'system',
     planCompletionStyle: state.planCompletionStyle === 'strike' ? 'strike' : 'highlight',
+    ...(assistantPersona ? { assistantPersona } : {}),
     ...(onboardingCompleted === undefined ? {} : { onboardingCompleted })
   }
   const writes: [string, unknown][] = [

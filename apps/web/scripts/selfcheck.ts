@@ -64,6 +64,12 @@ import {
   resolveCancelIntent,
   type AssistantContext
 } from '@/services/assistant'
+import {
+  ASSISTANT_PERSONA_MAX,
+  ASSISTANT_PERSONA_TEMPLATES,
+  buildAssistantPersonaBlock,
+  normalizeAssistantPersona
+} from '@/services/assistantPersona'
 import { collectProactiveFindings, composeProactiveMessage } from '@/services/assistantProactive'
 import {
   clearAssistantChat,
@@ -937,6 +943,17 @@ ok(
   store.planCompletionStyle === 'strike' &&
     JSON.parse(mem.get(STORAGE_KEYS.meta) || '{}').planCompletionStyle === 'strike'
 )
+store.setAssistantPersona('  像一起运动的好朋友，语气轻快。  ')
+ok(
+  '助手性格偏好落盘并清洗首尾空白',
+  store.assistantPersona === '像一起运动的好朋友，语气轻快。' &&
+    JSON.parse(mem.get(STORAGE_KEYS.meta) || '{}').assistantPersona === '像一起运动的好朋友，语气轻快。' &&
+    loadStoredState().assistantPersona === '像一起运动的好朋友，语气轻快。'
+)
+saveStoredState({})
+ok('局部状态写入不会抹掉助手性格', loadStoredState().assistantPersona === '像一起运动的好朋友，语气轻快。')
+store.setAssistantPersona('')
+ok('清空助手性格写回空串即恢复默认', store.assistantPersona === '' && loadStoredState().assistantPersona === '')
 
 ok(
   '计划不再带模式字段',
@@ -7274,6 +7291,49 @@ console.log('\n两仪助手 · 资料范围与修改预览')
     )
   } finally {
     globalThis.fetch = originalFetch
+  }
+
+  // 助手性格：模板非空、超长截断、风格段注入 system 且声明不得覆盖输出格式与安全规则
+  ok(
+    '助手性格模板包含默认与多套可用风格',
+    ASSISTANT_PERSONA_TEMPLATES.length >= 4 &&
+      ASSISTANT_PERSONA_TEMPLATES.some(t => t.prompt === '') &&
+      ASSISTANT_PERSONA_TEMPLATES.every(t => t.name && t.tagline && t.prompt.length <= ASSISTANT_PERSONA_MAX)
+  )
+  ok(
+    '助手性格超长按上限截断',
+    normalizeAssistantPersona('啊'.repeat(ASSISTANT_PERSONA_MAX + 50)).length === ASSISTANT_PERSONA_MAX
+  )
+  const personaBlock = buildAssistantPersonaBlock('说话像老朋友')
+  ok(
+    '助手性格段声明只影响措辞且不改变规则',
+    personaBlock.includes('说话像老朋友') && personaBlock.includes('JSON 输出格式') && personaBlock.includes('安全规则')
+  )
+  ok('空性格不追加风格段', buildAssistantPersonaBlock('   ') === '')
+  const originalFetchPersona = globalThis.fetch
+  let personaBody = ''
+  try {
+    globalThis.fetch = async (_input, init) => {
+      personaBody = String(init?.body)
+      return Response.json({ text: JSON.stringify({ message: '走，今天先轻松走两圈吧。' }) })
+    }
+    const styled = await askAssistant({
+      config: { baseUrl: '', apiKey: '', model: '' },
+      context,
+      includeData: true,
+      history: [],
+      question: '今天练什么？',
+      persona: '用老朋友的口吻回复',
+      signal: new AbortController().signal
+    })
+    ok(
+      '助手性格注入 system 提示词且不影响结构化答复',
+      personaBody.includes('用老朋友的口吻回复') &&
+        personaBody.includes('用户设定的说话风格') &&
+        styled.message.includes('走，')
+    )
+  } finally {
+    globalThis.fetch = originalFetchPersona
   }
 
   const nextWeekPlan: Plan = {
