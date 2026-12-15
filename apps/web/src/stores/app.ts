@@ -1656,6 +1656,63 @@ export const useAppStore = defineStore('app', () => {
   }
 
   /**
+   * 批量修改同一份计划：按基准版本一次性应用多项改字段/删除/新增，只生成一个新版本。
+   * 任一目标已变化、不存在或已完成的普通修改则整体失败，不产生部分写入。
+   * 助手一次移动/调整多个计划项走这里，避免逐项确认导致版本递增后后续项过期。
+   */
+  function applyPlanBatch(
+    planId: string,
+    baseVersion: number,
+    edits: {
+      changes?: readonly PlanChange[]
+      removals?: readonly string[]
+      additions?: readonly { date: string; exerciseName: string; minutes: number; note?: string }[]
+    },
+    reason: string
+  ): Plan | null {
+    const plan = allPlans.value.find(p => p.id === planId)
+    if (!plan || plan.version !== baseVersion) return null
+    const patches = new Map<string, Partial<PlanItem>>()
+    for (const change of edits.changes ?? []) {
+      if (!change || change.type !== 'changed') return null
+      if (!change.newValue || !Object.keys(change.newValue).length) return null
+      const item = plan.items.find(row => row.id === change.itemId)
+      if (!item || patches.has(item.id)) return null
+      const patchKeys = Object.keys(change.newValue)
+      // 已完成项只能切换完成状态，其他字段不允许改
+      if (item.completed && patchKeys.some(key => key !== 'completed')) return null
+      patches.set(item.id, change.newValue)
+    }
+    const removalIds = new Set(edits.removals ?? [])
+    for (const id of removalIds) {
+      const item = plan.items.find(row => row.id === id)
+      if (!item || item.completed || patches.has(id)) return null
+    }
+    const additions = edits.additions ?? []
+    const stamp = Date.now().toString(36)
+    const nextItems: PlanItem[] = plan.items
+      .filter(item => !removalIds.has(item.id))
+      .map(item => {
+        const patch = patches.get(item.id)
+        return patch ? { ...item, ...patch } : item
+      })
+    additions.forEach((add, index) => {
+      nextItems.push({
+        id: `${add.date}-${add.exerciseName}-m${stamp}${index ? `-${index}` : ''}`,
+        planId,
+        date: add.date,
+        exerciseName: add.exerciseName,
+        type: '其他',
+        plannedDuration: add.minutes,
+        note: add.note ?? '手工录入，不参与自动推荐',
+        completed: false
+      })
+    })
+    if (!patches.size && !removalIds.size && !additions.length) return null
+    return bumpVersion(plan, nextItems, reason)
+  }
+
+  /**
    * 取消未完成的计划项：已完成项保留，作为当天实际发生的记录。
    * 生成新版本并走 plan.create 全量同步，服务端也能看到条目被删除。
    */
@@ -2366,6 +2423,7 @@ export const useAppStore = defineStore('app', () => {
     markItemCompleted,
     addManualItem,
     removePlanItems,
+    applyPlanBatch,
     clearAllData
   }
 })

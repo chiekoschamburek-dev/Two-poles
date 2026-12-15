@@ -13,6 +13,7 @@ import type {
   FoodCategory,
   MealItem,
   MealType,
+  PlanChange,
   PlanCompletionStyle,
   PlanItem,
   PrivacySettings,
@@ -62,6 +63,7 @@ type AssistantStore = Pick<
   | 'markItemCompleted'
   | 'addManualItem'
   | 'removePlanItems'
+  | 'applyPlanBatch'
   | 'addMeal'
   | 'updateMeal'
   | 'updateMealType'
@@ -409,7 +411,7 @@ export const ASSISTANT_CAPABILITIES: { title: string; items: string[] }[] = [
     items: [
       '档案：目标、时长、器材、场地、限制、年龄、身高体重、经验、专项、周期、比赛目标',
       '生成周计划，调日期/时长/组数/次数/距离/保持时间，取消某天或某一项',
-      '接受或暂不调整计划页的待确认建议'
+      '同一份计划的多项调整可一次确认；接受或暂不调整计划页的待确认建议'
     ]
   },
   {
@@ -1291,6 +1293,136 @@ export function prepareAssistantChange(context: AssistantContext, value: unknown
   }
 }
 
+interface PlanBatchEdit {
+  planId: string
+  baseVersion: number
+  changes: PlanChange[]
+  removals: string[]
+  additions: { date: string; exerciseName: string; minutes: number }[]
+  labels: string[]
+}
+
+/**
+ * 把同一份计划、同一基准版本的多项 `plan_item` / `remove_item` 合并成一次原子修改。
+ * 单项校验口径与 prepareAssistantChange 保持一致；只要有一项目标过期或非法就整批返回 null。
+ */
+function collectPlanBatchEdit(context: AssistantContext, rawActions: readonly unknown[]): PlanBatchEdit | null {
+  if (rawActions.length < 2) return null
+  const { store, owner } = context
+  const planId = text(record(rawActions[0])?.planId, 180)
+  const baseVersion = integer(record(rawActions[0])?.version, 1, 1_000_000)
+  if (!planId || !baseVersion) return null
+  const plan = store.plans.find(row => row.id === planId && owns(owner, row))
+  if (!plan || plan.version !== baseVersion) return null
+
+  const edits: PlanBatchEdit = { planId, baseVersion, changes: [], removals: [], additions: [], labels: [] }
+  const touched = new Set<string>()
+  for (const raw of rawActions) {
+    const action = record(raw)
+    if (!action) return null
+    const type = action.type
+    if (type !== 'plan_item' && type !== 'remove_item') return null
+    if (text(action.planId, 180) !== planId || integer(action.version, 1, 1_000_000) !== baseVersion) return null
+    const id = text(action.id, 180)
+
+    if (type === 'remove_item') {
+      const item = plan.items.find(row => row.id === id)
+      if (!item || item.completed || touched.has(item.id)) return null
+      touched.add(item.id)
+      edits.removals.push(item.id)
+      edits.labels.push(`取消 ${item.date} 的${item.exerciseName}`)
+      continue
+    }
+
+    const item = id ? plan.items.find(row => row.id === id) : undefined
+    if (id && !item) return null
+    const day = action.date == null ? (item?.date ?? null) : date(action.date)
+    const minutes = action.minutes == null ? null : integer(action.minutes, 1, TIME_RANGE.max)
+    const sets = action.sets == null ? null : integer(action.sets, 1, 20)
+    const reps = action.reps == null ? null : integer(action.reps, 0, 200)
+    const distance = action.distance == null ? null : integer(action.distance, 1, 100_000)
+    const holdSeconds = action.holdSeconds == null ? null : integer(action.holdSeconds, 1, 3600)
+    if (
+      !day ||
+      day < plan.weekStartDate ||
+      day > plan.weekEndDate ||
+      (action.minutes != null && minutes === null) ||
+      (action.sets != null && sets === null) ||
+      (action.reps != null && reps === null) ||
+      (action.distance != null && distance === null) ||
+      (action.holdSeconds != null && holdSeconds === null)
+    )
+      return null
+
+    if (!id && minutes !== null) {
+      const exerciseName = text(action.exercise, 60)
+      if (!exerciseName) return null
+      edits.additions.push({ date: day, exerciseName, minutes })
+      edits.labels.push(`${day} 新增${exerciseName} ${minutes} 分钟`)
+      continue
+    }
+    if (!item || touched.has(item.id)) return null
+
+    const onlyCompleted =
+      typeof action.completed === 'boolean' &&
+      action.date == null &&
+      action.minutes == null &&
+      action.sets == null &&
+      action.reps == null &&
+      action.distance == null &&
+      action.holdSeconds == null
+    if (onlyCompleted) {
+      if (action.completed === item.completed) return null
+      touched.add(item.id)
+      edits.changes.push({
+        itemId: item.id,
+        type: 'changed',
+        oldValue: { ...item },
+        newValue: { completed: action.completed as boolean }
+      })
+      edits.labels.push(`将 ${item.date} 的${item.exerciseName}标记为${action.completed ? '已完成' : '未完成'}`)
+      continue
+    }
+    if (item.completed) return null
+
+    const patch: Partial<PlanItem> = {}
+    if (day !== item.date) patch.date = day
+    if (minutes !== null && minutes !== item.plannedDuration) patch.plannedDuration = minutes
+    if (sets !== null && sets !== item.plannedSets) patch.plannedSets = sets
+    if (reps !== null && reps !== item.plannedReps) patch.plannedReps = reps
+    if (distance !== null && distance !== item.plannedDistance) patch.plannedDistance = distance
+    if (holdSeconds !== null && holdSeconds !== item.plannedHoldSeconds) patch.plannedHoldSeconds = holdSeconds
+    if (!Object.keys(patch).length) return null
+    const parts: string[] = []
+    if (patch.date !== undefined) parts.push(`日期改为 ${patch.date}`)
+    if (patch.plannedDuration !== undefined) parts.push(`${patch.plannedDuration} 分钟`)
+    if (patch.plannedSets !== undefined) parts.push(`${patch.plannedSets} 组`)
+    if (patch.plannedReps !== undefined) parts.push(`${patch.plannedReps} 次`)
+    if (patch.plannedDistance !== undefined) parts.push(`${patch.plannedDistance} 米`)
+    if (patch.plannedHoldSeconds !== undefined) parts.push(`保持 ${patch.plannedHoldSeconds} 秒`)
+    touched.add(item.id)
+    edits.changes.push({ itemId: item.id, type: 'changed', oldValue: { ...item }, newValue: patch })
+    edits.labels.push(`调整 ${item.date} 的${item.exerciseName}：${parts.join('，')}`)
+  }
+  if (edits.labels.length < 2) return null
+  return edits
+}
+
+function preparePlanBatchChange(context: AssistantContext, rawActions: readonly unknown[]): ProposedChange | null {
+  const edit = collectPlanBatchEdit(context, rawActions)
+  if (!edit) return null
+  return {
+    label: `共 ${edit.labels.length} 项计划修改：${edit.labels.join('；')}`,
+    apply: () =>
+      !!context.store.applyPlanBatch(
+        edit.planId,
+        edit.baseVersion,
+        { changes: edit.changes, removals: edit.removals, additions: edit.additions },
+        '两仪助手批量调整'
+      )
+  }
+}
+
 const CANCEL_WORDS = /(取消|不练|别练|停掉|删掉|删了)/
 const CANCEL_NEGATIONS = /(不取消|别取消|不要取消|不用取消|先别取消)/
 const CANCEL_OBJECT = /(计划|训练|安排|项目|练习|不练|别练|休息)/
@@ -1388,7 +1520,7 @@ const SYSTEM = [
   'analysis: 删除一条动作分析记录 {type:"analysis",op:"delete",id}（见 motion 里的 id）。',
   'open: {type:"open",target:"home|movement|nutrition|supplements|plan|meals|report|analysis|library|settings|onboarding|execution",section?:仅 settings 用 "account|model|privacy|diet|speech|theme|completion|help|install|data|danger"}；只用于打开页面或定位到设置区块。',
   '导出/导入备份、清除全部数据、删除账号、登录同步、安装或更新 App、修改模型密钥：不要声称已完成，也不要尝试直接执行；用 open 打开 settings 对应 section（data/danger/account/install/model），让用户自己点。',
-  '同一份计划的多项改动不要合并进 actions（计划版本会变，后续项会失效）；请一次只改一项，或分轮处理。'
+  '同一份计划的多项改动（改日期、时长、组数、次数、距离、保持时间，或新增/删除条目）请放进同一个 actions 数组，各项使用相同的 planId 与 version（仍最多 5 项）；系统会合并成一次确认并只生成一个新版本，不要分轮逐项修改。不同计划之间或与其它类型动作混用时分轮处理。'
 ].join('\n')
 
 /** 把一轮里的多项修改合成一次「应用」：全部成功才算成功 */
@@ -1480,15 +1612,37 @@ export async function askAssistant(options: {
     }
     let change: ProposedChange | null = null
     if (rawActions.length && !invalidChange) {
-      const prepared: ProposedChange[] = []
-      for (const rawAction of rawActions) {
-        const item = prepareAssistantChange(context, rawAction)
-        if (item) prepared.push(item)
-        else invalidChange = true
-      }
-      // 一项不合法就整批拒绝，避免只执行用户请求的一部分
-      if (!invalidChange && prepared.length) {
-        change = prepared.length === 1 ? prepared[0] : combineChanges(prepared)
+      const planActions = rawActions
+        .map(action => record(action))
+        .filter(action => action && (action.type === 'plan_item' || action.type === 'remove_item'))
+      const firstPlan = planActions[0]
+      const samePlanBatch =
+        !!firstPlan &&
+        planActions.length > 1 &&
+        planActions.every(
+          action =>
+            action &&
+            text(action.planId, 180) === text(firstPlan.planId, 180) &&
+            integer(action.version, 1, 1_000_000) === integer(firstPlan.version, 1, 1_000_000)
+        )
+      if (samePlanBatch) {
+        // 同一份计划的多项修改必须一次原子应用；混入其他类型动作或任一目标失效都整批拒绝
+        if (planActions.length !== rawActions.length) invalidChange = true
+        else {
+          change = preparePlanBatchChange(context, rawActions)
+          if (!change) invalidChange = true
+        }
+      } else {
+        const prepared: ProposedChange[] = []
+        for (const rawAction of rawActions) {
+          const item = prepareAssistantChange(context, rawAction)
+          if (item) prepared.push(item)
+          else invalidChange = true
+        }
+        // 一项不合法就整批拒绝，避免只执行用户请求的一部分
+        if (!invalidChange && prepared.length) {
+          change = prepared.length === 1 ? prepared[0] : combineChanges(prepared)
+        }
       }
     }
     // 模型只回“已取消”却没带 action 时，按明确的取消日期在本地补一张预览

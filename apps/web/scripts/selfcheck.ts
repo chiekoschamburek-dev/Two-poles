@@ -919,6 +919,45 @@ ok(
   !mem.has('twopoles_state') && mem.has('twopoles.v1.sessions') && mem.has('twopoles.v1.meals')
 )
 
+{
+  const batchOpen = plan.items.filter(i => !i.completed && i.id !== firstItem.id).slice(0, 2)
+  const targetDay = toISODate(iso(5))
+  const batchBefore = plan.version
+  const batchUpdated = store.applyPlanBatch(
+    plan.id,
+    batchBefore,
+    {
+      changes: batchOpen.map(i => ({ itemId: i.id, type: 'changed' as const, newValue: { date: targetDay } })),
+      additions: [{ date: targetDay, exerciseName: '批量新增动作', minutes: 15 }]
+    },
+    '测试批量计划调整'
+  )
+  ok(
+    '批量修改同一份计划只生成一个新版本',
+    !!batchUpdated &&
+      batchUpdated.version === batchBefore + 1 &&
+      batchOpen.length === 2 &&
+      batchOpen.every(i => batchUpdated.items.find(row => row.id === i.id)?.date === targetDay) &&
+      batchUpdated.items.some(row => row.exerciseName === '批量新增动作')
+  )
+  ok(
+    '批量修改拒绝完成项、旧版本与空操作',
+    store.applyPlanBatch(
+      plan.id,
+      plan.version,
+      { changes: [{ itemId: firstItem.id, type: 'changed', newValue: { date: targetDay } }] },
+      '测试'
+    ) === null &&
+      store.applyPlanBatch(
+        plan.id,
+        batchBefore,
+        { changes: batchOpen.map(i => ({ itemId: i.id, type: 'changed' as const, newValue: { date: targetDay } })) },
+        '测试旧版本'
+      ) === null &&
+      store.applyPlanBatch(plan.id, plan.version, {}, '测试空操作') === null
+  )
+}
+
 store.clearAllData()
 ok(
   '清除数据连带计划与历史',
@@ -8010,6 +8049,112 @@ console.log('\n两仪助手 · 设置、档案、计划与分析的修改')
       completePreview.apply() &&
       biMarked[biMarked.length - 1]?.completed === true
   )
+
+  // 同一份计划的多项修改：一次确认、原子应用，不再逐项生成版本
+  {
+    const biMoveDate = (() => {
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(biMonday)
+        d.setDate(d.getDate() + i)
+        const value = toISODate(d)
+        if (value !== biToday) return value
+      }
+      return biToday
+    })()
+    const biBatchPlan: Plan = {
+      ...biPlan,
+      version: 4,
+      items: [
+        { ...biItem, id: 'bi-item-a', exerciseName: '鸟狗式' },
+        { ...biItem, id: 'bi-item-b', exerciseName: '大腿后侧拉伸' },
+        { ...biItem, id: 'bi-item-d', exerciseName: '肩环绕' },
+        { ...biItem, id: 'bi-item-c', exerciseName: '腹式呼吸放松', completed: true }
+      ]
+    }
+    const biBatchCalls: { planId: string; baseVersion: number; edits: unknown; reason: string }[] = []
+    const biBatchContext: AssistantContext = {
+      ...biContext,
+      store: {
+        ...biContext.store,
+        plans: [biBatchPlan],
+        applyPlanBatch(planId, baseVersion, edits, reason) {
+          biBatchCalls.push({ planId, baseVersion, edits, reason })
+          return { ...biBatchPlan, version: baseVersion + 1 }
+        }
+      }
+    }
+    const originalFetchBatch = globalThis.fetch
+    const askBatch = (payload: unknown) => {
+      globalThis.fetch = async () => Response.json({ text: JSON.stringify(payload) })
+      return askAssistant({
+        config: { baseUrl: '', apiKey: '', model: '' },
+        context: biBatchContext,
+        includeData: false,
+        history: [],
+        question: '把这三项都移到同一天',
+        signal: new AbortController().signal
+      })
+    }
+    try {
+      const moved = await askBatch({
+        message: '好的，把这三项一起处理。',
+        actions: [
+          { type: 'plan_item', planId: 'bi-plan', version: 4, id: 'bi-item-a', date: biMoveDate },
+          { type: 'plan_item', planId: 'bi-plan', version: 4, id: 'bi-item-b', minutes: 15 },
+          { type: 'remove_item', planId: 'bi-plan', version: 4, id: 'bi-item-d' }
+        ]
+      })
+      ok(
+        '同一份计划的多项修改一次确认且原子应用',
+        !!moved.change &&
+          !moved.invalidChange &&
+          moved.change.label.includes('共 3 项计划修改') &&
+          moved.change.apply() &&
+          biBatchCalls.length === 1 &&
+          biBatchCalls[0].baseVersion === 4 &&
+          (biBatchCalls[0].edits as { changes?: unknown[]; removals?: unknown[] }).changes?.length === 2 &&
+          (biBatchCalls[0].edits as { removals?: unknown[] }).removals?.length === 1
+      )
+      const invalidBatch = await askBatch({
+        message: '好的。',
+        actions: [
+          { type: 'plan_item', planId: 'bi-plan', version: 4, id: 'bi-item-a', date: biMoveDate },
+          { type: 'plan_item', planId: 'bi-plan', version: 4, id: 'bi-item-c', date: biMoveDate }
+        ]
+      })
+      ok(
+        '批量计划修改含已完成项时整批拒绝',
+        invalidBatch.change === null && invalidBatch.invalidChange === true && biBatchCalls.length === 1
+      )
+      const mixedBatch = await askBatch({
+        message: '好的。',
+        actions: [
+          { type: 'plan_item', planId: 'bi-plan', version: 4, id: 'bi-item-a', date: biMoveDate },
+          { type: 'plan_item', planId: 'bi-plan', version: 4, id: 'bi-item-b', minutes: 15 },
+          { type: 'open', target: 'plan' }
+        ]
+      })
+      ok(
+        '计划批量与其他类型动作混用时整批拒绝',
+        mixedBatch.change === null && mixedBatch.invalidChange === true && biBatchCalls.length === 1
+      )
+      ok(
+        '单项计划改动的旧流程保持可用',
+        (() => {
+          const single = prepareAssistantChange(biBatchContext, {
+            type: 'plan_item',
+            planId: 'bi-plan',
+            version: 4,
+            id: 'bi-item-a',
+            date: biMoveDate
+          })
+          return !!single && single.label.includes(biMoveDate)
+        })()
+      )
+    } finally {
+      globalThis.fetch = originalFetchBatch
+    }
+  }
 
   // 调整建议：接受 / 暂不调整
   const adjRows = readAssistantData(biContext, 'adjustments').rows as {
