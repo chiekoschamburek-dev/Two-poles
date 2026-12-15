@@ -13,7 +13,7 @@
       <div class="mh-card-head">
         <PoleMark pole="movement" :size="30" class="mh-mark" />
         <div class="mh-id">
-          <span class="mh-micro move">左极 · MOVEMENT</span>
+          <span class="mh-micro move">左极 · 运动</span>
           <h2>运动</h2>
         </div>
         <span class="mh-chip" :class="movementChipTone"><i></i>{{ movementChip }}</span>
@@ -49,7 +49,7 @@
       <div class="mh-card-head">
         <PoleMark pole="nutrition" :size="30" class="mh-mark" />
         <div class="mh-id">
-          <span class="mh-micro nut">右极 · NUTRITION</span>
+          <span class="mh-micro nut">右极 · 饮食</span>
           <h2>饮食</h2>
         </div>
         <span class="mh-chip" :class="nutritionChipTone"><i></i>{{ dayFacts.recordedSlots }} / 3 餐</span>
@@ -229,12 +229,15 @@ const { ready: wellnessReady, card: wellnessCard, toggleCard: toggleWellnessCard
 }
 .mh-head h1 {
   margin: 5px 0 0;
+  font-family: var(--font-display);
   font-size: 34px;
-  line-height: 1.15;
+  font-weight: 700;
+  line-height: 1.05;
   letter-spacing: var(--tracking-display);
 }
 .mh-head p {
   margin: 6px 0 0;
+  max-width: 30ch;
   font-size: 11px;
   line-height: 1.6;
   color: var(--color-text-muted);
@@ -265,9 +268,12 @@ const { ready: wellnessReady, card: wellnessCard, toggleCard: toggleWellnessCard
   margin-top: 13px;
   overflow: hidden;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-xl);
-  background: var(--color-card);
-  box-shadow: var(--inner-light);
+  border-radius: var(--radius-2xl);
+  background: radial-gradient(120% 55% at 0% 0%, var(--color-wash-movement), transparent 58%), var(--color-card);
+  box-shadow: var(--shadow-soft);
+}
+.mh-card.nutrition {
+  background: radial-gradient(120% 55% at 100% 0%, var(--color-wash-nutrition), transparent 58%), var(--color-card);
 }
 .mh-card::before {
   content: '';
@@ -276,10 +282,10 @@ const { ready: wellnessReady, card: wellnessCard, toggleCard: toggleWellnessCard
   left: 0;
   right: 0;
   height: 3px;
-  background: linear-gradient(90deg, var(--pole-movement), rgba(163, 77, 40, 0.16));
+  background: linear-gradient(90deg, var(--pole-movement), color-mix(in srgb, var(--pole-movement) 14%, transparent));
 }
 .mh-card.nutrition::before {
-  background: linear-gradient(90deg, var(--pole-nutrition), rgba(15, 118, 110, 0.14));
+  background: linear-gradient(90deg, var(--pole-nutrition), color-mix(in srgb, var(--pole-nutrition) 14%, transparent));
 }
 .mh-card-head {
   display: flex;
@@ -297,10 +303,10 @@ const { ready: wellnessReady, card: wellnessCard, toggleCard: toggleWellnessCard
 }
 .mh-micro {
   display: block;
-  font-family: var(--font-num);
-  font-size: 9px;
+  font-family: var(--font-family);
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: var(--tracking-eyebrow);
+  letter-spacing: var(--tracking-normal);
   white-space: nowrap;
 }
 .mh-micro.move {
@@ -311,9 +317,11 @@ const { ready: wellnessReady, card: wellnessCard, toggleCard: toggleWellnessCard
 }
 .mh-id h2 {
   margin: 2px 0 0;
-  font-size: 18px;
-  line-height: 1.1;
-  letter-spacing: var(--tracking-tight);
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: var(--tracking-display);
 }
 .mh-chip {
   display: inline-flex;
@@ -359,15 +367,16 @@ const { ready: wellnessReady, card: wellnessCard, toggleCard: toggleWellnessCard
 }
 .mh-lead h3 {
   margin: 0;
-  font-size: 22px;
-  line-height: 1.2;
-  letter-spacing: var(--tracking-display);
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: 26px;
+  line-height: 1.12;
+  letter-spacing: var(--tracking-tight);
+  font-weight: 700;
 }
 .mh-lead h3 em {
   font-style: normal;
   font-family: var(--font-num);
-  font-size: 34px;
+  font-size: 44px;
   font-weight: 600;
   letter-spacing: var(--tracking-display);
   color: var(--pole-movement);
@@ -426,12 +435,12 @@ const { ready: wellnessReady, card: wellnessCard, toggleCard: toggleWellnessCard
 .mh-stats {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  border-top: 1px solid var(--hair-soft);
-  background: var(--surface-field);
+  border-top: 1px solid var(--ink-panel-line);
+  background: var(--gradient-ink-panel);
 }
 .mh-stats > div {
-  padding: 8px 12px 9px;
-  border-left: 1px solid var(--hair-soft);
+  padding: 9px 12px 10px;
+  border-left: 1px solid var(--ink-panel-line);
 }
 .mh-stats > div:first-child {
   border-left: 0;
@@ -439,17 +448,18 @@ const { ready: wellnessReady, card: wellnessCard, toggleCard: toggleWellnessCard
 .mh-stats b {
   display: block;
   font-family: var(--font-num);
-  font-size: 18px;
+  font-size: 22px;
   font-weight: 600;
-  line-height: 1.15;
+  line-height: 1.05;
   letter-spacing: var(--tracking-tight);
+  color: var(--ink-panel-fg);
 }
 .mh-stats span {
   display: block;
-  margin-top: 2px;
-  font-size: 9px;
+  margin-top: 3px;
+  font-size: 11px;
   line-height: 1.3;
-  color: var(--color-text-muted);
+  color: var(--ink-panel-muted);
   white-space: nowrap;
 }
 
@@ -462,29 +472,30 @@ const { ready: wellnessReady, card: wellnessCard, toggleCard: toggleWellnessCard
 .mh-meal {
   background: var(--surface-field);
   border: 1px solid var(--hair-soft);
-  border-radius: var(--radius-base);
-  padding: 7px 8px;
+  border-radius: var(--radius-md);
+  padding: 8px 9px;
 }
 .mh-meal span {
   display: flex;
   align-items: center;
-  gap: 4px;
-  font-size: 9px;
+  gap: 5px;
+  font-size: 11px;
   color: var(--color-text-muted);
 }
 .mh-meal span i {
-  width: 5px;
-  height: 5px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
-  border: 1px solid var(--hair-strong);
+  border: 2px solid var(--hair-strong);
 }
 .mh-meal.done span i {
   background: var(--pole-nutrition);
   border-color: var(--pole-nutrition);
+  box-shadow: 0 0 0 3px var(--pole-nutrition-soft);
 }
 .mh-meal b {
   display: block;
-  margin-top: 3px;
+  margin-top: 4px;
   font-size: 11px;
   font-weight: 600;
   color: var(--color-text-muted);
@@ -498,16 +509,26 @@ const { ready: wellnessReady, card: wellnessCard, toggleCard: toggleWellnessCard
   display: block;
   width: 100%;
   margin-top: 13px;
-  padding: 12px 14px 13px;
+  padding: 13px 14px 14px;
   overflow: hidden;
-  border: 0;
-  border-radius: var(--radius-lg);
-  background: linear-gradient(160deg, var(--ink-panel-top) 0%, var(--ink-panel) 62%, var(--ink-panel-bottom) 100%);
+  border: 1px solid var(--ink-panel-line);
+  border-radius: var(--radius-xl);
+  background: var(--gradient-ink-panel);
   color: var(--color-text-inverse);
   font-family: var(--font-family);
   text-align: left;
   cursor: pointer;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  box-shadow: var(--shadow-card-lg);
+}
+.mh-bridge::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 1px;
+  background: var(--gradient-dual-rule);
+  opacity: 0.8;
 }
 .mh-micro.light {
   color: rgba(255, 255, 255, 0.45);
@@ -541,12 +562,12 @@ const { ready: wellnessReady, card: wellnessCard, toggleCard: toggleWellnessCard
 .mh-link {
   position: absolute;
   right: 13px;
-  bottom: 12px;
+  bottom: 13px;
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 9px;
-  color: rgba(255, 255, 255, 0.62);
+  font-size: 11px;
+  color: var(--brand-pole-b-dark);
 }
 
 .mh-tips {
@@ -577,7 +598,7 @@ const { ready: wellnessReady, card: wellnessCard, toggleCard: toggleWellnessCard
 }
 .mh-tips-copy b {
   display: block;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: var(--tracking-normal);
   color: var(--color-accent-strong);

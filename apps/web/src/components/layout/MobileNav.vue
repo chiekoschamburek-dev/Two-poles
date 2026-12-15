@@ -117,55 +117,44 @@ const items = computed<NavItem[]>(() => {
   .mobile-nav {
     display: flex;
     position: fixed;
-    left: 10px;
-    right: 10px;
+    left: 12px;
+    right: 12px;
     /* PWA 独立模式下 iOS Home 指示条悬在底部，胶囊整体上移让位 */
     bottom: calc(10px + var(--safe-bottom));
     height: var(--mobile-nav-height);
     z-index: var(--z-sticky);
     align-items: center;
-    padding: 0 4px;
+    padding: 0 5px;
     background: var(--surface-glass-strong);
-    backdrop-filter: blur(16px) saturate(1.3);
-    -webkit-backdrop-filter: blur(16px) saturate(1.3);
+    backdrop-filter: blur(18px) saturate(1.2);
+    -webkit-backdrop-filter: blur(18px) saturate(1.2);
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-xl);
+    border-radius: var(--radius-2xl);
     box-shadow: var(--shadow-float), var(--inner-light);
   }
-
-  /* 极上下文：首项上方一小段极色，底栏本身仍保持单一纸面 */
-  .mobile-nav::before {
+  .mobile-nav::after {
     content: '';
-    display: none;
     position: absolute;
+    left: 22%;
+    right: 22%;
     top: -1px;
-    width: 28px;
-    height: 2.5px;
-    border-radius: 0 0 var(--radius-sm) var(--radius-sm);
-    background: var(--pole-movement);
-  }
-  .mobile-nav.ctx-movement::before {
-    display: block;
-    left: 27px;
-  }
-  .mobile-nav.ctx-nutrition::before {
-    display: block;
-    /* 饮食上下文现在是 5 格：饮食 / 记录 / 补剂 / 报告 / 我的 */
-    left: 35px;
-    background: var(--pole-nutrition);
+    height: 1px;
+    background: var(--gradient-dual-hair);
+    opacity: 0.6;
   }
 
   .nav-item {
+    position: relative;
     flex: 1;
     min-width: 0;
-    min-height: 52px;
+    min-height: 54px;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 3px;
-    padding: 5px 2px;
-    border-radius: var(--radius-md);
+    gap: 4px;
+    padding: 6px 2px;
+    border-radius: var(--radius-lg);
     color: var(--color-text-muted);
     font-size: 11px;
     font-weight: 500;
@@ -184,11 +173,11 @@ const items = computed<NavItem[]>(() => {
     flex: none;
   }
   .mobile-nav.five .nav-item {
-    font-size: 9px;
+    font-size: 11px;
   }
   .mobile-nav.five .nav-item :deep(svg) {
-    width: 18px;
-    height: 18px;
+    width: 17px;
+    height: 17px;
   }
   /* 运动上下文 6 格：再收一档字号，390px 宽度下仍不换行 */
   .mobile-nav.six .nav-item {
@@ -200,10 +189,7 @@ const items = computed<NavItem[]>(() => {
     height: 17px;
   }
 
-  /* 极图标本身保留自己的颜色；文字只在激活时染色 */
-  .nav-item.move {
-    color: var(--color-text-muted);
-  }
+  .nav-item.move,
   .nav-item.nut {
     color: var(--color-text-muted);
   }
@@ -211,13 +197,17 @@ const items = computed<NavItem[]>(() => {
   .nav-item.on.move {
     color: var(--pole-movement-strong);
     background: var(--pole-movement-soft);
-    box-shadow: inset 0 0 0 1px var(--pole-movement-line);
+    box-shadow:
+      inset 0 0 0 1px var(--pole-movement-line),
+      0 8px 20px -16px var(--pole-movement);
     font-weight: 700;
   }
   .nav-item.on.nut {
     color: var(--pole-nutrition-strong);
     background: var(--pole-nutrition-soft);
-    box-shadow: inset 0 0 0 1px var(--pole-nutrition-line);
+    box-shadow:
+      inset 0 0 0 1px var(--pole-nutrition-line),
+      0 8px 20px -16px var(--pole-nutrition);
     font-weight: 700;
   }
   .nav-item.on.mine {
@@ -225,6 +215,16 @@ const items = computed<NavItem[]>(() => {
     background: var(--color-neutral-soft);
     box-shadow: inset 0 0 0 1px var(--color-border);
     font-weight: 700;
+  }
+  .nav-item.on::after {
+    content: '';
+    position: absolute;
+    top: 5px;
+    width: 12px;
+    height: 2px;
+    border-radius: var(--radius-pill);
+    background: currentColor;
+    opacity: 0.55;
   }
 }
 </style>

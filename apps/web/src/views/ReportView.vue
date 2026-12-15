@@ -2,6 +2,7 @@
   <div class="page">
     <PageHeader
       pole="neutral"
+      seal="报"
       label="报告"
       title="记录报告"
       subtitle="本周、近四周、本月与长期趋势；没记录不当作 0。"
@@ -108,27 +109,35 @@ watch(
   margin: 0 auto;
 }
 
+.report-header :deep(.ph-title) {
+  font-size: 34px;
+}
+.report-header :deep(.ph-sub) {
+  max-width: 680px;
+}
+
 /* 页头由 PageHeader 统一负责；这里只留时间窗切换条 */
 .report-tabs {
   display: inline-flex;
-  gap: 3px;
-  padding: 3px;
-  border-radius: var(--radius-md);
-  background: var(--color-neutral-soft);
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--color-neutral-soft) 78%, transparent);
   box-shadow: inset 0 0 0 1px var(--color-border);
   flex: none;
 }
 .report-tabs button {
-  font-family: inherit;
+  font-family: var(--font-family);
   font-size: 12px;
   font-weight: 600;
-  color: var(--color-text-secondary);
-  padding: 7px 13px;
-  border-radius: var(--radius-base);
+  color: var(--color-text-muted);
+  padding: 8px 14px;
+  border-radius: var(--radius-md);
   white-space: nowrap;
   transition:
     background var(--motion-fast),
-    color var(--motion-fast);
+    color var(--motion-fast),
+    box-shadow var(--motion-fast);
 }
 .report-tabs button:hover {
   color: var(--color-ink);
@@ -137,7 +146,7 @@ watch(
   background: var(--color-card);
   color: var(--color-ink);
   box-shadow:
-    0 1px 4px rgba(21, 24, 27, 0.12),
+    var(--shadow-soft),
     inset 0 0 0 1px var(--color-border);
 }
 

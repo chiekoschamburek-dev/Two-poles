@@ -1,6 +1,10 @@
 <template>
   <div class="execution-page" :class="{ 'is-training': !!trainingMode }">
-    <PageHeader pole="movement" :title="trainingMode ? `${exercise.name} · 第 ${displaySet} 组` : '选择跟练方式'">
+    <PageHeader
+      pole="movement"
+      seal="动"
+      :title="trainingMode ? `${exercise.name} · 第 ${displaySet} 组` : '选择跟练方式'"
+    >
       <template #actions>
         <BaseButton
           :variant="trainingMode ? 'secondary' : 'ghost'"
@@ -19,7 +23,7 @@
       </template>
     </PageHeader>
 
-    <BaseCard v-if="!trainingMode" class="guide-picker">
+    <BaseCard v-if="!trainingMode" tone="ink" class="guide-picker">
       <div class="gp-head">
         <h2>{{ planDate }} 的训练计划</h2>
         <span v-if="dayItems.length" class="gp-count"
@@ -93,7 +97,7 @@
     </BaseCard>
 
     <!-- 动作库入口：不占导航位，放在跟练开始页下方这块空白里，练之前顺手查 -->
-    <BaseCard v-if="!trainingMode" class="library-entry">
+    <BaseCard v-if="!trainingMode" tone="wash-solar" class="library-entry">
       <div class="le-main">
         <div class="le-copy">
           <h2>动作库</h2>
@@ -244,7 +248,7 @@
 
       <div class="stage-grid" :class="{ 'timer-only': trainingMode === 'timer' }">
         <!-- 左：本地真人动作演示。视频独立循环，训练计数仍由原有时间线或摄像头负责。 -->
-        <BaseCard class="pane pane-demo animate-slide-in-up">
+        <BaseCard tone="ink" class="pane pane-demo animate-slide-in-up">
           <div class="pane-head">
             <span class="pane-title">{{ trainingMode === 'timer' ? '本组计时' : '演示动作' }}</span>
             <span class="pane-note">{{ trainingMode === 'timer' ? nextSetSpec : '真人动作示范' }}</span>
@@ -370,7 +374,7 @@
         </BaseCard>
 
         <!-- 右：实时摄像头（独立开关，与演示同屏） -->
-        <BaseCard v-if="trainingMode === 'camera'" class="pane pane-cam animate-slide-in-up">
+        <BaseCard v-if="trainingMode === 'camera'" tone="ink" class="pane pane-cam animate-slide-in-up">
           <div class="pane-head">
             <span class="pane-title">实时摄像头</span>
             <span class="pane-note">{{ camNote }}</span>
@@ -1801,7 +1805,10 @@ onUnmounted(() => {
   margin-bottom: 12px;
 }
 .gp-head h2 {
-  font-size: 18px;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: var(--tracking-tight);
   margin: 0;
 }
 .gp-count {
@@ -1824,61 +1831,85 @@ onUnmounted(() => {
   gap: 12px;
 }
 .mode-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
+  gap: 7px;
   text-align: left;
-  padding: 16px 16px 14px;
+  padding: 18px 18px 16px;
   border-radius: var(--radius-lg);
-  border: 1px solid var(--color-border);
-  background: var(--color-card);
-  color: var(--color-ink);
+  border: 1px solid var(--ink-panel-line);
+  background:
+    radial-gradient(120% 100% at 0% 0%, color-mix(in srgb, var(--pole-movement) 18%, transparent), transparent 64%),
+    rgba(255, 255, 255, 0.04);
+  color: var(--ink-panel-fg);
   font-family: inherit;
   cursor: pointer;
   min-height: 44px;
+  overflow: hidden;
   transition:
     border-color var(--motion-fast),
     box-shadow var(--motion-fast),
     transform var(--motion-fast);
 }
+.mode-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: linear-gradient(90deg, var(--pole-movement), var(--color-solar));
+}
+.mode-card:nth-child(2) {
+  background:
+    radial-gradient(120% 100% at 100% 0%, color-mix(in srgb, var(--pole-nutrition) 16%, transparent), transparent 64%),
+    rgba(255, 255, 255, 0.04);
+}
+.mode-card:nth-child(2)::before {
+  background: linear-gradient(90deg, var(--color-solar), var(--pole-nutrition));
+}
 .mode-card:hover:enabled {
-  border-color: var(--pole-movement-line);
-  box-shadow: var(--shadow-sm);
-  transform: translateY(-1px);
+  border-color: var(--brand-pole-a-dark);
+  box-shadow: var(--shadow-glow-movement);
+  transform: translateY(-2px);
+}
+.mode-card:nth-child(2):hover:enabled {
+  border-color: var(--brand-pole-b-dark);
+  box-shadow: var(--shadow-glow-nutrition);
 }
 .mode-card:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
 .mode-card strong {
-  font-size: 16px;
+  font-size: 18px;
 }
 .mc-icon {
-  width: 34px;
-  height: 34px;
-  margin-bottom: 2px;
+  width: 38px;
+  height: 38px;
+  margin-bottom: 3px;
   border-radius: var(--radius-md);
   display: grid;
   place-items: center;
-  background: var(--pole-movement-soft);
-  color: var(--pole-movement-strong);
+  background: color-mix(in srgb, var(--pole-movement) 26%, transparent);
+  color: var(--brand-pole-a-dark);
+  border: 1px solid var(--ink-panel-line);
   flex: none;
 }
 .mc-icon.timer {
-  background: var(--color-neutral-soft);
-  color: var(--color-text-secondary);
+  background: color-mix(in srgb, var(--pole-nutrition) 22%, transparent);
+  color: var(--brand-pole-b-dark);
 }
 .mc-desc {
   font-size: 13px;
   line-height: 1.65;
-  color: var(--color-text-muted);
+  color: var(--ink-panel-muted);
 }
 .mc-meta {
   font-family: var(--font-num);
   font-size: 11px;
   font-weight: 600;
-  color: var(--color-text-secondary);
+  color: var(--ink-panel-muted);
   margin-top: 2px;
 }
 .mc-meta.warn {
@@ -2097,17 +2128,28 @@ onUnmounted(() => {
   grid-template-columns: 1fr 1.5fr 1fr;
   gap: 14px;
   margin-bottom: 14px;
+  padding: 8px;
+  border: 1px solid var(--ink-panel-line);
+  border-radius: var(--radius-xl);
+  background:
+    linear-gradient(var(--ink-panel-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--ink-panel-line) 1px, transparent 1px), var(--gradient-ink-panel);
+  background-size:
+    36px 36px,
+    36px 36px,
+    auto;
+  box-shadow: var(--shadow-card-lg);
 }
 .strip-cell {
-  padding: 14px 18px;
-  border-radius: var(--radius-md);
-  background: var(--color-card);
-  border: 1px solid var(--color-divider);
+  padding: 12px 16px;
+  border-radius: var(--radius-lg);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--ink-panel-line);
 }
 .strip-label {
   display: block;
   font-size: 11px;
-  color: var(--color-text-muted);
+  color: var(--ink-panel-muted);
 }
 .strip-num {
   font-family: var(--font-num);
@@ -2116,21 +2158,21 @@ onUnmounted(() => {
   letter-spacing: var(--tracking-display);
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
-  color: var(--color-ink);
+  color: var(--ink-panel-fg);
 }
 .strip-num i {
   font-style: normal;
   font-size: 16px;
-  color: var(--color-text-muted);
+  color: var(--ink-panel-muted);
   letter-spacing: 0;
   margin-left: 2px;
 }
 .strip-cell.primary .strip-num {
-  color: var(--pole-movement);
+  color: var(--brand-pole-a-dark);
 }
 .strip-bar {
   height: 5px;
-  background: var(--color-divider);
+  background: var(--ink-panel-line);
   border-radius: var(--radius-sm);
   overflow: hidden;
   margin-top: 8px;
@@ -2152,16 +2194,16 @@ onUnmounted(() => {
 .strip-dots span {
   height: 4px;
   border-radius: var(--radius-sm);
-  background: var(--color-divider);
+  background: var(--ink-panel-line);
 }
 .strip-dots span.done {
-  background: var(--pole-movement);
+  background: var(--brand-pole-a-dark);
   animation: scaleIn var(--motion-base) var(--easing-spring) both;
 }
 .strip-sub {
   margin: 9px 0 0;
   font-size: 12px;
-  color: var(--color-text-secondary);
+  color: var(--ink-panel-muted);
 }
 .counting-controls {
   display: flex;
@@ -2219,6 +2261,10 @@ onUnmounted(() => {
 .stage-grid.timer-only {
   grid-template-columns: 1fr;
 }
+/* 计时模式只有一块画面：把舞台收短，暂停/跳过/结束不必滚出首屏 */
+.stage-grid.timer-only .demo-frame {
+  height: min(32vh, 300px);
+}
 .pane {
   padding: 0 !important;
   overflow: hidden;
@@ -2263,7 +2309,7 @@ onUnmounted(() => {
 /* 取景框：镜头画面本来就是暗的，用深底比浅灰底更像"正在看摄像头"；
    高度跟视口走，别让 4:5 把整页拉到两千像素高 */
 .demo-frame {
-  height: min(58vh, 540px);
+  height: min(46vh, 420px);
   background: radial-gradient(120% 100% at 50% 0%, #263038 0%, #14191d 55%, #0c1013 100%);
   border-radius: var(--radius-md);
   position: relative;
@@ -2374,14 +2420,14 @@ onUnmounted(() => {
   right: 16px;
   bottom: 16px;
   margin: 0;
-  padding: 10px 14px;
-  border-radius: var(--radius-lg);
-  background: var(--surface-glass-strong);
-  font-size: 13px;
+  padding: 8px 14px;
+  border-radius: var(--radius-pill);
+  background: var(--stage-scrim);
+  border: 1px solid var(--stage-line);
+  font-size: 12px;
   font-weight: 600;
-  color: var(--color-text-primary);
+  color: var(--stage-on);
   text-align: center;
-  box-shadow: var(--shadow-sm);
 }
 /* F17 休息页：面板盖住画面但 pointer-events:none，点击只会落到按钮上；倒计时数字不做循环动画 */
 .rest-overlay {
@@ -2559,7 +2605,7 @@ onUnmounted(() => {
 /* 摄像头栏：未开启/连接中/出错都是同一块深底上的说明层 */
 .cam-frame {
   position: relative;
-  height: min(58vh, 540px);
+  height: min(46vh, 420px);
   background: var(--stage-bg-blue);
   border-radius: var(--radius-md);
   overflow: hidden;

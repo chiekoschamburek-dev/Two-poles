@@ -2,6 +2,7 @@
   <div class="page-wrap">
     <PageHeader
       pole="neutral"
+      seal="设"
       label="设置"
       title="设置与数据"
       subtitle="档案、训练与饮食记录默认保存在本机；登录后可同步到账号。"
@@ -14,8 +15,21 @@
       </template>
     </PageHeader>
 
-    <BaseCard id="settings-profile" class="section profile-card animate-slide-in-up">
+    <nav class="settings-index" aria-label="设置章节">
+      <a href="#settings-profile">档案</a>
+      <a href="#settings-account">账号</a>
+      <a href="#settings-model">模型</a>
+      <a href="#settings-persona">性格</a>
+      <a href="#settings-privacy">隐私</a>
+      <a href="#settings-appearance">外观</a>
+      <a href="#settings-data">数据</a>
+    </nav>
+
+    <BaseCard id="settings-profile" tone="ink" class="section profile-card animate-slide-in-up">
       <div class="row-line profile-row">
+        <span class="profile-monogram" aria-hidden="true">{{
+          store.userProfile?.nickname?.trim()?.charAt(0) || '我'
+        }}</span>
         <div>
           <strong>档案</strong>
           <small>{{ profileLine }}</small>
@@ -281,9 +295,7 @@
       </div>
 
       <label class="field persona-field">
-        <span class="field-label"
-          >自定义说话风格（最多 {{ ASSISTANT_PERSONA_MAX }} 字；留空 = 默认风格）</span
-        >
+        <span class="field-label">自定义说话风格（最多 {{ ASSISTANT_PERSONA_MAX }} 字；留空 = 默认风格）</span>
         <textarea
           v-model="personaDraft"
           rows="4"
@@ -328,8 +340,7 @@
         />
         <span class="tg"><i></i></span>
         <span class="tlabel"
-          ><strong>显示热量粗估</strong
-          ><small>默认关闭。开启后按区间显示粗估热量，仅供参考。</small></span
+          ><strong>显示热量粗估</strong><small>默认关闭。开启后按区间显示粗估热量，仅供参考。</small></span
         >
       </label>
 
@@ -386,9 +397,13 @@
       <div class="llm-head">
         <div>
           <h2>动作分析 AI</h2>
-          <p class="sub">默认开启。分析动作视频后，会把测量数据（次数、角度、节奏等）和几张关键帧截图发给当前模型，生成看得懂的动作分析。</p>
+          <p class="sub">
+            默认开启。分析动作视频后，会把测量数据（次数、角度、节奏等）和几张关键帧截图发给当前模型，生成看得懂的动作分析。
+          </p>
         </div>
-        <StatusBadge :variant="motionAiEnabled ? 'success' : 'neutral'">{{ motionAiEnabled ? '已开启' : '已关闭' }}</StatusBadge>
+        <StatusBadge :variant="motionAiEnabled ? 'success' : 'neutral'">{{
+          motionAiEnabled ? '已开启' : '已关闭'
+        }}</StatusBadge>
       </div>
       <label class="toggle">
         <input
@@ -419,9 +434,7 @@
         <span class="tg"><i></i></span>
         <span class="tlabel"
           ><strong>开启饮食建议</strong
-          ><small
-            >记录或修改餐食后即时提示，每天最多弹一次；{{ dietSettings.summaryTime }} 汇总当天。</small
-          ></span
+          ><small>记录或修改餐食后即时提示，每天最多弹一次；{{ dietSettings.summaryTime }} 汇总当天。</small></span
         >
       </label>
 
@@ -454,8 +467,7 @@
         />
         <span class="tg"><i></i></span>
         <span class="tlabel"
-          ><strong>开启语音节奏播报</strong
-          ><small>只播组数、次数与休息计时，不做动作纠错。</small></span
+          ><strong>开启语音节奏播报</strong><small>只播组数、次数与休息计时，不做动作纠错。</small></span
         >
       </label>
 
@@ -489,7 +501,7 @@
       <p v-if="speechDegrade" class="fine">{{ speechDegrade }}</p>
     </BaseCard>
 
-    <BaseCard id="settings-theme" class="section animate-slide-in-up">
+    <BaseCard id="settings-appearance" class="section animate-slide-in-up">
       <h2>外观</h2>
       <p class="sub">默认跟随系统，也可固定为浅色或深色。</p>
       <div class="chips" role="group" aria-label="主题">
@@ -1451,15 +1463,82 @@ async function wipe() {
   max-width: var(--page-max-width);
   margin: auto;
 }
+.settings-index {
+  position: sticky;
+  top: calc(var(--topbar-height) + var(--safe-top) + 8px);
+  z-index: var(--z-sticky);
+  display: flex;
+  gap: 4px;
+  width: max-content;
+  max-width: 100%;
+  margin: 0 0 14px;
+  padding: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-glass-strong);
+  backdrop-filter: blur(14px) saturate(1.15);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
+  box-shadow: var(--shadow-soft);
+}
+.settings-index::-webkit-scrollbar {
+  display: none;
+}
+.settings-index a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.settings-index a:hover {
+  color: var(--color-ink);
+  background: var(--color-neutral-soft);
+}
 /* 单栏设置页：卡片直接铺满统一容器，不再在容器里再收一层，避免右侧留一条空白 */
 .section {
   padding: 22px;
   margin-bottom: 14px;
-  scroll-margin-top: 84px;
+  scroll-margin-top: calc(var(--topbar-height) + var(--safe-top) + 78px);
 }
 .section h2 {
-  font-size: 18px;
-  margin-bottom: 6px;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: var(--tracking-tight);
+  margin-bottom: 8px;
+}
+.profile-monogram {
+  width: 46px;
+  height: 46px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--ink-panel-line);
+  background:
+    radial-gradient(120% 120% at 20% 0%, color-mix(in srgb, var(--pole-movement) 32%, transparent), transparent 70%),
+    rgba(255, 255, 255, 0.05);
+  color: var(--brand-pole-a-dark);
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+}
+.profile-row > div {
+  flex: 1;
+  min-width: 0;
+}
+.profile-card .link {
+  color: var(--brand-pole-b-dark);
+}
+.profile-card .fine {
+  margin-top: 10px;
+  color: var(--ink-panel-muted);
 }
 .sub {
   max-width: 780px;
@@ -1478,11 +1557,9 @@ async function wipe() {
 }
 /* 档案只做一张紧凑的单行卡：标题 + 摘要 + 修改入口，不再套一层同名标题 */
 .profile-row {
+  gap: 14px;
   padding-top: 0;
   border-top: 0;
-}
-.profile-card .fine {
-  margin-top: 10px;
 }
 .row-line strong {
   display: block;

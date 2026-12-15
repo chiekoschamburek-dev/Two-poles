@@ -4,7 +4,10 @@
       <header class="detail-bar">
         <div class="bar-copy">
           <button type="button" class="back" @click="goBack">← 返回</button>
-          <h1>{{ record.exerciseName }} · {{ viewLabel(record.view) }}视角</h1>
+          <div class="title-row">
+            <span class="detail-seal" aria-hidden="true">析</span>
+            <h1>{{ record.exerciseName }} · {{ viewLabel(record.view) }}视角</h1>
+          </div>
           <p>{{ record.date }}</p>
         </div>
         <StatusBadge :variant="record.status === 'low-confidence' ? 'warning' : 'success'">
@@ -44,7 +47,9 @@
             <span>开启 AI 分析</span>
           </label>
         </div>
-        <p class="ai-note">AI 分析基于本次的测量数据（角度、节奏、规则关注项）生成，不包含截图与视频；截图只在刚分析完的当次结果页可用。</p>
+        <p class="ai-note">
+          AI 分析基于本次的测量数据（角度、节奏、规则关注项）生成，不包含截图与视频；截图只在刚分析完的当次结果页可用。
+        </p>
 
         <template v-if="!aiEnabled && !aiResult">
           <p class="muted">AI 分析已关闭。开启后会对这条历史记录重新生成分析。</p>
@@ -268,12 +273,36 @@ watch(
   padding: 16px 0 12px;
   border-bottom: 1px solid var(--color-divider);
 }
-.bar-copy h1 {
+.title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+.detail-seal {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: radial-gradient(120% 120% at 20% 0%, var(--color-wash-movement), transparent 68%), var(--color-card);
+  color: var(--pole-movement-strong);
+  font-family: var(--font-display);
   font-size: 22px;
-  margin: 6px 0 2px;
+  font-weight: 700;
+  line-height: 1;
+}
+.bar-copy h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: var(--tracking-tight);
 }
 .bar-copy p {
-  margin: 0;
+  margin: 5px 0 0;
   color: var(--color-text-muted);
   font-size: 12px;
 }
@@ -290,8 +319,11 @@ watch(
   padding: 18px;
 }
 .panel h2 {
-  font-size: 16px;
-  margin: 4px 0 8px;
+  margin: 4px 0 10px;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: var(--tracking-tight);
 }
 .muted {
   color: var(--color-text-muted);
@@ -302,10 +334,10 @@ watch(
   font-size: 11px;
 }
 .eyebrow {
-  font-size: 11px;
-  letter-spacing: var(--tracking-eyebrow);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: var(--tracking-normal);
   color: var(--color-text-muted);
-  text-transform: uppercase;
 }
 .result-count {
   display: flex;

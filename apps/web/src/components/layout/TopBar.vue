@@ -1,35 +1,28 @@
 <template>
   <header class="topbar">
-    <button
-      class="menu-btn"
-      :aria-label="menuOpen ? '关闭菜单' : '打开菜单'"
-      :aria-expanded="menuOpen"
-      @click="$emit('toggle-menu')"
-    >
-      <Menu :size="20" />
-    </button>
+    <div class="left">
+      <button
+        class="menu-btn"
+        :aria-label="menuOpen ? '关闭菜单' : '打开菜单'"
+        :aria-expanded="menuOpen"
+        @click="$emit('toggle-menu')"
+      >
+        <Menu :size="20" />
+      </button>
 
-    <RouterLink to="/" class="lockup" aria-label="返回今日两仪">
-      <svg class="mark" viewBox="0 0 64 64" role="img" aria-label="两仪·TwoPoles">
-        <g fill="none" stroke-width="5.6">
-          <circle cx="32" cy="32" r="21.5" stroke="var(--brand-pole-ring)" />
-          <g stroke-linecap="round">
-            <path d="M16.3 16.3A22.2 22.2 0 0 1 47.7 16.3" stroke="var(--brand-pole-a)" />
-            <path d="M47.7 47.7A22.2 22.2 0 0 1 16.3 47.7" stroke="var(--brand-pole-b)" />
-          </g>
-        </g>
-        <circle cx="10.5" cy="32" r="3.1" fill="var(--brand-pole-a)" />
-        <circle cx="53.5" cy="32" r="3.1" fill="var(--brand-pole-b)" />
-      </svg>
-      <span class="brand-short" aria-hidden="true">TWOPOLES</span>
-      <span class="micro">两仪 · 运动与饮食协同</span>
-    </RouterLink>
+      <RouterLink to="/" class="brand-link" aria-label="返回今日两仪">
+        <BrandLockup size="sm" />
+      </RouterLink>
+
+      <span v-if="route.meta.title" class="crumb">
+        <em>两仪</em><i aria-hidden="true">/</i>{{ route.meta.title }}
+      </span>
+    </div>
 
     <div class="right">
-      <!-- 填了周期开始日期才显示"周期第几周"，没填不占位 -->
       <span v-if="cycleWeek" class="cycle-chip" :aria-label="`周期第 ${cycleWeek} 周`">
         <i class="dot"></i>
-        <b>W{{ cycleWeek }}</b>
+        <b>第 {{ cycleWeek }} 周</b>
       </span>
 
       <span class="date">{{ dateLabel }}</span>
@@ -54,6 +47,7 @@
 import { computed } from 'vue'
 import { Menu, Settings } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
+import BrandLockup from '@/components/common/BrandLockup.vue'
 import { useAppStore } from '@/stores/app'
 import { shortDate } from '@/utils/time'
 import { useToday } from '@/composables/useToday'
@@ -68,7 +62,7 @@ const { now } = useToday()
 const dateLabel = computed(() => shortDate(now.value))
 const initial = computed(() => store.userProfile?.nickname?.trim()?.charAt(0) || '我')
 
-/** 档案填了周期开始日期时，把"周期第几周"标出来 */
+/** 档案填了周期开始日期时，把“周期第几周”标出来 */
 const cycleWeek = computed(() => {
   const start = store.userProfile?.cycleStartDate
   if (!start) return null
@@ -85,7 +79,6 @@ const cycleWeek = computed(() => {
   position: sticky;
   top: 0;
   z-index: var(--z-sticky);
-  /* PWA 独立模式下 iOS 状态栏悬在内容上，顶栏加高让出刘海 */
   height: calc(var(--topbar-height) + var(--safe-top));
   padding-top: var(--safe-top);
   margin-left: var(--sidebar-width);
@@ -94,40 +87,54 @@ const cycleWeek = computed(() => {
   display: flex;
   align-items: center;
   gap: 14px;
-  background: linear-gradient(180deg, var(--color-bg) 62%, color-mix(in srgb, var(--color-bg) 72%, transparent));
-  backdrop-filter: blur(10px) saturate(1.2);
-  -webkit-backdrop-filter: blur(10px) saturate(1.2);
+  background: linear-gradient(180deg, var(--color-bg) 30%, color-mix(in srgb, var(--color-bg) 74%, transparent));
+  backdrop-filter: blur(12px) saturate(1.15);
+  -webkit-backdrop-filter: blur(12px) saturate(1.15);
   border-bottom: 1px solid var(--color-divider);
 }
+.topbar::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1px;
+  background: var(--gradient-dual-hair);
+  opacity: 0.22;
+}
 
-.lockup {
+.left {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
+  min-width: 0;
+}
+.brand-link {
+  display: none;
   color: inherit;
   text-decoration: none;
 }
-/* 导航脊上已经有标志了，桌面端页头不再重复一次；窄屏脊收进抽屉，这里才把标志露出来 */
-.mark {
-  display: none;
-  width: 20px;
-  height: 20px;
-  flex: none;
-}
-.lockup .micro {
+.crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-family: var(--font-family);
+  font-size: 12px;
+  font-weight: 500;
   color: var(--color-text-muted);
+  white-space: nowrap;
 }
-.lockup:hover .micro {
+.crumb em {
+  font-style: normal;
   color: var(--color-text-secondary);
 }
-.brand-short {
-  display: none;
-  font-family: var(--font-num);
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: var(--tracking-eyebrow);
-  color: var(--color-text-muted);
-  line-height: 1;
+.crumb i {
+  font-style: normal;
+  color: var(--color-border-strong);
+}
+.brand-link:hover {
+  opacity: 0.82;
 }
 
 .right {
@@ -138,55 +145,60 @@ const cycleWeek = computed(() => {
 }
 
 .date {
-  font-family: var(--font-num);
-  font-size: 11px;
-  letter-spacing: var(--tracking-eyebrow);
+  font-family: var(--font-family);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: var(--tracking-normal);
   color: var(--color-text-muted);
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-/* 周期徽章：白底细边，强调色只出现在那个点与数字上 */
+/* 周期徽章：纸面细边，强调色只出现在那个点与数字上 */
 .cycle-chip {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  height: 28px;
-  padding: 0 10px;
-  border-radius: var(--radius-sm);
+  height: 30px;
+  padding: 0 11px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--color-border);
   background: var(--color-card);
+  box-shadow: var(--inner-light);
 }
 .cycle-chip .dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--color-accent);
+  background: var(--color-solar);
   flex: none;
 }
 .cycle-chip b {
   font-family: var(--font-num);
   font-size: 11px;
   font-weight: 600;
-  color: var(--color-accent);
+  color: var(--color-text-secondary);
   letter-spacing: var(--tracking-normal);
+  font-variant-numeric: tabular-nums;
 }
 
 .avatar {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   min-width: var(--target-size);
   min-height: var(--target-size);
   overflow: hidden;
   border-radius: 50%;
+  border: 1px solid var(--color-border-strong);
   background: var(--color-ink);
-  color: var(--color-card);
-  font-family: var(--font-num);
-  font-weight: 600;
+  color: var(--color-bg);
+  font-family: var(--font-display);
+  font-weight: 700;
   font-size: 13px;
   display: grid;
   place-items: center;
-  transition: transform var(--motion-fast) var(--easing-spring);
+  transition:
+    transform var(--motion-fast) var(--easing-spring),
+    border-color var(--motion-fast);
   flex: none;
 }
 .avatar img {
@@ -196,7 +208,8 @@ const cycleWeek = computed(() => {
   object-fit: cover;
 }
 .avatar:hover {
-  transform: scale(1.06);
+  transform: scale(1.04);
+  border-color: var(--color-solar);
 }
 
 .menu-btn {
@@ -204,6 +217,7 @@ const cycleWeek = computed(() => {
   color: var(--color-ink);
   min-width: var(--target-size);
   min-height: var(--target-size);
+  place-items: center;
 }
 
 .gear-btn {
@@ -238,36 +252,27 @@ const cycleWeek = computed(() => {
     margin-left: 0;
     padding: 0 var(--space-6);
   }
-  /* 抽屉在 1099px 就出现了，汉堡按钮必须同一档出现，否则 768–1099 之间没有任何导航入口 */
+  .brand-link {
+    display: inline-flex;
+  }
+  .crumb {
+    display: none;
+  }
   .menu-btn {
     display: grid;
-    place-items: center;
     width: 32px;
     height: 32px;
     margin-left: -8px;
   }
-  .mark {
-    display: block;
-  }
 }
+
 @media (max-width: 767px) {
   .topbar {
     padding: 0 var(--space-4);
     gap: 10px;
   }
-  /* 手机只剩合并底栏，不再有抽屉入口 */
   .menu-btn {
     display: none;
-  }
-  .mark {
-    width: 18px;
-    height: 18px;
-  }
-  .lockup .micro {
-    display: none;
-  }
-  .brand-short {
-    display: inline;
   }
   .date {
     display: none;
@@ -284,6 +289,10 @@ const cycleWeek = computed(() => {
   .gear-btn:hover {
     background: var(--color-neutral-soft);
     border-color: var(--color-border);
+  }
+  .cycle-chip {
+    height: 28px;
+    padding: 0 9px;
   }
 }
 </style>

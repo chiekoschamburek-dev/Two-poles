@@ -38,11 +38,11 @@ function select(option: { value: string; disabled?: boolean }) {
 <style scoped>
 .seg {
   display: inline-flex;
-  gap: 3px;
+  gap: 4px;
   max-width: 100%;
-  padding: 3px;
-  border-radius: var(--radius-md);
-  background: var(--color-neutral-soft);
+  padding: 4px;
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--color-neutral-soft) 78%, transparent);
   box-shadow: inset 0 0 0 1px var(--color-border);
   overflow-x: auto;
   scrollbar-width: none;
@@ -52,19 +52,20 @@ function select(option: { value: string; disabled?: boolean }) {
 }
 .seg-btn {
   min-height: 36px;
-  padding: 0 14px;
-  border-radius: var(--radius-base);
-  font-family: inherit;
+  padding: 0 15px;
+  border-radius: var(--radius-md);
+  font-family: var(--font-family);
   font-size: 13px;
   font-weight: 600;
   line-height: 1.2;
-  color: var(--color-text-secondary);
+  color: var(--color-text-muted);
   background: transparent;
   white-space: nowrap;
   transition:
     background var(--motion-fast),
     color var(--motion-fast),
-    box-shadow var(--motion-fast);
+    box-shadow var(--motion-fast),
+    transform var(--motion-fast);
 }
 .seg-btn:hover:enabled {
   color: var(--color-ink);
@@ -72,10 +73,8 @@ function select(option: { value: string; disabled?: boolean }) {
 .seg-btn.on {
   color: var(--color-ink);
   background: var(--color-card);
-  /* 选中态靠 1px 内描边分层；外投影在深色下由 --shadow-sm 归零，
-     之前的 rgba(21,24,27,.12) 字面量在 #1c2126 的卡上本来就看不见 */
   box-shadow:
-    var(--shadow-sm),
+    var(--shadow-soft),
     inset 0 0 0 1px var(--color-border);
 }
 .seg-btn:disabled {

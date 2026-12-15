@@ -1,17 +1,8 @@
 <template>
   <aside class="rail" :class="{ open }" aria-label="主导航">
     <RouterLink to="/" class="brand" aria-label="两仪·TwoPoles · 今日两仪" @click="emit('close')">
-      <svg viewBox="0 0 64 64" role="img" aria-label="两仪·TwoPoles">
-        <g fill="none" stroke-width="5.4">
-          <circle cx="32" cy="32" r="21.5" stroke="var(--brand-pole-ring)" />
-          <g stroke-linecap="round">
-            <path d="M16.3 16.3A22.2 22.2 0 0 1 47.7 16.3" stroke="var(--brand-pole-a)" />
-            <path d="M47.7 47.7A22.2 22.2 0 0 1 16.3 47.7" stroke="var(--brand-pole-b)" />
-          </g>
-        </g>
-        <circle cx="10.5" cy="32" r="3.1" fill="var(--brand-pole-a)" />
-        <circle cx="53.5" cy="32" r="3.1" fill="var(--brand-pole-b)" />
-      </svg>
+      <span class="brand-tile"><PoleMark :size="30" glow /></span>
+      <span class="brand-name">两仪</span>
     </RouterLink>
 
     <nav>
@@ -25,7 +16,7 @@
         @click="emit('close')"
       >
         <CircleDot :size="19" />
-        <span class="short">两仪</span>
+        <span class="short">今日</span>
         <span class="full">今日两仪 · 运动与饮食</span>
       </RouterLink>
 
@@ -169,6 +160,7 @@ import {
   UserRound,
   Video
 } from 'lucide-vue-next'
+import PoleMark from '@/components/poles/PoleMark.vue'
 import { useWellnessDock } from '@/composables/useWellnessDock'
 import { useAssistantProactive } from '@/composables/useAssistantProactive'
 
@@ -235,33 +227,66 @@ const nutritionItems = [
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  padding: 15px 0 14px;
-  background: var(--surface-glass);
-  backdrop-filter: blur(14px) saturate(1.25);
-  -webkit-backdrop-filter: blur(14px) saturate(1.25);
+  padding: 18px 0 16px;
+  background: color-mix(in srgb, var(--surface-glass) 96%, transparent);
+  backdrop-filter: blur(16px) saturate(1.15);
+  -webkit-backdrop-filter: blur(16px) saturate(1.15);
   border-right: 1px solid var(--color-border);
   overflow-y: auto;
   scrollbar-width: none;
+}
+.rail::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: -1px;
+  width: 1px;
+  height: 100%;
+  background: var(--gradient-dual-hair);
+  opacity: 0.32;
+  pointer-events: none;
 }
 .rail::-webkit-scrollbar {
   display: none;
 }
 
 .brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 74px;
+  margin-bottom: 16px;
+  padding: 7px 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-lg);
+  flex: none;
+  text-decoration: none;
+  transition:
+    background var(--motion-fast),
+    border-color var(--motion-fast);
+}
+.brand-tile {
   width: 44px;
   height: 44px;
   display: grid;
   place-items: center;
-  margin-bottom: 14px;
-  border-radius: var(--radius-md);
-  flex: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: radial-gradient(120% 120% at 20% 0%, var(--color-wash-solar), transparent 70%), var(--color-card);
+  box-shadow: var(--inner-light);
 }
-.brand svg {
-  width: 30px;
-  height: 30px;
+.brand-name {
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: var(--tracking-tight);
+  color: var(--color-text-secondary);
+  line-height: 1;
 }
 .brand:hover {
-  background: var(--color-neutral-soft);
+  background: var(--color-wash-solar);
+  border-color: var(--color-border);
 }
 
 nav {
@@ -273,14 +298,15 @@ nav {
 }
 
 .nav-item {
-  width: 64px;
-  padding: 8px 0 6px;
-  border-radius: var(--radius-md);
+  position: relative;
+  width: 70px;
+  padding: 9px 0 7px;
+  border-radius: var(--radius-lg);
   border: 1px solid transparent;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   color: var(--color-text-muted);
   font-size: 11px;
   font-weight: 500;
@@ -290,37 +316,39 @@ nav {
   transition:
     color var(--motion-fast) var(--easing-ease-out),
     background var(--motion-fast),
-    border-color var(--motion-fast);
+    border-color var(--motion-fast),
+    transform var(--motion-fast) var(--easing-ease-out);
 }
 .nav-item :deep(svg) {
-  stroke-width: 1.6;
+  stroke-width: 1.7;
 }
 .nav-item:hover {
   color: var(--color-text-secondary);
   background: var(--color-neutral-soft);
+  border-color: var(--color-border);
 }
 
-/* 激活态：白底 + 左侧 2px 竖条。运动/饮食各自用自己的极色，其余用全站强调色 */
+/* 激活态：纸面胶囊 + 左侧 2px 竖条 + 极色微光 */
 .nav-item.router-link-active {
   color: var(--color-ink);
   background: var(--color-card);
   border-color: var(--color-border);
   box-shadow:
     inset 2px 0 0 var(--color-accent),
-    var(--shadow-card);
+    var(--shadow-soft);
   font-weight: 600;
 }
-/* 当前项的文字与图标也吃本极的强色：比旁边的常驻 Tips 更"亮"，一眼能认出在哪一页 */
+/* 当前项的文字与图标也吃本极的强色 */
 .nav-item.movement.router-link-active {
   box-shadow:
     inset 2px 0 0 var(--pole-movement),
-    var(--shadow-card);
+    var(--shadow-soft);
   color: var(--pole-movement-strong);
 }
 .nav-item.nutrition.router-link-active {
   box-shadow:
     inset 2px 0 0 var(--pole-nutrition),
-    var(--shadow-card);
+    var(--shadow-soft);
   color: var(--pole-nutrition-strong);
 }
 
@@ -347,19 +375,19 @@ nav {
 }
 
 .group-head {
-  width: 64px;
-  min-height: 20px;
+  width: 70px;
+  min-height: 22px;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
-  padding: 2px 0 3px;
+  padding: 3px 0 4px;
   border: 0;
   background: transparent;
-  font-family: var(--font-num);
-  font-size: 9px;
+  font-family: var(--font-family);
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: var(--tracking-eyebrow);
+  letter-spacing: var(--tracking-normal);
   color: var(--color-text-muted);
   cursor: pointer;
   transition: color var(--motion-fast);
@@ -383,10 +411,11 @@ nav {
 }
 
 .nav-sep {
-  width: 32px;
+  width: 42px;
   height: 1px;
-  margin: 7px 0 3px;
-  background: var(--color-divider);
+  margin: 9px 0 5px;
+  background: var(--gradient-dual-hair);
+  opacity: 0.55;
   flex: none;
 }
 
@@ -427,24 +456,24 @@ nav {
 }
 .rail-foot .nav-item {
   font-size: 11px;
-  padding: 7px 0 6px;
+  padding: 8px 0 7px;
 }
 
 /* 每日 Tips：不是导航项，是一张可以随时点开的小卡片；默认降权，别抢当前页 */
 .rail-wellness {
   position: relative;
-  width: 64px;
-  min-height: 58px;
+  width: 70px;
+  min-height: 62px;
   margin-bottom: 8px;
-  padding: 7px 0 6px;
+  padding: 8px 0 7px;
   flex: none;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 5px;
   border: 1px solid transparent;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: transparent;
   color: var(--color-text-muted);
   text-align: center;
@@ -467,7 +496,7 @@ nav {
 .rw-icon {
   width: 30px;
   height: 30px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-base);
   display: grid;
   place-items: center;
   background: var(--color-neutral-soft);
@@ -539,8 +568,19 @@ nav {
     transform: translateX(0);
   }
   .brand {
+    flex-direction: row;
     align-self: flex-start;
+    width: auto;
+    gap: 10px;
+    padding: 4px 6px;
     margin: 0 0 12px 2px;
+  }
+  .brand-tile {
+    width: 40px;
+    height: 40px;
+  }
+  .brand-name {
+    font-size: 18px;
   }
   nav,
   .rail-foot {
@@ -565,6 +605,9 @@ nav {
   .nav-item.nutrition.router-link-active {
     box-shadow: inset 2px 0 0 var(--pole-nutrition);
   }
+  .nav-item.router-link-active::after {
+    display: none;
+  }
   .nav-item .short {
     display: none;
   }
@@ -581,7 +624,7 @@ nav {
     justify-content: flex-start;
     padding: 4px 12px 3px;
     font-size: 11px;
-    letter-spacing: var(--tracking-eyebrow);
+    letter-spacing: var(--tracking-normal);
   }
   .group-head i {
     width: 6px;

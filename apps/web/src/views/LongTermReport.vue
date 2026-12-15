@@ -2,118 +2,105 @@
   <div id="report-panel-long-term" class="long-report" role="tabpanel" aria-labelledby="report-tab-long-term">
     <header class="period-head">
       <div>
+        <span class="micro kick"><i></i>长期趋势 · 最近 6 个自然月</span>
         <h2>长期趋势</h2>
-        <p>最近 6 个自然月，按月聚合；当前月统计到今天，没记录的月份不画成 0。</p>
+        <p>按月聚合；当前月统计到今天，没记录的月份留空，不画成 0。</p>
       </div>
+      <span class="period-meta">{{ points.length }} 个月</span>
     </header>
 
-    <BaseCard variant="flush" class="lt-card">
-      <div class="card-head">
-        <div>
-          <span class="micro">趋势</span>
-          <h3>负荷与训练天数 <em>按月 · 仅训练</em></h3>
-        </div>
-        <span class="chip">{{ points.length }} 个月</span>
-      </div>
-
-      <div class="lt-section">
-        <div class="lt-row-label">训练负荷 <small>AU · 斜纹表示该月缺 RPE，只累计可计算部分</small></div>
-        <div class="lt-plot" role="img" aria-label="最近 6 个月训练负荷">
-          <div v-for="p in points" :key="p.month" class="lt-col">
-            <span class="lt-v" :class="{ dim: p.load === null }">
-              {{ p.load === null ? '—' : p.load }}<i v-if="p.loadCompleteness === 'incomplete'">*</i>
-            </span>
-            <div class="lt-bar" :class="barClass(p)" :style="{ height: barPx(p) + 'px' }"></div>
+    <div class="long-grid">
+      <BaseCard variant="flush" tone="ink" class="lt-card">
+        <div class="card-head">
+          <div>
+            <span class="micro">训练负荷</span>
+            <h3>负荷 <em>AU · 斜纹表示缺 RPE</em></h3>
           </div>
         </div>
-      </div>
+        <div class="chart-body">
+          <LoadBars :items="loadItems" :description="'最近 6 个月训练负荷'" tone="ink" :height="150" />
+        </div>
+        <p class="axis-note">只为可计算的月份累加；缺 RPE 的月份不按 0 补齐。</p>
+      </BaseCard>
 
-      <div class="lt-section">
-        <div class="lt-row-label">有记录训练天数 <small>没有训练的月份不画点，不按 0 连接</small></div>
-        <svg class="lt-line" :viewBox="`0 0 ${W} ${H}`" role="img" aria-label="最近 6 个月有记录训练天数">
-          <line class="base" :x1="PAD" :y1="H - 20" :x2="W - PAD" :y2="H - 20" />
-          <polyline v-for="seg in segments" :key="seg.key" class="line" :points="seg.points" />
-          <template v-for="(p, i) in points" :key="`dot-${p.month}`">
-            <template v-if="p.hasSession">
-              <circle :cx="x(i)" :cy="y(p.trainingDays)" r="3.6" class="dot" />
-              <text :x="x(i)" :y="y(p.trainingDays) - 9" text-anchor="middle" class="dot-label">
-                {{ p.trainingDays }}
-              </text>
-            </template>
-          </template>
-        </svg>
-      </div>
+      <BaseCard variant="flush" class="lt-card">
+        <div class="card-head">
+          <div>
+            <span class="micro">训练天数</span>
+            <h3>有记录的天数 <em>没有训练的月份不画点</em></h3>
+          </div>
+        </div>
+        <div class="chart-body">
+          <TrendArea :points="dayPoints" :description="'最近 6 个月有记录训练天数'" />
+        </div>
+        <p class="axis-note">没有记录的月份不连成 0，折线在缺口处断开。</p>
+      </BaseCard>
+    </div>
 
-      <div class="lt-labels">
-        <button
-          v-for="p in points"
-          :key="p.month"
-          type="button"
-          :aria-label="`查看 ${p.label} 月报`"
-          @click="emit('openMonth', p.month)"
-        >
-          {{ p.label }}<i v-if="p.partialMonth">*</i>
-        </button>
-      </div>
+    <div class="month-links" aria-label="按月查看">
+      <button
+        v-for="p in points"
+        :key="p.month"
+        type="button"
+        :aria-label="`查看 ${p.label} 月报`"
+        @click="emit('openMonth', p.month)"
+      >
+        <span>{{ p.label }}</span>
+        <b>{{ p.hasSession ? `${p.trainingDays} 天` : '未记录' }}</b>
+        <i v-if="p.partialMonth">截至今天</i>
+      </button>
+    </div>
 
-      <div class="lt-notes">
-        <p>本月统计截至今天。斜纹柱只累计有 RPE 数据的训练负荷。</p>
-      </div>
-    </BaseCard>
+    <div class="lt-notes">
+      <p>本月统计截至今天。负荷为自评口径（RPE × 时长），只用于自己和自己比。</p>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
 import BaseCard from '@/components/common/BaseCard.vue'
+import LoadBars, { type LoadBarItem } from '@/components/charts/LoadBars.vue'
+import TrendArea, { type TrendPoint } from '@/components/charts/TrendArea.vue'
 import { useAppStore } from '@/stores/app'
 import { buildLongTermTrend } from '@/services/reportRules'
-import type { LongTermPoint } from '@/services/reportRules'
 import { useToday } from '@/composables/useToday'
 
 const emit = defineEmits<{ (e: 'openMonth', month: string): void }>()
 const store = useAppStore()
 const { now } = useToday()
 const points = computed(() => buildLongTermTrend(store.sessions, now.value, 6))
-const maxLoad = computed(() => Math.max(120, ...points.value.map(p => p.load ?? 0)))
-const PLOT_H = 132
-function barPx(p: LongTermPoint): number {
-  if (p.load === null) return 6
-  return Math.max(8, Math.round((p.load / maxLoad.value) * PLOT_H))
-}
-function barClass(p: LongTermPoint) {
-  return {
-    zero: p.loadCompleteness === 'none',
-    hatch: p.loadCompleteness === 'incomplete'
-  }
-}
 
-const W = 620
-const H = 88
-const PAD = 24
-const maxDays = computed(() => Math.max(7, ...points.value.map(p => p.trainingDays)))
-const x = (i: number): number => PAD + (i * (W - PAD * 2)) / Math.max(points.value.length - 1, 1)
-const y = (days: number): number => H - 20 - (days / maxDays.value) * (H - 38)
+const loadItems = computed<LoadBarItem[]>(() =>
+  points.value.map(point => ({
+    key: point.month,
+    label: point.label,
+    value: point.load,
+    state:
+      point.loadCompleteness === 'complete'
+        ? 'complete'
+        : point.loadCompleteness === 'incomplete'
+          ? 'incomplete'
+          : 'none',
+    today: point.partialMonth,
+    title: `${point.label} ${point.load === null ? '未记录负荷' : `${point.load} AU`}`
+  }))
+)
 
-const segments = computed(() => {
-  const out: { key: string; points: string }[] = []
-  let current: string[] = []
-  let start = 0
-  points.value.forEach((p, i) => {
-    if (p.hasSession) {
-      if (!current.length) start = i
-      current.push(`${x(i)},${y(p.trainingDays)}`)
-    } else if (current.length) {
-      out.push({ key: `${start}-${i - 1}`, points: current.join(' ') })
-      current = []
-    }
-  })
-  if (current.length) out.push({ key: `${start}-${points.value.length - 1}`, points: current.join(' ') })
-  return out
-})
+const dayPoints = computed<TrendPoint[]>(() =>
+  points.value.map(point => ({
+    label: point.label,
+    value: point.hasSession ? point.trainingDays : null,
+    partial: point.partialMonth
+  }))
+)
 </script>
 
 <style scoped>
+.long-report {
+  display: grid;
+  gap: 0;
+}
 .period-head {
   display: flex;
   align-items: flex-end;
@@ -129,185 +116,131 @@ const segments = computed(() => {
 .kick i {
   width: 14px;
   height: 1px;
-  background: var(--color-accent);
+  background: var(--color-solar);
   display: block;
 }
 .period-head h2 {
   margin: 8px 0 0;
-  font-size: 34px;
+  font-family: var(--font-display);
+  font-size: 44px;
   letter-spacing: var(--tracking-display);
 }
 .period-head p {
-  margin: 7px 0 0;
+  margin: 8px 0 0;
   font-size: 13px;
   color: var(--color-text-muted);
   line-height: 1.6;
 }
+.period-meta {
+  flex: none;
+  font-size: 11px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.long-grid {
+  display: grid;
+  grid-template-columns: 1.08fr 1fr;
+  gap: 14px;
+}
 .lt-card {
-  margin-top: 0;
+  display: flex;
+  flex-direction: column;
 }
 .card-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 13px 20px 4px;
+  padding: 15px 20px 0;
 }
 .card-head h3 {
-  margin: 5px 0 0;
-  font-size: 16px;
-  font-weight: 600;
+  margin: 6px 0 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
   letter-spacing: var(--tracking-tight);
 }
 .card-head h3 em {
+  font-family: var(--font-family);
   font-style: normal;
   font-size: 12px;
   font-weight: 400;
+  letter-spacing: 0;
   color: var(--color-text-muted);
   margin-left: 6px;
 }
-.chip {
-  display: inline-flex;
-  align-items: center;
-  height: 24px;
-  padding: 0 9px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--color-border);
-  background: var(--color-card);
-  font-family: var(--font-num);
+.chart-body {
+  padding: 16px 20px 0;
+}
+.lt-card.ink .card-head h3 em,
+.lt-card.ink .axis-note {
+  color: var(--ink-panel-muted);
+}
+.axis-note {
+  margin: auto 0 0;
+  padding: 10px 20px 14px;
   font-size: 11px;
-  font-weight: 600;
-  color: var(--color-text-secondary);
-  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+  color: var(--color-text-muted);
 }
-.lt-section {
-  padding: 14px 20px 0;
-}
-.lt-row-label {
-  display: flex;
-  align-items: baseline;
+
+.month-links {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 8px;
-  flex-wrap: wrap;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--color-ink);
+  margin-top: 14px;
 }
-.lt-row-label small {
+.month-links button {
+  display: grid;
+  gap: 3px;
+  padding: 10px 12px;
+  text-align: left;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-card);
+  transition:
+    border-color var(--motion-fast),
+    transform var(--motion-fast);
+}
+.month-links button:hover {
+  border-color: var(--color-solar);
+  transform: translateY(-1px);
+}
+.month-links span {
+  font-family: var(--font-family);
   font-size: 11px;
-  font-weight: 400;
   color: var(--color-text-muted);
 }
-.lt-plot {
-  display: flex;
-  align-items: flex-end;
-  gap: 12px;
-  height: 158px;
-  padding: 10px 0 0;
-  border-bottom: 1px solid var(--hair-strong);
-}
-.lt-col {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  min-width: 0;
-}
-.lt-bar {
-  width: 100%;
-  max-width: 52px;
-  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
-  background: linear-gradient(180deg, #12857c, #0c655e);
-}
-.lt-bar.zero {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--hair-strong);
-}
-.lt-bar.hatch {
-  background: repeating-linear-gradient(45deg, var(--color-neutral) 0 2px, transparent 2px 5px);
-  box-shadow: inset 0 0 0 1px var(--hair-strong);
-}
-.lt-v {
+.month-links b {
   font-family: var(--font-num);
-  font-size: 12px;
+  font-size: 18px;
   font-weight: 600;
   color: var(--color-ink);
   font-variant-numeric: tabular-nums;
 }
-.lt-v.dim {
-  color: var(--color-text-muted);
-  font-weight: 500;
-}
-.lt-v i {
+.month-links i {
   font-style: normal;
-  color: var(--color-caution);
-  margin-left: 2px;
-}
-.lt-line {
-  display: block;
-  width: 100%;
-  height: auto;
-  margin-top: 10px;
-}
-.lt-line .base {
-  stroke: var(--hair-strong);
-  stroke-width: 1;
-}
-.lt-line .line {
-  fill: none;
-  stroke: var(--color-accent);
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.lt-line .dot {
-  fill: var(--color-accent);
-  stroke: var(--color-card);
-  stroke-width: 1.5;
-}
-.lt-line .dot-label {
-  font-family: var(--font-num);
   font-size: 11px;
-  font-weight: 600;
-  fill: var(--color-text-secondary);
-}
-.lt-labels {
-  display: flex;
-  padding: 7px 20px 0;
-}
-.lt-labels button {
-  flex: 1;
-  min-height: 28px;
-  padding: 3px 0;
-  border-radius: var(--radius-sm);
-  font-family: var(--font-num);
-  font-size: 11px;
-  color: var(--color-text-muted);
-  white-space: nowrap;
-  transition:
-    color var(--motion-fast),
-    background var(--motion-fast);
-}
-.lt-labels button:hover {
-  color: var(--color-accent);
-  background: var(--color-accent-soft);
-}
-.lt-labels button i {
-  font-style: normal;
-  color: var(--color-caution);
-  margin-left: 1px;
+  color: var(--color-solar-strong);
 }
 .lt-notes {
-  padding: 12px 20px 16px;
-  display: grid;
-  gap: 5px;
+  padding: 12px 0 0;
 }
 .lt-notes p {
   margin: 0;
   font-size: 11px;
   line-height: 1.65;
   color: var(--color-text-muted);
+}
+
+@media (max-width: 1099px) {
+  .long-grid {
+    grid-template-columns: 1fr;
+  }
+  .month-links {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 @media (max-width: 767px) {
   .period-head {
@@ -316,24 +249,20 @@ const segments = computed(() => {
   .period-head h2 {
     font-size: 34px;
   }
-  .card-head {
-    padding: 12px 14px 2px;
+  .period-meta {
+    display: none;
   }
-  .lt-section {
+  .card-head {
+    padding: 13px 14px 0;
+  }
+  .chart-body {
     padding: 12px 14px 0;
   }
-  .lt-plot {
-    gap: 8px;
-    height: 138px;
+  .axis-note {
+    padding: 9px 14px 12px;
   }
-  .lt-labels {
-    padding: 6px 14px 0;
-  }
-  .lt-labels button {
-    font-size: 11px;
-  }
-  .lt-notes {
-    padding: 10px 14px 14px;
+  .month-links {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 </style>

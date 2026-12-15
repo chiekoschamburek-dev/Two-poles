@@ -287,7 +287,12 @@ import {
   buildFeedbackIntents,
   buildTimeConflictSuggestion
 } from '@/services/adjustmentRules'
-import { buildLongTermTrend, buildMonthlyReport, buildRollingFourWeeksReport } from '@/services/reportRules'
+import {
+  buildDailyActivity,
+  buildLongTermTrend,
+  buildMonthlyReport,
+  buildRollingFourWeeksReport
+} from '@/services/reportRules'
 import { clearOutbox, enqueue, listOutbox } from '@/services/outbox'
 import {
   clearStoredState,
@@ -505,6 +510,31 @@ ok(
 )
 const hurt = buildWeeklyReport([s('2026-10-12', 20, 5, { discomfort: true })], [], iso(0), {})
 ok('报了不适则阻止自动加量', hurt.blockedByDiscomfort === true)
+
+const daily = buildDailyActivity(
+  [s('2026-10-12', 20, 5), s('2026-10-14', 30, null), s('2026-10-16', 10, 4)],
+  [],
+  '2026-10-12',
+  '2026-10-18',
+  ['2026-10-12', '2026-10-16']
+)
+ok('逐日：有 RPE 的一天出数', daily.find(day => day.date === '2026-10-12')?.load === 100, JSON.stringify(daily[0]))
+ok(
+  '逐日：缺 RPE 的一天为 null 且标不完整',
+  daily.find(day => day.date === '2026-10-14')?.load === null &&
+    daily.find(day => day.date === '2026-10-14')?.loadCompleteness === 'incomplete'
+)
+ok(
+  '逐日：没有训练的一天不补成 0',
+  daily.find(day => day.date === '2026-10-13')?.load === null &&
+    daily.find(day => day.date === '2026-10-13')?.loadCompleteness === 'none'
+)
+ok(
+  '逐日：计划日标记来自计划条目',
+  daily.find(day => day.date === '2026-10-12')?.planned === true &&
+    daily.find(day => day.date === '2026-10-13')?.planned === false
+)
+ok('逐日：窗口天数与区间一致', daily.length === 7, String(daily.length))
 
 console.log('\n4. 饮食口径（类别推断 / 混合菜 / 免责清单）')
 ok('苹果推断为水果类', suggestCategory('苹果') === '水果类')
@@ -7395,9 +7425,7 @@ console.log('\n两仪助手 · 资料范围与修改预览')
     id: 'next-week-plan',
     weekStartDate: '2026-10-19',
     weekEndDate: '2026-10-25',
-    items: [
-      { ...item, id: 'next-week-item', planId: 'next-week-plan', date: '2026-10-20', exerciseName: '下周轻松跑' }
-    ]
+    items: [{ ...item, id: 'next-week-item', planId: 'next-week-plan', date: '2026-10-20', exerciseName: '下周轻松跑' }]
   }
   const nextWeekSnapshot = JSON.stringify(
     assistantSnapshot(
@@ -9249,7 +9277,11 @@ function smoothSquatLandmarkSeries(
       offline: (offline.reps ?? []).map(rep => rep.bottomKneeAngle)
     })
   )
-  ok('实时会话按真实帧间隔得出有效采样率 15', Math.abs(live.effectiveRate.value - 15) < 0.1, String(live.effectiveRate.value))
+  ok(
+    '实时会话按真实帧间隔得出有效采样率 15',
+    Math.abs(live.effectiveRate.value - 15) < 0.1,
+    String(live.effectiveRate.value)
+  )
   ok(
     '滚动窗口识别出侧面机位并启用侧面规则',
     live.viewState.value.view === 'side' && live.viewState.value.reliability >= REALTIME_VIEW.minReliability,
@@ -9386,8 +9418,8 @@ function smoothSquatLandmarkSeries(
     for (const side of ['left', 'right'] as const) {
       const shoulderIndex = LANDMARK_INDEX.shoulder[side]
       const shoulder = landmarks[shoulderIndex]
-      const dx = (hipX + (shoulder.x - hipX) * factor) - shoulder.x
-      const dy = (hipY + (shoulder.y - hipY) * factor) - shoulder.y
+      const dx = hipX + (shoulder.x - hipX) * factor - shoulder.x
+      const dy = hipY + (shoulder.y - hipY) * factor - shoulder.y
       for (const key of ['shoulder', 'elbow', 'wrist'] as const) {
         for (const armSide of ['left', 'right'] as const) {
           const index = LANDMARK_INDEX[key][armSide]

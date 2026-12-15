@@ -20,19 +20,44 @@
     </template>
 
     <template v-else>
-      <header class="poles-head">
-        <div class="poles-title">
-          <PoleMark pole="both" :size="30" />
-          <div>
-            <span class="micro">两仪 · 双极工作台</span>
-            <h1>今日两仪</h1>
+      <header class="poles-cover">
+        <div class="cover-copy">
+          <div class="cover-eyebrow">
+            <PoleMark pole="both" :size="22" />
+            <span>今日 · {{ dateLabel }}</span>
+            <i aria-hidden="true"></i>
+            <span>第 {{ weekNo }} 周</span>
           </div>
-        </div>
-        <div class="poles-meta">
-          <span class="wk">第 {{ weekNo }} 周 · {{ dateLabel }}</span>
+          <h1>今日两仪</h1>
+          <p class="cover-line">
+            运动 <b>{{ weekFacts.sessionDays }}</b> 天 · 饮食 <b>{{ weekFacts.mealDays }}</b> 天 · 两边并记
+            <b>{{ weekFacts.pairedDays }}</b> 天
+            <span>两边并排记录，不合成一个分数。</span>
+          </p>
           <RouterLink to="/report" class="report-link">记录报告 <ArrowRight :size="13" /></RouterLink>
         </div>
+
+        <div class="cover-dial" aria-label="本周双极记录">
+          <TwoPoleDial
+            :training="weekFacts.movementRate"
+            :meal="weekFacts.nutritionRate"
+            :size="112"
+            tone="paper"
+            :show-ticks="false"
+            :show-inner-ring="false"
+            :aria-label="`本周运动 ${weekFacts.sessionDays} 天、饮食 ${weekFacts.mealDays} 天、并记 ${weekFacts.pairedDays} 天`"
+          >
+            <span class="dial-num">{{ weekFacts.pairedDays }}</span>
+            <span class="dial-cap">天并记</span>
+          </TwoPoleDial>
+          <div class="dial-legend">
+            <span class="move">运动 {{ weekFacts.sessionDays }}/7</span>
+            <span class="nut">饮食 {{ weekFacts.mealDays }}/7</span>
+          </div>
+        </div>
       </header>
+
+      <h1 class="deck-title">今日两仪</h1>
 
       <div class="deck" :class="{ 'deck-mobile': isDeck }">
         <section
@@ -125,6 +150,7 @@ import BridgeBand from '@/components/poles/BridgeBand.vue'
 import BridgeDialog from '@/components/poles/BridgeDialog.vue'
 import MobilePolesHome from '@/components/poles/MobilePolesHome.vue'
 import PoleMark from '@/components/poles/PoleMark.vue'
+import TwoPoleDial from '@/components/common/TwoPoleDial.vue'
 import { useWellnessDock } from '@/composables/useWellnessDock'
 import { usePoleSwipe } from '@/composables/usePoleSwipe'
 import { useAppStore } from '@/stores/app'
@@ -289,60 +315,155 @@ onBeforeUnmount(() => {
   gap: 12px;
 }
 
-.poles-head {
+.poles-cover {
+  position: relative;
   flex: none;
-  display: flex;
-  align-items: flex-end;
-  gap: 18px;
-  padding: 0 2px;
-}
-.poles-title {
   display: flex;
   align-items: center;
-  gap: 10px;
-  flex: none;
+  gap: 24px;
+  padding: 6px 4px 8px;
 }
-.poles-title h1 {
-  margin: 2px 0 0;
-  font-size: 26px;
-  line-height: 1.1;
+.cover-copy {
+  min-width: 0;
+  flex: 1;
+}
+.cover-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-family);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.cover-eyebrow i {
+  width: 16px;
+  height: 1px;
+  background: var(--gradient-dual-rule);
+  display: block;
+}
+.cover-copy h1 {
+  margin: 6px 0 0;
+  font-family: var(--font-display);
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 1.02;
   letter-spacing: var(--tracking-display);
 }
-.poles-meta {
-  margin-left: auto;
+.cover-line {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  flex: none;
-  margin-bottom: 2px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--color-text-secondary);
 }
-.wk {
+.cover-line b {
   font-family: var(--font-num);
-  font-size: 11px;
-  letter-spacing: var(--tracking-eyebrow);
-  color: var(--color-text-muted);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--color-ink);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+}
+.cover-line span {
+  margin-left: 8px;
+  font-size: 11px;
+  color: var(--color-text-muted);
 }
 .report-link {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: 32px;
-  padding: 0 10px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--hair-strong);
+  min-height: 30px;
+  margin-top: 10px;
+  padding: 0 11px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border-strong);
   color: var(--color-text-secondary);
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
   transition:
     border-color var(--motion-fast),
-    color var(--motion-fast);
+    color var(--motion-fast),
+    background var(--motion-fast);
 }
 .report-link:hover {
   border-color: var(--color-ink);
   color: var(--color-ink);
+  background: var(--color-card);
+}
+
+.cover-dial {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 4px 6px 4px 0;
+}
+.dial-num {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--color-ink);
+}
+.dial-cap {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--font-family);
+  font-size: 11px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.dial-legend {
+  display: grid;
+  gap: 6px;
+  font-family: var(--font-num);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.dial-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.dial-legend span::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.dial-legend .move {
+  color: var(--pole-movement-strong);
+}
+.dial-legend .nut {
+  color: var(--pole-nutrition-strong);
+}
+
+.deck-title {
+  display: none;
+  flex: none;
+  margin: 0 2px 4px;
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: var(--tracking-display);
+}
+
+@media (max-width: 1279px) {
+  .deck-title {
+    display: block;
+  }
 }
 
 .deck {
@@ -354,6 +475,41 @@ onBeforeUnmount(() => {
   gap: 14px;
   --peek: 88px;
   --overlap: 18px;
+}
+.deck::before {
+  content: '';
+  position: absolute;
+  top: 24px;
+  bottom: 24px;
+  left: 50%;
+  width: 1px;
+  transform: translateX(-0.5px);
+  background: var(--gradient-dual-hair);
+  opacity: 0.45;
+  pointer-events: none;
+  z-index: var(--z-local-raised);
+}
+.deck::after {
+  content: '';
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  transform: translateX(-50%) rotate(45deg);
+  border: 1px solid var(--color-solar);
+  background: var(--color-card);
+  pointer-events: none;
+  z-index: var(--z-local-float);
+}
+
+@media (max-width: 1279px) {
+  .poles-cover {
+    display: none;
+  }
+  .cover-dial {
+    display: none;
+  }
 }
 
 .sheet {
@@ -389,12 +545,16 @@ onBeforeUnmount(() => {
   .poles {
     gap: 0;
   }
-  .poles-head {
+  .poles-cover {
     display: none;
   }
   .deck {
     display: block;
     overflow: hidden;
+  }
+  .deck::before,
+  .deck::after {
+    display: none;
   }
   .sheet {
     position: absolute;

@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="两仪·TwoPoles">
-  <rect width="64" height="64" rx="18" fill="#14384D" />
+  <rect width="64" height="64" rx="16" fill="#101512" />
   <g fill="none" stroke-width="5.9">
-    <circle cx="32" cy="32" r="17.8" stroke="#326F89" />
+    <circle cx="32" cy="32" r="17.8" stroke="#3A423B" />
     <g stroke-linecap="round">
-      <path d="M19.41 19.41A17.8 17.8 0 0 1 44.59 19.41" stroke="#57D8C7" />
-      <path d="M44.59 44.59A17.8 17.8 0 0 1 19.41 44.59" stroke="#88BEE3" />
+      <path d="M19.41 19.41A17.8 17.8 0 0 1 44.59 19.41" stroke="#FF8A5C" />
+      <path d="M44.59 44.59A17.8 17.8 0 0 1 19.41 44.59" stroke="#4FE0C1" />
     </g>
   </g>
-  <circle cx="14.2" cy="32" r="2.8" fill="#A0F0E1" />
-  <circle cx="49.8" cy="32" r="2.8" fill="#8ABDE0" />
+  <circle cx="14.2" cy="32" r="2.8" fill="#FF8A5C" />
+  <circle cx="49.8" cy="32" r="2.8" fill="#4FE0C1" />
 </svg>

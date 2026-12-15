@@ -1,4 +1,5 @@
 const WEEKDAYS_CN = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+
 const pad = (n: number) => String(n).padStart(2, '0')
 
 export function shortDate(d: Date): string {

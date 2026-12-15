@@ -46,12 +46,7 @@
           </div>
 
           <div v-if="timeline.length > ASSISTANT_CHAT_FOLD_THRESHOLD" class="history-fold">
-            <button
-              type="button"
-              class="history-fold-btn"
-              :aria-expanded="historyExpanded"
-              @click="toggleHistory"
-            >
+            <button type="button" class="history-fold-btn" :aria-expanded="historyExpanded" @click="toggleHistory">
               {{
                 historyExpanded
                   ? `收起更早的对话（保留最近 ${ASSISTANT_CHAT_FOLD_THRESHOLD} 条）`
@@ -1275,24 +1270,24 @@ async function applyChange(message: TimelineMessage) {
   display: none;
   place-items: center;
   position: fixed;
-  right: 16px;
+  right: 14px;
   bottom: 18px;
   z-index: calc(var(--z-modal-backdrop) - 1);
-  width: 50px;
-  height: 50px;
-  border-radius: var(--radius-xl);
-  border: 1px solid var(--color-border);
-  background: var(--surface-glass-strong);
-  backdrop-filter: blur(16px) saturate(1.3);
-  -webkit-backdrop-filter: blur(16px) saturate(1.3);
-  color: var(--color-accent);
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--ink-panel-line);
+  background: var(--gradient-ink-panel);
+  backdrop-filter: blur(16px) saturate(1.2);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  color: var(--brand-pole-b-dark);
   box-shadow:
     0 18px 38px -20px rgba(11, 16, 20, 0.55),
     0 2px 8px rgba(11, 16, 20, 0.14),
     var(--inner-light);
 }
 .assistant-fab:hover {
-  color: var(--color-accent-strong);
+  color: var(--ink-panel-fg);
 }
 .fab-badge {
   position: absolute;
@@ -1334,9 +1329,6 @@ async function applyChange(message: TimelineMessage) {
 }
 
 @media (max-width: 1099px) {
-  .assistant-fab {
-    display: grid;
-  }
   .assistant-float {
     right: 16px;
     bottom: 16px;
@@ -1351,6 +1343,11 @@ async function applyChange(message: TimelineMessage) {
 }
 
 @media (max-width: 767px) {
+  .assistant-fab {
+    display: grid;
+    right: 14px;
+    bottom: calc(var(--mobile-nav-height) + var(--safe-bottom) + 14px);
+  }
   .assistant-float {
     left: 8px;
     right: 8px;
@@ -1366,10 +1363,6 @@ async function applyChange(message: TimelineMessage) {
     right: 10px;
     bottom: calc(var(--mobile-nav-height) + var(--safe-bottom) + 72px);
     width: auto;
-  }
-  .assistant-fab {
-    right: 14px;
-    bottom: calc(var(--mobile-nav-height) + var(--safe-bottom) + 14px);
   }
   .assistant-head {
     padding: 10px 12px;

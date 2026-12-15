@@ -44,12 +44,12 @@
         class="wk-float"
         role="dialog"
         aria-modal="true"
-        aria-label="今日提示 小卡片"
+        aria-label="今日提示小卡片"
         tabindex="-1"
       >
         <div class="wk-float-bar">
           <span class="micro">每日提示</span>
-          <button type="button" class="wk-x" aria-label="关闭今日提示 小卡片" @click="closeCard">
+          <button type="button" class="wk-x" aria-label="关闭今日提示小卡片" @click="closeCard">
             <X :size="16" />
           </button>
         </div>

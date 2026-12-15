@@ -6,7 +6,13 @@
     :data-detected-action="precheckResult?.action ?? undefined"
     :data-action-confident="actionConfirmed"
   >
-    <PageHeader pole="movement" title="动作分析" subtitle="从相册选视频，看完整重复次数、步态周期与 AI 动作分析。" flush>
+    <PageHeader
+      pole="movement"
+      seal="析"
+      title="动作分析"
+      subtitle="从相册选视频，看完整重复次数、步态周期与 AI 动作分析。"
+      flush
+    >
       <template #actions>
         <span class="an-chip"><i aria-hidden="true"></i>端侧处理</span>
         <StatusBadge
@@ -31,7 +37,7 @@
     />
 
     <template v-if="step === 'pick' || step === 'error'">
-      <BaseCard>
+      <BaseCard tone="ink" class="scan-bay">
         <div class="video-picker">
           <div class="video-preview">
             <Video :size="42" aria-hidden="true" />
@@ -65,45 +71,47 @@
         </div>
       </BaseCard>
 
-      <BaseCard class="panel">
-        <h2>可分析动作</h2>
-        <ul class="supported-list">
-          <li v-for="item in templates" :key="item.id">
-            <strong>{{ item.label }}</strong> <small>{{ kindLabel(item.kind) }} · {{ viewsLabel(item.views) }}</small>
-          </li>
-        </ul>
-
-        <details class="an-guide">
-          <summary>拍摄要求</summary>
-          <ul>
-            <li>手机固定，与髋同高，从正侧方或正前方拍全身（头顶到脚底）。</li>
-            <li>深蹲、硬拉拍 3–5 次完整动作；跑姿至少 5 个步态周期，优先跑步机侧拍。</li>
-            <li>距离 3–5 米，光线均匀，避免逆光和大面积遮挡。</li>
-            <li>视频只在本机处理，不会上传。</li>
+      <div class="lab-lower">
+        <BaseCard class="panel">
+          <h2>可分析动作</h2>
+          <ul class="supported-list">
+            <li v-for="item in templates" :key="item.id">
+              <strong>{{ item.label }}</strong> <small>{{ kindLabel(item.kind) }} · {{ viewsLabel(item.views) }}</small>
+            </li>
           </ul>
-        </details>
-      </BaseCard>
 
-      <BaseCard class="panel">
-        <div class="an-card-head">
-          <h2>历史分析</h2>
-          <span>{{ store.analyses.length ? `${store.analyses.length} 条` : '暂无记录' }}</span>
-        </div>
-        <ul v-if="store.analyses.length" class="an-history">
-          <li v-for="record in store.analyses" :key="record.id">
-            <RouterLink :to="`/analysis/${record.id}`" class="an-history-link">
-              <span class="an-h-ic"><Video :size="14" /></span>
-              <span class="an-h-main">
-                <strong>{{ record.exerciseName }} · {{ viewLabel(record.view) }}视角</strong>
-                <small>{{ historyLine(record) }}</small>
-              </span>
-              <StatusBadge v-if="record.status === 'low-confidence'" variant="warning">低置信度</StatusBadge>
-              <ChevronRight :size="13" class="an-h-chev" />
-            </RouterLink>
-          </li>
-        </ul>
-        <p v-else class="an-empty">还没有分析记录。</p>
-      </BaseCard>
+          <details class="an-guide">
+            <summary>拍摄要求</summary>
+            <ul>
+              <li>手机固定，与髋同高，从正侧方或正前方拍全身（头顶到脚底）。</li>
+              <li>深蹲、硬拉拍 3–5 次完整动作；跑姿至少 5 个步态周期，优先跑步机侧拍。</li>
+              <li>距离 3–5 米，光线均匀，避免逆光和大面积遮挡。</li>
+              <li>视频只在本机处理，不会上传。</li>
+            </ul>
+          </details>
+        </BaseCard>
+
+        <BaseCard class="panel">
+          <div class="an-card-head">
+            <h2>历史分析</h2>
+            <span>{{ store.analyses.length ? `${store.analyses.length} 条` : '暂无记录' }}</span>
+          </div>
+          <ul v-if="store.analyses.length" class="an-history">
+            <li v-for="record in store.analyses" :key="record.id">
+              <RouterLink :to="`/analysis/${record.id}`" class="an-history-link">
+                <span class="an-h-ic"><Video :size="14" /></span>
+                <span class="an-h-main">
+                  <strong>{{ record.exerciseName }} · {{ viewLabel(record.view) }}视角</strong>
+                  <small>{{ historyLine(record) }}</small>
+                </span>
+                <StatusBadge v-if="record.status === 'low-confidence'" variant="warning">低置信度</StatusBadge>
+                <ChevronRight :size="13" class="an-h-chev" />
+              </RouterLink>
+            </li>
+          </ul>
+          <p v-else class="an-empty">还没有分析记录。</p>
+        </BaseCard>
+      </div>
     </template>
 
     <template v-else-if="step === 'prechecked' && precheckResult">
@@ -287,7 +295,9 @@
             <summary>结果可能受这些条件影响</summary>
             <ul class="warn-list">
               <li v-for="reason in precheckResult.reasons" :key="reason">{{ reason }}</li>
-              <li v-for="item in skippedRules" :key="item.ruleId">{{ skippedRuleLabel(item.ruleId) }}：{{ item.reason }}</li>
+              <li v-for="item in skippedRules" :key="item.ruleId">
+                {{ skippedRuleLabel(item.ruleId) }}：{{ item.reason }}
+              </li>
             </ul>
           </details>
         </BaseCard>
@@ -325,7 +335,11 @@
             <h2>这段动作说明了什么</h2>
           </div>
           <label class="ai-switch">
-            <input type="checkbox" :checked="aiEnabled" @change="toggleAiEnabled(($event.target as HTMLInputElement).checked)" />
+            <input
+              type="checkbox"
+              :checked="aiEnabled"
+              @change="toggleAiEnabled(($event.target as HTMLInputElement).checked)"
+            />
             <span>开启 AI 分析</span>
           </label>
         </div>
@@ -451,12 +465,7 @@ const {
   capturedTrace,
   process
 } = useVideoAnalysis()
-const {
-  stages: processStages,
-  samples: processSamples,
-  segments: processSegments,
-  report: processReport
-} = process
+const { stages: processStages, samples: processSamples, segments: processSegments, report: processReport } = process
 
 const store = useAppStore()
 const ai = useMotionAiAnalysis()
@@ -494,9 +503,7 @@ const aiFrameInputs = ref<MotionAiFrameInput[]>([])
 
 const comparison = computed(() => {
   const analysis = resultTrace.value?.analysis
-  return result.value && analysis
-    ? motionComparison(analysis.action, analysis.sequence, result.value, false)
-    : null
+  return result.value && analysis ? motionComparison(analysis.action, analysis.sequence, result.value, false) : null
 })
 
 let previousAnalysis: {
@@ -560,7 +567,8 @@ async function reviewProcessFrame(
 }
 
 const busy = computed(
-  () => phase.value === 'precheck' || process.stages.value.some(stage => stage.id === 'read' && stage.status === 'active')
+  () =>
+    phase.value === 'precheck' || process.stages.value.some(stage => stage.id === 'read' && stage.status === 'active')
 )
 const actionTemplate = computed(() => templateFor(action.value))
 const actionLabel = computed(() => actionTemplate.value.label)
@@ -1087,21 +1095,60 @@ onUnmounted(() => {
   max-width: var(--page-max-width);
   margin-inline: auto;
 }
+.scan-bay {
+  padding: 22px;
+}
 .video-picker {
   display: grid;
-  /* 空态预览框按卡片宽度取 30%，上限 420（4:3 即约 315 高）、下限 240：
-     以前 1.2fr 会随窗口一直放大，宽屏上变成一块近千像素的空粉板 */
-  grid-template-columns: clamp(240px, 30%, 420px) minmax(0, 1fr);
-  gap: 18px;
+  grid-template-columns: minmax(260px, 42%) minmax(0, 1fr);
+  gap: 22px;
   align-items: center;
 }
 .video-preview {
+  position: relative;
   display: grid;
   place-items: center;
-  aspect-ratio: 4/3;
+  aspect-ratio: 16/10;
   border-radius: var(--radius-lg);
-  background: var(--pole-movement-soft);
-  color: var(--pole-movement-strong);
+  border: 1px solid var(--ink-panel-line);
+  background:
+    radial-gradient(100% 100% at 50% 0%, color-mix(in srgb, var(--pole-movement) 20%, transparent), transparent 66%),
+    linear-gradient(160deg, var(--ink-panel-top), var(--ink-panel-bottom));
+  color: var(--brand-pole-a-dark);
+  overflow: hidden;
+}
+.video-preview::before,
+.video-preview::after {
+  content: '';
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  border-color: var(--brand-pole-a-dark);
+  border-style: solid;
+  opacity: 0.7;
+}
+.video-preview::before {
+  top: 14px;
+  left: 14px;
+  border-width: 1px 0 0 1px;
+}
+.video-preview::after {
+  right: 14px;
+  bottom: 14px;
+  border-width: 0 1px 1px 0;
+}
+.scan-bay .note,
+.scan-bay .an-progress {
+  color: var(--ink-panel-muted);
+}
+.scan-bay .error-line {
+  color: var(--stage-on);
+}
+.lab-lower {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  gap: 12px;
+  align-items: start;
 }
 .pick-actions {
   display: grid;
@@ -1253,7 +1300,16 @@ onUnmounted(() => {
 
 .panel h2 {
   margin: 0 0 12px;
-  font-size: 18px;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: var(--tracking-tight);
+}
+.eyebrow {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: var(--tracking-normal);
+  color: var(--color-text-muted);
 }
 .muted {
   margin: 0;
@@ -1319,9 +1375,26 @@ onUnmounted(() => {
   color: var(--color-text-muted);
 }
 
-@media (max-width: 590px) {
+@media (max-width: 1099px) {
   .video-picker {
     grid-template-columns: 1fr;
+  }
+  .video-preview {
+    max-height: 260px;
+  }
+  .lab-lower {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 767px) {
+  .scan-bay {
+    padding: 14px;
+  }
+  .video-picker {
+    gap: 14px;
+  }
+  .video-preview {
+    aspect-ratio: 16/11;
   }
 }
 

@@ -1,5 +1,4 @@
-/* ===== Keyframe Animations ===== */
-/* 只保留"有消费者"的关键帧与工具类；入场一律无错位（不带 delay），循环动效仅用于加载/演示进行中的状态 */
+/* ===== 动效：只保留有消费者、能表达状态的 ===== */
 
 @keyframes fadeIn {
   from {
@@ -35,7 +34,7 @@
 @keyframes scaleIn {
   from {
     opacity: 0;
-    transform: scale(0.95);
+    transform: scale(0.96);
   }
   to {
     opacity: 1;
@@ -43,35 +42,42 @@
   }
 }
 
-@keyframes bounceIn {
-  0% {
+@keyframes riseIn {
+  from {
     opacity: 0;
-    transform: scale(0.3);
+    transform: translateY(10px);
   }
-  50% {
+  to {
     opacity: 1;
-    transform: scale(1.05);
-  }
-  70% {
-    transform: scale(0.9);
-  }
-  100% {
-    transform: scale(1);
+    transform: translateY(0);
   }
 }
 
-/* 进行中状态的呼吸提示：加载骨架、休息阶段徽标 */
 @keyframes pulse {
   0%,
   100% {
     opacity: 1;
   }
   50% {
-    opacity: 0.7;
+    opacity: 0.68;
   }
 }
 
-/* 演示回放边框上的流动扫光：只动 transform，交给合成器，不再逐帧重绘 background-position */
+@keyframes pulseRing {
+  0% {
+    transform: scale(0.96);
+    opacity: 0.55;
+  }
+  70% {
+    transform: scale(1.06);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.06);
+    opacity: 0;
+  }
+}
+
 @keyframes shimmerSweep {
   from {
     transform: translateX(-100%);
@@ -81,10 +87,25 @@
   }
 }
 
-/* 入场/循环动效一律「默认静态、按需选入」：
-   prefers-reduced-motion 下这些类不声明 animation，元素直接以最终状态呈现。
-   刻意不采用「全局 animation-duration:.01ms」的写法——那会让部分动画更刺眼，
-   也会把纯颜色过渡一并压掉。 */
+@keyframes orbitSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes drawStroke {
+  from {
+    stroke-dashoffset: var(--draw-length, 1000);
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* 入场/循环动效一律「默认静态、按需选入」 */
 @media (prefers-reduced-motion: no-preference) {
   .animate-fade-in {
     animation: fadeIn var(--motion-base) var(--easing-ease-out) both;
@@ -94,15 +115,36 @@
     animation: slideInUp var(--motion-slow) var(--easing-spring) both;
   }
 
-  .animate-scale-in {
-    animation: scaleIn var(--motion-base) var(--easing-ease-out) both;
+  .animate-rise {
+    animation: riseIn var(--motion-slow) var(--easing-ease-out) both;
   }
 
-  .animate-bounce-in {
-    animation: bounceIn var(--motion-slow) var(--easing-spring) both;
+  .animate-scale-in {
+    animation: scaleIn var(--motion-base) var(--easing-ease-out) both;
   }
 
   .animate-pulse {
     animation: pulse var(--motion-slow) var(--easing-ease-in-out) infinite;
   }
+
+  .animate-orbit {
+    animation: orbitSpin 42s linear infinite;
+  }
+
+  .animate-draw {
+    stroke-dasharray: var(--draw-length, 1000);
+    animation: drawStroke 1.1s var(--easing-ease-out) both;
+  }
+
+  .animate-pulse-ring {
+    animation: pulseRing 2.2s var(--easing-ease-out) infinite;
+  }
+}
+
+/* 页面切换：只动透明度与位移，不制造大面积模糊 */
+.page-enter-active,
+.page-leave-active {
+  transition:
+    opacity var(--motion-base) var(--easing-ease-out),
+    transform var(--motion-base) var(--easing-ease-out);
 }

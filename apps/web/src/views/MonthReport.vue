@@ -8,7 +8,7 @@
       </button>
       <span class="month-range">{{ monthLabel }}</span>
     </div>
-    <PeriodReport :report="report" kicker="月度报告" :heading="monthLabel" :sub="sub" />
+    <PeriodReport :report="report" kicker="月度报告" :heading="monthLabel" :sub="sub" variant="month" />
   </div>
 </template>
 
