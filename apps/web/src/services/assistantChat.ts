@@ -32,7 +32,9 @@ export interface AssistantChatState {
 
 export const ASSISTANT_CHAT_VERSION = 1 as const
 /** 本机最多保留的消息条数；更早的裁剪掉，避免 localStorage 无限增长 */
-export const MAX_ASSISTANT_CHAT_MESSAGES = 60
+export const MAX_ASSISTANT_CHAT_MESSAGES = 300
+/** 对话超过这个条数时，界面只显示最近的消息，更早的在顶部折叠 */
+export const ASSISTANT_CHAT_FOLD_THRESHOLD = 100
 
 const MAX_TEXT = 4000
 
@@ -155,4 +157,14 @@ export function clearAssistantChat(owner: string): void {
   } catch {
     // 忽略
   }
+}
+
+/** 对话超过阈值时默认只保留最近 threshold 条，更早的通过折叠区展开 */
+export function foldChatHistory<T>(
+  items: readonly T[],
+  expanded: boolean,
+  threshold = ASSISTANT_CHAT_FOLD_THRESHOLD
+): { visible: readonly T[]; hidden: number } {
+  if (expanded || items.length <= threshold) return { visible: items, hidden: 0 }
+  return { visible: items.slice(-threshold), hidden: items.length - threshold }
 }

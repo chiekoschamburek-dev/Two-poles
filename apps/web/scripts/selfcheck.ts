@@ -67,9 +67,11 @@ import {
 import { collectProactiveFindings, composeProactiveMessage } from '@/services/assistantProactive'
 import {
   clearAssistantChat,
+  foldChatHistory,
   loadAssistantChat,
   normalizeAssistantChat,
   saveAssistantChat,
+  ASSISTANT_CHAT_FOLD_THRESHOLD,
   ASSISTANT_CHAT_VERSION,
   MAX_ASSISTANT_CHAT_MESSAGES
 } from '@/services/assistantChat'
@@ -8929,6 +8931,20 @@ console.log('\n两仪助手 · 对话历史持久化')
       !loadAssistantChat(chatOwner).messages.some(message => message.text === 'B 账号的对话')
   )
 
+  const longHistory = Array.from({ length: ASSISTANT_CHAT_FOLD_THRESHOLD + 25 }, (_, index) => index + 1)
+  const folded = foldChatHistory(longHistory, false)
+  const unfolded = foldChatHistory(longHistory, true)
+  const shortHistory = foldChatHistory(longHistory.slice(0, ASSISTANT_CHAT_FOLD_THRESHOLD), false)
+  ok(
+    '对话超过 100 条时折叠更早的消息，展开后完整可见',
+    folded.visible.length === ASSISTANT_CHAT_FOLD_THRESHOLD &&
+      folded.hidden === 25 &&
+      folded.visible[0] === 26 &&
+      unfolded.visible.length === longHistory.length &&
+      unfolded.hidden === 0 &&
+      shortHistory.hidden === 0 &&
+      shortHistory.visible.length === ASSISTANT_CHAT_FOLD_THRESHOLD
+  )
 
   clearAssistantChat(chatOwner)
   ok(

@@ -96,10 +96,10 @@
 |---|---|
 | `twopoles_llm` | 模型配置（含自定义密钥，导出不包含） |
 | `twopoles.v1.assistantProactive:<owner>` | 主动提醒：当天 shown/dismissed、最多 40 条消息；清数据会删除该前缀 |
-| `twopoles.v1.assistantChat:<owner>` | 对话历史：按账号保存最近 60 条消息与「新对话」切分时间；清数据会删除该前缀 |
+| `twopoles.v1.assistantChat:<owner>` | 对话历史：按账号保存最近 300 条消息与「新对话」切分时间；清数据会删除该前缀 |
 | `twopoles.v1.dietFeedback` / `twopoles.v1.dietFeedbackFired` | 饮食反馈开关与当日已提示项（助手去重时只读） |
 
-对话历史按账号持久化到 `twopoles.v1.assistantChat:<owner>`（`services/assistantChat.ts`）：刷新或重开面板后恢复；发送/收到回复、应用或放弃修改、点「新对话」、切换账号和组件卸载时都会落盘。恢复时未决的修改预览降级为「已过期」（重开页面后无法再应用），不再提供「应用修改」按钮。历史不随备份导出，也不参与服务端同步；清除全部数据时一并删除。
+对话历史按账号持久化到 `twopoles.v1.assistantChat:<owner>`（`services/assistantChat.ts`）：刷新或重开面板后恢复；发送/收到回复、应用或放弃修改、点「新对话」、切换账号和组件卸载时都会落盘。恢复时未决的修改预览降级为「已过期」（重开页面后无法再应用），不再提供「应用修改」按钮。对话超过 100 条时面板默认只显示最近 100 条，更早的消息在顶部折叠为「展开更早的 N 条对话」按钮，展开后可完整查看。历史不随备份导出，也不参与服务端同步；清除全部数据时一并删除。
 
 ## 7. 测试
 

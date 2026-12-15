@@ -45,8 +45,23 @@
             </div>
           </div>
 
+          <div v-if="timeline.length > ASSISTANT_CHAT_FOLD_THRESHOLD" class="history-fold">
+            <button
+              type="button"
+              class="history-fold-btn"
+              :aria-expanded="historyExpanded"
+              @click="toggleHistory"
+            >
+              {{
+                historyExpanded
+                  ? `收起更早的对话（保留最近 ${ASSISTANT_CHAT_FOLD_THRESHOLD} 条）`
+                  : `展开更早的 ${hiddenHistoryCount} 条对话`
+              }}
+            </button>
+          </div>
+
           <article
-            v-for="message in timeline"
+            v-for="message in visibleTimeline"
             :key="message.key"
             class="message"
             :class="[message.role, { proactive: message.proactive }]"
@@ -234,7 +249,9 @@ import { useAssistantProactive, type ProactiveLink } from '@/composables/useAssi
 import { useWellnessDock } from '@/composables/useWellnessDock'
 import { askAssistant, ASSISTANT_CAPABILITIES, type AssistantContext } from '@/services/assistant'
 import {
+  ASSISTANT_CHAT_FOLD_THRESHOLD,
   clearAssistantChat,
+  foldChatHistory,
   loadAssistantChat,
   saveAssistantChat,
   type StoredAssistantMessage
@@ -406,6 +423,11 @@ const timeline = computed<TimelineMessage[]>(() => {
     }))
   return [...proactive, ...local].sort((a, b) => a.at - b.at)
 })
+/** 超过 100 条时默认只显示最近 100 条，更早的在顶部折叠 */
+const historyExpanded = ref(false)
+const foldedHistory = computed(() => foldChatHistory(timeline.value, historyExpanded.value))
+const visibleTimeline = computed<TimelineMessage[]>(() => [...foldedHistory.value.visible])
+const hiddenHistoryCount = computed(() => foldedHistory.value.hidden)
 const hasConversation = computed(
   () => !!messages.value.length || !!input.value || !!photo.value || timeline.value.length > 0
 )
@@ -526,8 +548,21 @@ function resetConversation() {
   input.value = ''
   error.value = ''
   photo.value = null
+  historyExpanded.value = false
   conversationStart.value = Date.now()
   persistChat()
+}
+
+function toggleHistory() {
+  historyExpanded.value = !historyExpanded.value
+  if (historyExpanded.value) {
+    // 展开更早的对话后回到顶部，方便从上往下看
+    void nextTick(() => {
+      if (conversation.value) conversation.value.scrollTop = 0
+    })
+  } else {
+    scrollToLatest(true)
+  }
 }
 
 function useIdea(idea: string) {
@@ -889,6 +924,25 @@ function applyChange(message: TimelineMessage) {
   color: var(--color-ink);
 }
 
+.history-fold {
+  display: flex;
+  justify-content: center;
+  padding: 2px 0 4px;
+}
+.history-fold-btn {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-card);
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  line-height: 1.4;
+  padding: 5px 12px;
+  cursor: pointer;
+}
+.history-fold-btn:hover {
+  border-color: var(--color-ink);
+  color: var(--color-ink);
+}
 .message {
   max-width: 92%;
   align-self: flex-start;
