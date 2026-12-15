@@ -18,6 +18,25 @@ interface DefaultLlm {
   baseUrl: string
   apiKey: string
   model: string
+  /** .env 里 LLM_ENABLE_THINKING=true 时保留推理模型的思考输出 */
+  enableThinking?: boolean
+}
+
+/**
+ * 推理型模型默认会先输出思维链，助手/排课/识别都是要求短 JSON 的结构化任务，
+ * 思考阶段可能把单次请求拖到超过网关超时。与线上 `apps/api/llm.js` 保持同一规则：
+ * 对 SiliconFlow 默认关闭思考，需要时可用 enableThinking 或 LLM_ENABLE_THINKING=true 打开。
+ */
+function shouldDisableThinking(baseUrl: string, explicit: unknown, thinkingEnabled = false): boolean {
+  if (explicit === true) return false
+  if (explicit === false) return true
+  if (thinkingEnabled || process.env.LLM_ENABLE_THINKING === 'true') return false
+  try {
+    const host = new URL(baseUrl).hostname.toLowerCase()
+    return host === 'siliconflow.cn' || host.endsWith('.siliconflow.cn') || host.endsWith('.siliconflow.com')
+  } catch {
+    return false
+  }
 }
 
 /** OpenAI 兼容实现里 content 可能是字符串，也可能是 [{type:'text',text}] 数组 */
@@ -112,20 +131,28 @@ function llmProxy(defaults: DefaultLlm): Plugin {
     if (!messages.length) return send(400, { error: '缺少 messages' })
 
     const controller = new AbortController()
-    // 识图客户端最多等 2 分钟；代理多留 30 秒，避免代理先于客户端截断
-    const timer = setTimeout(() => controller.abort(), 150_000)
+    // 与线上代理一致：100 秒前返回可读超时错误，早于客户端 120 秒上限
+    const timer = setTimeout(() => controller.abort(), 100_000)
     // 前端取消/关闭时中止上游请求，避免模型继续算一张没人要的照片
     res.on('close', () => {
       if (!res.writableEnded) controller.abort()
     })
     try {
+      const upstreamBody: Record<string, unknown> = {
+        model,
+        messages,
+        temperature: body.temperature ?? 0.4,
+        stream: false
+      }
+      if (typeof body.max_tokens === 'number' && body.max_tokens > 0) upstreamBody.max_tokens = body.max_tokens
+      if (shouldDisableThinking(baseUrl, body.enableThinking, defaults.enableThinking)) upstreamBody.enable_thinking = false
       const upstream = await fetch(`${baseUrl}/chat/completions`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {})
         },
-        body: JSON.stringify({ model, messages, temperature: body.temperature ?? 0.4, stream: false }),
+        body: JSON.stringify(upstreamBody),
         signal: controller.signal
       })
       const text = await upstream.text()
@@ -150,7 +177,7 @@ function llmProxy(defaults: DefaultLlm): Plugin {
       if (!content.trim()) return send(502, { error: '上游没有返回 content' })
       return send(200, { text: content, model: data?.model ?? model })
     } catch (e) {
-      const msg = e instanceof Error ? (e.name === 'AbortError' ? '请求超时（150 秒）' : e.message) : String(e)
+      const msg = e instanceof Error ? (e.name === 'AbortError' ? '请求超时（100 秒）' : e.message) : String(e)
       return send(502, { error: `转发失败：${msg}` })
     } finally {
       clearTimeout(timer)
@@ -181,7 +208,8 @@ export default defineConfig(({ mode }) => {
   const defaults = {
     baseUrl: pick('LLM_DEFAULT_BASE_URL').trim().replace(/\/+$/, ''),
     apiKey: pick('LLM_DEFAULT_API_KEY'),
-    model: pick('LLM_DEFAULT_MODEL').trim()
+    model: pick('LLM_DEFAULT_MODEL').trim(),
+    enableThinking: pick('LLM_ENABLE_THINKING') === 'true'
   }
   return {
     // 验证夹具入口只在 EVAL=1 时进构建产物；正常生产构建不含它。

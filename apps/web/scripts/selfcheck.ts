@@ -7193,6 +7193,48 @@ console.log('\n两仪助手 · 资料范围与修改预览')
     globalThis.fetch = originalFetch
   }
 
+  const nextWeekPlan: Plan = {
+    ...plan,
+    id: 'next-week-plan',
+    weekStartDate: '2026-10-19',
+    weekEndDate: '2026-10-25',
+    items: [
+      { ...item, id: 'next-week-item', planId: 'next-week-plan', date: '2026-10-20', exerciseName: '下周轻松跑' }
+    ]
+  }
+  const nextWeekSnapshot = JSON.stringify(
+    assistantSnapshot(
+      { ...context, store: { ...context.store, plans: [nextWeekPlan] } },
+      new Date('2026-10-12T12:00:00')
+    )
+  )
+  ok('助手资料覆盖下一周计划，减少额外补读', nextWeekSnapshot.includes('下周轻松跑'))
+
+  const originalFetchLoop = globalThis.fetch
+  let loopCalls = 0
+  try {
+    globalThis.fetch = async () => {
+      loopCalls++
+      return Response.json({ text: JSON.stringify({ read: { section: 'plans' } }) })
+    }
+    let loopError = ''
+    try {
+      await askAssistant({
+        config: { baseUrl: '', apiKey: '', model: '' },
+        context,
+        includeData: true,
+        history: [],
+        question: '查一下更早的计划',
+        signal: new AbortController().signal
+      })
+    } catch (cause) {
+      loopError = cause instanceof Error ? cause.message : String(cause)
+    }
+    ok('助手最多补读一轮，避免慢模型串行超时', loopCalls === 2 && loopError.includes('更多记录'))
+  } finally {
+    globalThis.fetch = originalFetchLoop
+  }
+
   // 模型只说“已经取消”却没返回 action：本地按明确日期补出预览，或至少明确告知未写入
   const realNow = new Date()
   realNow.setHours(12, 0, 0, 0)

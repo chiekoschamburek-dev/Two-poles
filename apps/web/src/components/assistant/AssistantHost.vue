@@ -605,7 +605,8 @@ async function send() {
   input.value = ''
   photo.value = null
   scrollToLatest(true)
-  const timeout = setTimeout(() => controller.abort(), 120_000)
+  // 单次代理请求最长 100 秒；保留一轮补读余量，整体上限 150 秒
+  const timeout = setTimeout(() => controller.abort(), 150_000)
   try {
     const result = await askAssistant({
       config: store.llmConfig,
@@ -630,7 +631,7 @@ async function send() {
   } catch (cause) {
     if (request !== controller) return
     error.value = controller.signal.aborted
-      ? 'AI 回复超时，请重试。'
+      ? 'AI 回复超时。模型服务响应较慢，请稍后重试，或在设置中换用更快的模型。'
       : cause instanceof Error
         ? cause.message
         : '无法获取 AI 回复。'

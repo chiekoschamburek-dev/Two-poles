@@ -4,7 +4,7 @@
 // 默认模型变量从函数变量 env 读取（不是 Pages 的构建环境变量）：
 //   LLM_DEFAULT_BASE_URL / LLM_DEFAULT_API_KEY / LLM_DEFAULT_MODEL
 const MAX_BODY = 6_000_000
-const TIMEOUT_MS = 110_000
+const TIMEOUT_MS = 100_000
 
 function readEnv(env, key) {
   if (env && typeof env[key] === 'string' && env[key]) return env[key]
@@ -55,6 +55,24 @@ function isPrivateHost(hostname) {
   if (/^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host)) return true
   const m = /^172\.(\d{1,2})\./.exec(host)
   return !!m && Number(m[1]) >= 16 && Number(m[1]) <= 31
+}
+
+/**
+ * 推理型模型默认会先输出思维链，助手/排课/识别都是要求短 JSON 的结构化任务，
+ * 思考阶段可能把单次请求拖到超过网关超时。SiliconFlow 兼容 enable_thinking=false，
+ * 默认对这类结构化调用关闭思考；需要保留思考时设 LLM_ENABLE_THINKING=true，
+ * 或由请求体显式传 enableThinking。
+ */
+export function shouldDisableThinking(env, baseUrl, explicit) {
+  if (explicit === true) return false
+  if (explicit === false) return true
+  if (readEnv(env, 'LLM_ENABLE_THINKING') === 'true') return false
+  try {
+    const host = new URL(baseUrl).hostname.toLowerCase()
+    return host === 'siliconflow.cn' || host.endsWith('.siliconflow.cn') || host.endsWith('.siliconflow.com')
+  } catch {
+    return false
+  }
 }
 
 /** Node 源站地址：函数变量 API_ORIGIN 优先，默认走 DNS-only 的 origin 子域（ESA 禁止 fetch 裸 IP）。 */
@@ -142,6 +160,9 @@ async function reserveQuota(env, model) {
 }
 
 async function handleChat(request, env) {
+  // 整体预算覆盖额度预占与上游等待：必须在客户端 120 秒超时和网关 120 秒上限之前
+  // 返回可读的错误 JSON，而不是让连接被两端掐断变成无信息的“回复超时”。
+  const deadlineAt = Date.now() + TIMEOUT_MS
   const declaredLength = Number(request.headers.get('content-length') || 0)
   if (declaredLength > MAX_BODY) {
     return json(413, { error: '请求体过大；照片识别请先压缩到 1024px 内' })
@@ -213,7 +234,7 @@ async function handleChat(request, env) {
 
   const encoder = new TextEncoder()
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
+  const timer = setTimeout(() => controller.abort(), Math.max(1_000, deadlineAt - Date.now()))
   let alive = true
   let heartbeat = undefined
 
@@ -238,6 +259,15 @@ async function handleChat(request, env) {
     if (!controller.signal.aborted) controller.abort()
   }, { once: true })
 
+  const upstreamBody = {
+    model: chosen.model,
+    messages,
+    temperature: typeof body.temperature === 'number' ? body.temperature : 0.4,
+    stream: false
+  }
+  if (typeof body.max_tokens === 'number' && body.max_tokens > 0) upstreamBody.max_tokens = body.max_tokens
+  if (shouldDisableThinking(env, chosen.baseUrl, body.enableThinking)) upstreamBody.enable_thinking = false
+
   // 模型结果随后写入同一个流；上游错误也写成 {error}，前端统一处理。
   const stream = new ReadableStream({
     async start(ctrl) {
@@ -249,12 +279,7 @@ async function handleChat(request, env) {
             'Content-Type': 'application/json',
             ...(chosen.apiKey ? { Authorization: `Bearer ${chosen.apiKey}` } : {})
           },
-          body: JSON.stringify({
-            model: chosen.model,
-            messages,
-            temperature: typeof body.temperature === 'number' ? body.temperature : 0.4,
-            stream: false
-          }),
+          body: JSON.stringify(upstreamBody),
           signal: controller.signal
         })
 
