@@ -113,7 +113,8 @@ function cleanSteps(value: unknown): AssistantStep[] | undefined {
       rawState === 'partial' ||
       rawState === 'stale' ||
       rawState === 'discarded' ||
-      rawState === 'expired'
+      rawState === 'expired' ||
+      rawState === 'missed'
     ) {
       state = rawState
     } else if (rawState === 'waiting') {

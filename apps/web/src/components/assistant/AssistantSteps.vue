@@ -22,7 +22,7 @@
 </template>
 
 <script setup lang="ts">
-import { AlertTriangle, Check, Clock, Loader2, Minus, X } from 'lucide-vue-next'
+import { AlertCircle, AlertTriangle, Check, Clock, Loader2, Minus, X } from 'lucide-vue-next'
 import type { Component } from 'vue'
 import type { AssistantStep, AssistantStepState } from '@/services/assistantSteps'
 
@@ -37,7 +37,8 @@ const stateText: Record<AssistantStepState, string> = {
   partial: '部分应用',
   stale: '记录已变化',
   discarded: '未应用',
-  expired: '已失效'
+  expired: '已失效',
+  missed: '未生成有效操作'
 }
 
 function iconOf(state: AssistantStepState): Component {
@@ -52,6 +53,8 @@ function iconOf(state: AssistantStepState): Component {
     case 'partial':
     case 'stale':
       return AlertTriangle
+    case 'missed':
+      return AlertCircle
     case 'waiting':
     case 'expired':
       return Clock
@@ -106,6 +109,9 @@ function iconOf(state: AssistantStepState): Component {
 .assistant-steps li[data-state='waiting'] .step-mark {
   color: var(--color-caution);
 }
+.assistant-steps li[data-state='missed'] .step-mark {
+  color: var(--color-caution);
+}
 .assistant-steps li[data-state='discarded'] .step-mark,
 .assistant-steps li[data-state='expired'] .step-mark {
   color: var(--color-text-muted);
@@ -134,6 +140,9 @@ function iconOf(state: AssistantStepState): Component {
   color: var(--color-danger);
 }
 .assistant-steps li[data-state='waiting'] .step-state {
+  color: var(--color-caution);
+}
+.assistant-steps li[data-state='missed'] .step-state {
   color: var(--color-caution);
 }
 

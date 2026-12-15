@@ -166,11 +166,66 @@ const CANCEL_NEGATIONS = /(不取消|别取消|不要取消|不用取消|先别�
 const CANCEL_OBJECT = /(计划|训练|安排|项目|练习|不练|别练|休息)/
 /** 同样带“取消+日期”但不是训练计划的对象，不能触发本地保底 */
 const CANCEL_EXCLUDE = /(闹钟|提醒|补剂|订阅|订单|机票|酒店|预约|药)/
+const MOVE_VERB = /(挪|移|搬|调整?|改)(?:到|至)/
+const MOVE_NEGATIONS = /(不要挪|不要移|不要搬|不要改到|别挪|别移|别搬|先别挪|先别移|先别搬|不用挪|不用移)/
+/** “把提醒挪到八点”“把补剂改到饭后”这类不是训练计划的对象，不能触发本地保底 */
+const MOVE_EXCLUDE = /(闹钟|提醒|补剂|订阅|订单|机票|酒店|预约|药|时间|剂量)/
+/** 动词前的对象词：说明挪的是计划条目，而不是别的什么东西 */
+const MOVE_OBJECT = /(计划|训练|安排|项目|练习|课表|那\d+项|这几项|这些项|整体|全部|都)/
 const WEEKDAY_INDEX: Record<string, number> = { 一: 0, 二: 1, 三: 2, 四: 3, 五: 4, 六: 5, 日: 6, 天: 6 }
+
+/** 模型声称已经改动、但没有任何可应用预览时的措辞特征；命中即在答复里追加“尚未写入”的提醒 */
+const CLAIMED_ACTION =
+  /已(?:经)?(?:帮你)?(?:取消|删除|移除|挪|搬|调整|修改|关闭|开启)|帮你(?:取消|删除|移除|挪|搬|调整|修改|关闭|开启)|(?:把|将)[^。？！\n]{0,30}(?:挪|移|搬|调整?|改)到[^。？！\n]{0,12}(?:\d{1,4}[号日]|周[一二三四五六日天]|礼拜[一二三四五六日天]|今天|明天|后天)|我(?:帮你|给你|把)(?:.*?)(?:取消|删除|移除)/
 
 function contentText(message: LlmMessage): string {
   if (typeof message.content === 'string') return message.content
   return message.content.map(part => (part.type === 'text' ? part.text : '')).join('')
+}
+
+/**
+ * 口语日期换算：今天/明天/后天/周几（“下周X”固定指下一周，已过的普通“周几”顺延到下一周）、
+ * N号只按本月理解不滚月。解析不出返回 null；取消与改期两套兜底共用同一口径。
+ */
+function resolveSpokenDate(fragment: string, today: Date): string | null {
+  const todayIso = toISODate(today)
+  if (/今天|今日/.test(fragment)) return todayIso
+  if (/明天|明日/.test(fragment)) {
+    const date = new Date(today)
+    date.setDate(date.getDate() + 1)
+    return toISODate(date)
+  }
+  if (/后天/.test(fragment)) {
+    const date = new Date(today)
+    date.setDate(date.getDate() + 2)
+    return toISODate(date)
+  }
+  const weekday = /(?:周|星期|礼拜)([一二三四五六日天])/.exec(fragment)
+  if (weekday) {
+    const monday = weekStart(today)
+    const date = new Date(monday)
+    date.setHours(12, 0, 0, 0)
+    date.setDate(monday.getDate() + WEEKDAY_INDEX[weekday[1]])
+    if (/下(?:个)?(?:周|星期|礼拜)/.test(fragment)) {
+      // “下周一”明确指下一周
+      date.setDate(date.getDate() + 7)
+    } else if (toISODate(date) < todayIso) {
+      // 普通“周几”已经过去时，按最近的下一周理解
+      date.setDate(date.getDate() + 7)
+    }
+    return toISODate(date)
+  }
+  const day = /(\d{1,2})[号日]/.exec(fragment)
+  if (day) {
+    const number = Number(day[1])
+    if (!Number.isInteger(number) || number < 1 || number > 31) return null
+    const date = new Date(today.getFullYear(), today.getMonth(), number, 12)
+    // 本月不存在的日期（例如 2 月 30 日）不猜
+    if (date.getMonth() !== today.getMonth()) return null
+    // 不自动滚到下个月：用户说“3号”时优先按本月理解，没有计划时预览会自然拒绝
+    return toISODate(date)
+  }
+  return null
 }
 
 /**
@@ -193,44 +248,78 @@ export function resolveCancelIntent(question: string, history: readonly LlmMessa
 
   const today = new Date(now)
   today.setHours(12, 0, 0, 0)
-  const todayIso = toISODate(today)
-  if (/今天|今日/.test(text)) return todayIso
-  if (/明天|明日/.test(text)) {
-    const date = new Date(today)
-    date.setDate(date.getDate() + 1)
-    return toISODate(date)
+  return resolveSpokenDate(text, today)
+}
+
+/**
+ * “把17号那4项整体挪到16号”是明确的改期指令：模型只回文字没带 action 时，
+ * 在本地解析出源/目标两个日期做确定性保底。与取消兜底同一套口径：
+ * 否定、问句、非计划对象（闹钟/提醒/补剂…）、无计划上下文都不触发；源=目标不算改期。
+ */
+export function resolveMoveIntent(
+  question: string,
+  history: readonly LlmMessage[],
+  now = new Date()
+): { from: string; to: string } | null {
+  const text = question.replace(/\s+/g, '')
+  const verb = MOVE_VERB.exec(text)
+  if (!verb) return null
+  if (MOVE_NEGATIONS.test(text) || MOVE_EXCLUDE.test(text)) return null
+  // “能挪到18号吗？”是在问能力，交给模型回答；明确说“挪到吧”才保底生成预览
+  if (/[?？]$/.test(text) && /^(能|可以|能不能|可不可以|要不要|怎么|如何|为什么)/.test(text)) return null
+  const before = text.slice(0, verb.index)
+  const after = text.slice(verb.index + verb[0].length)
+  const hasPlanContext =
+    MOVE_OBJECT.test(before) ||
+    history.slice(-6).some(message => {
+      const previous = contentText(message)
+      return /挪|移|搬|调|改|调整/.test(previous) && /计划|训练/.test(previous)
+    })
+  if (!hasPlanContext) return null
+  const today = new Date(now)
+  today.setHours(12, 0, 0, 0)
+  const from = resolveSpokenDate(before, today)
+  const to = resolveSpokenDate(after, today)
+  if (!from || !to || from === to) return null
+  return { from, to }
+}
+
+/**
+ * 改期兜底的确定性预览：把源日期上全部未完成项一次性挪到目标日期，走 applyPlanBatch
+ * 原子应用（单次版本递增、一条历史）。目标必须落在同一份计划周内，跨周不猜、拒绝；
+ * 已完成项是实际记录，不进批量、保留原日期。
+ */
+export function prepareMoveDayChange(context: AssistantContext, from: string, to: string): ProposedChange | null {
+  const { store, owner } = context
+  const plan = store.plans.find(row => owns(owner, row) && row.weekStartDate <= from && from <= row.weekEndDate)
+  if (!plan || to < plan.weekStartDate || to > plan.weekEndDate) return null
+  const items = plan.items.filter(item => item.date === from && !item.completed)
+  if (!items.length) return null
+  const version = plan.version
+  const stillCurrent = () => store.plans.some(row => row.id === plan.id && owns(owner, row) && row.version === version)
+  const names = items
+    .slice(0, 3)
+    .map(item => item.exerciseName)
+    .join('、')
+  const more = items.length > 3 ? ` 等 ${items.length} 项` : ''
+  return {
+    label: `把 ${from} 的 ${items.length} 项挪到 ${to}（${names}${more}；已完成项保留）`,
+    apply: () =>
+      stillCurrent() &&
+      !!store.applyPlanBatch(
+        plan.id,
+        version,
+        {
+          changes: items.map(item => ({
+            itemId: item.id,
+            type: 'changed',
+            oldValue: { ...item },
+            newValue: { date: to }
+          }))
+        },
+        '两仪助手本地改期'
+      )
   }
-  if (/后天/.test(text)) {
-    const date = new Date(today)
-    date.setDate(date.getDate() + 2)
-    return toISODate(date)
-  }
-  const weekday = /(?:周|星期|礼拜)([一二三四五六日天])/.exec(text)
-  if (weekday) {
-    const monday = weekStart(today)
-    const date = new Date(monday)
-    date.setHours(12, 0, 0, 0)
-    date.setDate(monday.getDate() + WEEKDAY_INDEX[weekday[1]])
-    if (/下(?:个)?(?:周|星期|礼拜)/.test(text)) {
-      // “下周一”明确指下一周
-      date.setDate(date.getDate() + 7)
-    } else if (toISODate(date) < todayIso) {
-      // 普通“周几”已经过去时，按最近的下一周理解
-      date.setDate(date.getDate() + 7)
-    }
-    return toISODate(date)
-  }
-  const day = /(\d{1,2})\s*[号日]/.exec(text)
-  if (day) {
-    const number = Number(day[1])
-    if (!Number.isInteger(number) || number < 1 || number > 31) return null
-    const date = new Date(today.getFullYear(), today.getMonth(), number, 12)
-    // 本月不存在的日期（例如 2 月 30 日）不猜
-    if (date.getMonth() !== today.getMonth()) return null
-    // 不自动滚到下个月：用户说“3号”时优先按本月理解，没有计划时预览会自然拒绝
-    return toISODate(date)
-  }
-  return null
 }
 
 const SYSTEM = [
@@ -418,7 +507,8 @@ export async function askAssistant(options: {
         detail: validated ? `${rawActions.length} 项` : '未通过，已整批拒绝'
       })
     }
-    // 模型只回“已取消”却没带 action 时，按明确的取消日期在本地补一张预览
+    // 模型只回文字没带 action：取消与改期都按明确说出的日期做本地确定性保底
+    let fallbackIntent = false
     if (!rawActions.length && includeData) {
       const cancelDate = resolveCancelIntent(question, history, now)
       const cancelChange = cancelDate ? prepareAssistantChange(context, { type: 'cancel_day', date: cancelDate }) : null
@@ -426,17 +516,32 @@ export async function askAssistant(options: {
         onStep?.({ key: 'fallback', label: '生成本地取消预览', state: 'done', detail: cancelDate ?? undefined })
         message = `好，先确认一下：${cancelChange.label}。点「应用修改」后才会真正取消。`
         change = cancelChange
+      } else {
+        if (cancelDate) fallbackIntent = true
+        const move = resolveMoveIntent(question, history, now)
+        const moveChange = move ? prepareMoveDayChange(context, move.from, move.to) : null
+        if (moveChange && move) {
+          onStep?.({
+            key: 'fallback',
+            label: '生成本地改期预览',
+            state: 'done',
+            detail: `${move.from} → ${move.to}`
+          })
+          message = `好，先确认一下：${moveChange.label}。点「应用修改」后才会真正挪过去。`
+          change = moveChange
+        } else if (move) {
+          fallbackIntent = true
+        }
       }
     }
     // 兜底：模型声称已经改动、但没有任何可应用预览时，明确告诉用户尚未写入
-    if (
-      !change &&
-      !invalidChange &&
-      /已(?:经)?(?:帮你)?(?:取消|删除|移除|调整|修改|关闭|开启)|帮你(?:取消|删除|移除|调整|修改|关闭|开启)|我(?:帮你|给你|把)(?:.*?)(?:取消|删除|移除)/.test(
-        message
-      )
-    ) {
+    const claimedWithoutAction = !change && !invalidChange && CLAIMED_ACTION.test(message)
+    if (claimedWithoutAction) {
       message += '\n（注意：这次没有生成可应用的修改，我还没有实际改动；需要的话请再明确说一次日期或目标。）'
+    }
+    // 意图-输出一致性：用户要求修改却没生成有效操作时，步骤清单明确标黄收尾，不能十步全绿装作已处理
+    if (!change && !invalidChange && (fallbackIntent || claimedWithoutAction)) {
+      onStep?.({ key: 'noaction', label: '生成修改预览', state: 'missed' })
     }
     return { message, change, invalidChange }
   }

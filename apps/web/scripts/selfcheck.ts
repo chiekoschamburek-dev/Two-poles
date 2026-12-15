@@ -60,8 +60,10 @@ import {
   ASSISTANT_CAPABILITIES,
   assistantSnapshot,
   prepareAssistantChange,
+  prepareMoveDayChange,
   readAssistantData,
   resolveCancelIntent,
+  resolveMoveIntent,
   type AssistantContext
 } from '@/services/assistant'
 import { ASSISTANT_TOOLS, ASSISTANT_TOOL_FORMATS, assistantToolFor } from '@/services/assistantTools'
@@ -321,6 +323,7 @@ import type {
   MotionKinematicsSample,
   PersonalBest,
   Plan,
+  PlanChange,
   PlanItem,
   TrainingSession,
   UserProfile,
@@ -513,12 +516,9 @@ ok(
 const hurt = buildWeeklyReport([s('2026-10-12', 20, 5, { discomfort: true })], [], iso(0), {})
 ok('报了不适则阻止自动加量', hurt.blockedByDiscomfort === true)
 
-const floatWeek = buildWeeklyReport(
-  [s('2026-10-12', 0.6, 5), s('2026-10-12', 0.6, 5)],
-  [],
-  iso(0),
-  { plannedDates: [] }
-)
+const floatWeek = buildWeeklyReport([s('2026-10-12', 0.6, 5), s('2026-10-12', 0.6, 5)], [], iso(0), {
+  plannedDates: []
+})
 ok('周总时长累加不产生浮点噪声', floatWeek.totalDuration === 1.2, String(floatWeek.totalDuration))
 
 const daily = buildDailyActivity(
@@ -7648,6 +7648,7 @@ console.log('\n两仪助手 · 资料范围与修改预览')
       '无 action 不虚构校验步骤，非法 action 如实报校验失败',
       !plain.change &&
         !plainSteps.some(step => step.key === 'validate') &&
+        !plainSteps.some(step => step.key === 'noaction') &&
         invalidSteps.invalidChange &&
         badSteps.some(step => step.key === 'validate' && step.state === 'failed')
     )
@@ -7670,6 +7671,146 @@ console.log('\n两仪助手 · 资料范围与修改预览')
     )
   } finally {
     globalThis.fetch = originalFetchSteps
+  }
+
+  // 改期兜底：模型只回文字时按明确的两个日期本地生成确定性预览，不再依赖模型自觉
+  const moveNow = new Date('2026-12-15T12:00:00')
+  ok(
+    '改期意图解析源/目标两个日期',
+    resolveMoveIntent('把17号计划调整到16号', [], moveNow)?.from === '2026-12-17' &&
+      resolveMoveIntent('把17号计划调整到16号', [], moveNow)?.to === '2026-12-16' &&
+      resolveMoveIntent('把周四的训练挪到周五', [], moveNow)?.from === '2026-12-17' &&
+      resolveMoveIntent('把周四的训练挪到周五', [], moveNow)?.to === '2026-12-18' &&
+      resolveMoveIntent('把今天的训练挪到明天', [], moveNow)?.from === '2026-12-15' &&
+      resolveMoveIntent('把今天的训练挪到明天', [], moveNow)?.to === '2026-12-16'
+  )
+  ok(
+    '改期意图拒绝否定、问句、别的对象、同日与无上下文',
+    resolveMoveIntent('先别把17号挪到16号', [], moveNow) === null &&
+      resolveMoveIntent('能把17号挪到16号吗？', [], moveNow) === null &&
+      resolveMoveIntent('把闹钟挪到8点', [], moveNow) === null &&
+      resolveMoveIntent('把17号训练挪到17号', [], moveNow) === null &&
+      resolveMoveIntent('把7号挪到8号', [], moveNow) === null
+  )
+  const moveHistory = [{ role: 'assistant' as const, content: '这周的训练安排我可以帮你调整，你想怎么改？' }]
+  ok(
+    '近几轮聊过调整计划时，无对象词的改期也能兜底',
+    resolveMoveIntent('把7号的挪到8号', moveHistory, moveNow)?.from === '2026-12-07' &&
+      resolveMoveIntent('把7号的挪到8号', moveHistory, moveNow)?.to === '2026-12-08'
+  )
+
+  const movePlanId = 'move-plan'
+  const moveItem = (id: string, date: string, name: string, completed = false): PlanItem => ({
+    id,
+    planId: movePlanId,
+    date,
+    exerciseName: name,
+    type: '跑步',
+    plannedDuration: 30,
+    completed
+  })
+  const movePlan: Plan = {
+    id: movePlanId,
+    userId: 'u1',
+    version: 3,
+    reason: '',
+    createdAt: '2026-12-14',
+    weekStartDate: '2026-12-14',
+    weekEndDate: '2026-12-20',
+    items: [
+      moveItem('m-1', '2026-12-17', '轻松跑'),
+      moveItem('m-2', '2026-12-17', '侧支撑'),
+      moveItem('m-3', '2026-12-17', '水瓶弯举'),
+      moveItem('m-4', '2026-12-17', '肩环绕'),
+      moveItem('m-done', '2026-12-17', '已完成热身', true)
+    ]
+  }
+  const moveBatch: { planId: string; version: number; changes: PlanChange[] }[] = []
+  const moveContext: AssistantContext = {
+    owner: 'u1',
+    reminders: [],
+    setReminder() {},
+    store: {
+      ...store,
+      plans: [movePlan],
+      applyPlanBatch: (planId, version, edits) => {
+        moveBatch.push({ planId, version, changes: [...(edits.changes ?? [])] })
+        return movePlan
+      }
+    }
+  }
+  const movePreview = prepareMoveDayChange(moveContext, '2026-12-17', '2026-12-16')
+  ok(
+    '改期预览覆盖全部未完成项、已完成项不进批量',
+    !!movePreview &&
+      movePreview.label.includes('4 项') &&
+      movePreview.label.includes('挪到 2026-12-16') &&
+      movePreview.label.includes('已完成项保留') &&
+      movePreview.apply() &&
+      moveBatch.length === 1 &&
+      moveBatch[0].version === 3 &&
+      moveBatch[0].changes.length === 4 &&
+      moveBatch[0].changes.every(change => change.newValue?.date === '2026-12-16') &&
+      !moveBatch[0].changes.some(change => change.itemId === 'm-done')
+  )
+  ok(
+    '目标跨周或源日期没有未完成项时拒绝改期',
+    prepareMoveDayChange(moveContext, '2026-12-17', '2026-12-21') === null &&
+      prepareMoveDayChange(
+        {
+          ...moveContext,
+          store: {
+            ...moveContext.store,
+            plans: [{ ...movePlan, items: [moveItem('m-only', '2026-12-17', '已完成热身', true)] }]
+          }
+        },
+        '2026-12-17',
+        '2026-12-16'
+      ) === null
+  )
+  movePlan.version++
+  ok('计划有新版本时旧的改期预览无法应用', movePreview?.apply() === false && moveBatch.length === 1)
+
+  const originalFetchMove = globalThis.fetch
+  try {
+    globalThis.fetch = async () =>
+      Response.json({ text: JSON.stringify({ message: '行，把17号那4项整体挪到16号，一次确认搞定。' }) })
+    const moveSteps: AssistantStep[] = []
+    const moveChat = await askAssistant({
+      config: { baseUrl: '', apiKey: '', model: '' },
+      context: moveContext,
+      includeData: true,
+      history: [],
+      question: '把17号计划调整到16号',
+      signal: new AbortController().signal,
+      onStep: step => moveSteps.push(step)
+    })
+    ok(
+      '模型只回文字时改期走本地确定性兜底并发射事件',
+      !!moveChat.change &&
+        !moveChat.invalidChange &&
+        moveChat.change.label.includes('挪到 2026-12-16') &&
+        moveChat.message.includes('先确认') &&
+        moveSteps.some(step => step.key === 'fallback' && step.state === 'done')
+    )
+    const missedSteps: AssistantStep[] = []
+    const noPlanMove = await askAssistant({
+      config: { baseUrl: '', apiKey: '', model: '' },
+      context: { ...moveContext, store: { ...moveContext.store, plans: [] } },
+      includeData: true,
+      history: [],
+      question: '把17号计划调整到16号',
+      signal: new AbortController().signal,
+      onStep: step => missedSteps.push(step)
+    })
+    ok(
+      '没有可改的计划时如实标黄：未生成有效操作且提醒未写入',
+      !noPlanMove.change &&
+        noPlanMove.message.includes('没有生成可应用的修改') &&
+        missedSteps.some(step => step.key === 'noaction' && step.state === 'missed')
+    )
+  } finally {
+    globalThis.fetch = originalFetchMove
   }
 }
 
@@ -9410,6 +9551,7 @@ console.log('\n两仪助手 · 对话历史持久化')
             { key: 'read:week', label: '汇总本周训练与饮食', state: 'done' },
             { key: 'reply:1', label: '生成答复', state: 'running' },
             { key: 'apply', label: '应用修改', state: 'waiting' },
+            { key: 'noaction', label: '生成修改预览', state: 'missed' },
             { key: 'bad', label: '', state: 'done' },
             'garbage'
           ]
@@ -9423,9 +9565,10 @@ console.log('\n两仪助手 · 对话历史持久化')
   const storedItems = stepChat.messages[0]?.change?.items
   ok(
     '执行步骤入库时清洗：running 丢弃、等待行降级为已失效',
-    storedSteps?.length === 2 &&
+    storedSteps?.length === 3 &&
       storedSteps[0]?.key === 'read:week' &&
       storedSteps.some(step => step.key === 'apply' && step.state === 'expired') &&
+      storedSteps.some(step => step.key === 'noaction' && step.state === 'missed') &&
       !storedSteps.some(step => step.state === 'running')
   )
   ok(

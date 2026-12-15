@@ -3,9 +3,12 @@
 // 标签表同时服务快照读取与模型补读，避免两处口径漂移。
 import type { DataSection } from './assistantData'
 
-/** 步骤状态：running/done/failed 由服务层发射；waiting 及之后由界面在真实确认/过期事件时写入 */
+/**
+ * 步骤状态：running/done/failed 由服务层发射；waiting 及之后由界面在真实确认/过期事件时写入；
+ * missed 表示用户要求修改但最终没有生成有效操作，如实标黄而不是全绿收尾
+ */
 export type AssistantStepState =
-  'running' | 'done' | 'failed' | 'waiting' | 'applied' | 'partial' | 'stale' | 'discarded' | 'expired'
+  'running' | 'done' | 'failed' | 'waiting' | 'applied' | 'partial' | 'stale' | 'discarded' | 'expired' | 'missed'
 
 export interface AssistantStep {
   /** 同一步骤的稳定标识：重复发射按 key 原地更新（如 reply 从 running 推进到 done） */
