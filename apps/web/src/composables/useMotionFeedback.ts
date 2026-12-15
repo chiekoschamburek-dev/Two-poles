@@ -1,12 +1,13 @@
 // 实时纠错通道：与 useSpeech 分开。useSpeech 的契约是只播组数/次数/休息，不做动作纠错；
 // 这里组合调用它作为输出原语，门控全部交给纯函数 motionFeedbackPolicy，便于 selfcheck 断言。
-import { ref, onUnmounted } from 'vue'
+import { ref, onUnmounted, getCurrentInstance } from 'vue'
 import { useSpeech } from '@/composables/useSpeech'
 import {
   evaluateFeedback,
   initialFeedbackState,
   noteCountSpoken,
   clearAnomaly,
+  retainFeedbackRules,
   MOTION_FEEDBACK_KEY,
   DEFAULT_MOTION_FEEDBACK,
   type FeedbackState,
@@ -68,6 +69,11 @@ export function useMotionFeedback() {
     state = clearAnomaly(state, ruleId)
   }
 
+  /** 按最新规则评估结果同步：未命中的规则清掉累积证据（换组/动作变化后不串证据） */
+  function syncActive(activeRuleIds: Iterable<string>) {
+    state = retainFeedbackRules(state, activeRuleIds)
+  }
+
   function reset() {
     state = initialFeedbackState()
     lastSpoken.value = null
@@ -75,7 +81,8 @@ export function useMotionFeedback() {
     stop()
   }
 
-  onUnmounted(stop)
+  // 无组件实例（纯逻辑自检）时没有卸载钩子可挂
+  if (getCurrentInstance()) onUnmounted(stop)
 
-  return { settings, lastSpoken, lastBlockReason, setEnabled, offer, resolve, noteCount, reset }
+  return { settings, lastSpoken, lastBlockReason, setEnabled, offer, resolve, syncActive, noteCount, reset }
 }

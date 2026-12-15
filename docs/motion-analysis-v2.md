@@ -65,6 +65,16 @@
 - 采样口径：粗扫、精扫、正式分析每趟都重建 tracker 并使用新的时间基；采样网格从 `step` 起与评测夹具同相位；计次类分析区间在活跃窗口前后各留 2s，避免切掉第一次的起始站姿。
 - 容差：步态周期允许 ±1–2（2D 姿态下人工标注不确定度），重复次数要求精确。
 
+## 实时跟练口径（2026-12）
+
+- **同一套几何口径**：`useMotionSession.ingest` 接收 `aspect`（`PoseSample.aspect`，来自视频原生宽高）；运动帧带 `aspect` 后算角，`motionEvents.jointSample` 与离线 `measureJointAngle`/`sideTriple` 同源（aspect、顶点可见度选侧、三点最小值可见度、肘部投影可测性）。此前实时侧把画幅当正方形算角，是实时评价与离线/摄像头计数结果不一致的来源之一。
+- **有效采样率**：`analyzeRep` 用最近帧间隔中位数推出的 `effectiveFps`，不再假设 15FPS；`session.effectiveRate` 暴露给界面/规则。
+- **实时机位**：`motion-engine/view/realtime.ts` 在最近 `REALTIME_VIEW.windowMs=4000ms` 滚动窗口上复用 `estimateView` 每 12 帧重判；可靠度 ≥0.6 且动作模板支持时才启用对应规则，否则不出 finding（`viewState.guidance` 给拍摄引导，正面深蹲会提示转侧面）。机位中途变化会按新机位重评已有 rep 摘要。
+- **主体切换保护**：`motion-engine/pose/subject.ts` 用髋部帧间大跳变 + 直立躯干尺度连续 3 帧突变识别主体切换；触发时中断当前行程、清空缓冲与 finding，并产出 `subject-change` 事件（`motionEvents.ts`），不把新主体的姿态算进旧动作。
+- **语音反馈**：`evaluateFeedback` 对同一 rep 的重复提交幂等保留连续证据链（此前逐帧重复提交会把 `[1,2]` 重置成 `[2]`，导致一致性规则永远凑不够 2 次）；计数让位（`yield-to-count`）期间证据不丢，窗口过后同 rep 可播；同一 rep 已播报过不再重复（`already-spoken`）；`retainFeedbackRules` 在规则不再命中/换组时清掉累积证据。
+- **换组隔离**：`ExecutionView.startNextSet()` 调 `session.nextSet()`，清空上一组 rep 摘要、finding、语音证据；`finishSet()` 在清空前用 `buildSetReview` 生成组间复盘（次数、平均节奏、底部角度、关注项），休息页展示。
+- **个人动作基线**：`services/motionBaseline.ts` 按 动作+机位+主关节 写/读本机派生数值（localStorage，按账号分 key，`clearStoredState` 一并清除），至少 3 组才形成基线；偏离阈值（底部角 ±8°、节奏 ±25%）才给观察，样本不足不下结论。
+
 ## 已知限制
 
 - 2D 单目角度受机位与透视影响，绝对角度误差通常 ±10–20°；规则带不确定带，证据不足时降级为参考观察。
@@ -72,6 +82,8 @@
 - 竖直速度/加速度来自髋部在图像中的位移，没有镜头运动补偿：镜头平移会被算成髋部速度。跨视频比较该指标要求固定机位，结果中以 `assumption: fixed-camera` 标注。
 - 真值为 provisional：评测通过只代表引擎与标注一致，不等于人体工效学准确率。
 - 尚无学习模型；`modelVersion` 为 `rule-baseline-0` 占位。
+- 实时机位判断窗口在开始阶段无直立帧时保持 unknown（规则不出结论），不硬猜；实时侧规则基于已完成的 rep 评估，比离线整段自适应分段保守。
+- 组间复盘与个人基线是实时跟练的观察性描述，不参与处方调整；尚无真机摄像头验收数据。
 
 ## 改动规则
 

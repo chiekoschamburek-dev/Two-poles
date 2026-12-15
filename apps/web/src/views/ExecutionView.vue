@@ -329,6 +329,16 @@
                 <div class="rest-panel">
                   <span class="rest-kick">组间休息</span>
                   <div class="rest-count" aria-hidden="true">{{ restLeft }}<small>秒</small></div>
+                  <div v-if="setReview && setReview.repCount > 0" class="rest-review" aria-live="polite">
+                    <span class="rest-kick">本组复盘</span>
+                    <p class="rest-review-line">{{ setReview.summaryText }}</p>
+                    <ul v-if="setReview.observations.length" class="rest-review-list">
+                      <li v-for="(item, index) in setReview.observations" :key="index">{{ item }}</li>
+                    </ul>
+                    <ul v-if="setReview.baselineObservations.length" class="rest-review-list baseline">
+                      <li v-for="(item, index) in setReview.baselineObservations" :key="index">{{ item }}</li>
+                    </ul>
+                  </div>
                   <div class="rest-next" aria-live="polite">
                     <strong
                       >下一个：{{ exercise.name }} · 第 {{ nextSetNo }}/{{ exercise.sets }} 组 ·
@@ -415,6 +425,9 @@
                 >
                   {{ calibrating ? '取消校准' : counter ? '校准机位' : '该动作无计数规则' }}
                 </button>
+                <p v-if="isRepsMode && counter && liveViewGuidance" class="cam-view-hint" aria-live="polite">
+                  {{ liveViewGuidance }}
+                </p>
               </template>
             </div>
           </div>
@@ -585,6 +598,15 @@ import { useWakeLock } from '@/composables/useWakeLock'
 import { findExercise } from '@/services/exercises'
 import { providerLabel, videoCoverage, videoUrl, videosForExercise } from '@/services/exerciseVideos'
 import type { ExercisePhase, MotionAnalysisFinding, PlanItem } from '@/types/domain'
+import { buildSetReview, type SetReview } from '@/services/motionSetReview'
+import {
+  appendBaselineSample,
+  baselineSampleFromReps,
+  loadBaselineSamples,
+  matchingBaselineSamples,
+  saveBaselineSamples,
+  summarizeBaseline
+} from '@/services/motionBaseline'
 import { toISODate } from '@/utils/time'
 import {
   demoExercises,
@@ -729,8 +751,12 @@ const canvasRef = ref<HTMLCanvasElement | null>(null)
 const counter = shallowRef<ReturnType<typeof useRepCounter> | null>(null)
 const session = shallowRef<ReturnType<typeof useMotionSession> | null>(null)
 const liveFinding = ref<MotionAnalysisFinding | null>(null)
+/** 上一组结束时的复盘摘要，留在组间休息页展示；下一组开始时清空 */
+const setReview = ref<SetReview | null>(null)
 const motionFeedbackEnabled = ref(false)
 const camJoint = ref<'knee' | 'elbow' | 'hip'>('knee')
+/** 实时机位引导：由 session 内的滚动窗口视角估计给出，机位不可靠时为空 */
+const liveViewGuidance = computed(() => session.value?.viewState.value.guidance ?? '')
 
 function jointSample(sample: PoseSample | null) {
   if (!sample) return { angle: null, visibility: 0, side: null as 'left' | 'right' | null }
@@ -766,8 +792,9 @@ function buildCounter() {
   }
   camJoint.value = cam.joint
   const config = configForName(exercise.value.name)
-  // 引擎持有唯一的状态机：校准、计数、规则评估共用同一个计数器，避免两份实现漂移
-  const s = config ? useMotionSession({ config, view: 'side' }) : null
+  // 引擎持有唯一的状态机：校准、计数、规则评估共用同一个计数器，避免两份实现漂移。
+  // 实时机位由 session 内的滚动窗口估计，不再默认按侧面规则跑。
+  const s = config ? useMotionSession({ config }) : null
   session.value = s
   const c = s?.counter ?? null
   counter.value = c
@@ -1218,12 +1245,10 @@ watch(
     if (countingSide && sampleJoint.side && countingSide !== sampleJoint.side)
       c.interrupt('识别侧发生变化，请回到起始姿势')
     if (sampleJoint.side) countingSide = sampleJoint.side
-    // 引擎与页面共用同一个计数器：这一帧只喂一次
+    // 引擎与页面共用同一个计数器：这一帧只喂一次；
+    // 画幅比例随帧传入，保证实时分析、摄像头计数与离线回放的角度口径一致
     const counted = session.value
-      ? session.value.ingest(pose.landmarks.value, sample.timestamp, {
-          angle: sampleJoint.angle,
-          visibility: sampleJoint.visibility
-        })
+      ? session.value.ingest(pose.landmarks.value, sample.timestamp, { aspect: sample.aspect })
       : c.feed(sampleJoint.angle, sampleJoint.visibility, sample.timestamp).counted
     const sessionFindings = session.value?.findings.value ?? []
     liveFinding.value = sessionFindings.length ? sessionFindings[sessionFindings.length - 1] : null
@@ -1369,9 +1394,36 @@ function closeCurrentSet(completed = true) {
   if (isRepsMode.value) repsBySet.value.push(reps.value)
 }
 
+/** 个人基线的口径键：动作 + 机位 + 主关节（不同机位/动作的角度不可直接比） */
+function baselineMeta() {
+  const config = configForName(exercise.value.name)
+  const view = session.value?.viewState.value.view ?? 'unknown'
+  return {
+    action: config?.analysisAction ?? exercise.value.name,
+    view: view as 'side' | 'front' | 'oblique' | 'unknown',
+    joint: camJoint.value
+  }
+}
+
+/** 本组复盘：先与既有个人基线对比，再把本组作为新样本追加（只存派生数值，按账号分 key） */
+function buildReviewForCurrentSet(): SetReview | null {
+  const s = session.value
+  if (!s || !isRepsMode.value) return null
+  const owner = store.userProfile?.id || 'demo-user'
+  const meta = baselineMeta()
+  const samples = loadBaselineSamples(owner)
+  const baseline = summarizeBaseline(matchingBaselineSamples(samples, meta))
+  const review = buildSetReview(s.reps.value, s.findings.value, { baseline, baselineMeta: meta })
+  const sample = baselineSampleFromReps(s.reps.value, meta)
+  if (sample) saveBaselineSamples(owner, appendBaselineSample(samples, sample))
+  return review
+}
+
 function finishSet() {
   if (status.value !== 'playing' || !canAdvance.value) return
   closeCurrentSet()
+  // 本组复盘必须在 session.nextSet() 清空之前取，休息页才有内容可看
+  setReview.value = buildReviewForCurrentSet()
   if (setIndex.value < exercise.value.sets) {
     clockStop(setClock)
     clockReset(restClock)
@@ -1399,7 +1451,11 @@ function startNextSet() {
   countingSide = null
   holdFiveSaid = false
   holdLeft.value = exercise.value.holdSeconds ?? 0
-  counter.value?.reset('新一组开始：请回到起始姿势')
+  // 换组必须走 session.nextSet()：清空上一组的 rep 摘要、关注项与语音证据，
+  // 只 reset 计数器会让上一组的结论继续参与下一组判断
+  if (session.value) session.value.nextSet()
+  else counter.value?.reset('新一组开始：请回到起始姿势')
+  setReview.value = null
   status.value = 'playing'
   message.value = `第 ${setIndex.value} 组开始`
   speak(isTimeMode.value ? `第 ${setIndex.value} 组开始，${nextSetSpec.value}` : `第 ${setIndex.value} 组开始`)
@@ -1619,6 +1675,7 @@ function restart() {
   reasonText.value = ''
   notesText.value = ''
   feedbackSaved.value = false
+  setReview.value = null
   clockReset(sessionClock)
   clockReset(setClock)
   clockReset(restClock)
@@ -2365,6 +2422,29 @@ onUnmounted(() => {
   margin-left: 6px;
   color: var(--stage-on-muted);
 }
+.rest-review {
+  padding: 12px 14px;
+  border-radius: var(--radius-lg);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--stage-line);
+  text-align: left;
+  color: var(--stage-on);
+}
+.rest-review-line {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.65;
+}
+.rest-review-list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--stage-on-muted);
+}
+.rest-review-list.baseline {
+  color: var(--stage-on);
+}
 .rest-next {
   padding: 12px 14px;
   border-radius: var(--radius-lg);
@@ -2589,6 +2669,21 @@ onUnmounted(() => {
 .cam-calib:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+.cam-view-hint {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 12px;
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: var(--radius-md);
+  background: var(--stage-scrim);
+  color: var(--stage-on);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+  pointer-events: none;
 }
 
 .stage-controls {
@@ -2836,7 +2931,8 @@ onUnmounted(() => {
     height: calc(min(138px, 40vw) * 1.5);
   }
   .pane-cam .cam-angles,
-  .pane-cam .cam-calib {
+  .pane-cam .cam-calib,
+  .pane-cam .cam-view-hint {
     display: none;
   }
   .pane-cam .cam-idle {

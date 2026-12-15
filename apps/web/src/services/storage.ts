@@ -1,3 +1,4 @@
+import { clearAllBaselineSamples } from '@/services/motionBaseline'
 import type {
   AdjustmentResolutions,
   Meal,
@@ -333,6 +334,7 @@ export function clearStoredState() {
   for (const key of Object.values(KEYS)) removeKey(key)
   removeKey(LEGACY_KEY)
   removeKey(LEGACY_MODE_LOG_KEY)
+  clearAllBaselineSamples()
   // 助手主动消息与对话历史是从记录推导出来的个人内容，清数据时一并删除（按账号分 key，不能只删固定 key）
   const storageArea = storage()
   if (!storageArea) return

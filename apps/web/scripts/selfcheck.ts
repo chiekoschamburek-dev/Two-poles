@@ -108,9 +108,32 @@ import {
   initialFeedbackState,
   noteCountSpoken,
   clearAnomaly,
+  retainFeedbackRules,
   DEFAULT_MOTION_FEEDBACK
 } from '@/services/motionFeedbackPolicy'
-import { eventsFromFrames, createFrameBuffer, thresholdsFor, zoneFor } from '@/services/motionEvents'
+import {
+  eventsFromFrames,
+  createFrameBuffer,
+  thresholdsFor,
+  zoneFor,
+  jointSample,
+  effectiveFps
+} from '@/services/motionEvents'
+import { useMotionSession } from '@/composables/useMotionSession'
+import { createSubjectGuard } from '@/services/motion-engine/pose/subject'
+import { buildSetReview } from '@/services/motionSetReview'
+import {
+  BASELINE_LIMITS,
+  appendBaselineSample,
+  baselineSampleFromReps,
+  baselineStorageKey,
+  compareWithBaseline,
+  loadBaselineSamples,
+  matchingBaselineSamples,
+  saveBaselineSamples,
+  summarizeBaseline
+} from '@/services/motionBaseline'
+import type { NormalizedLandmark } from '@mediapipe/tasks-vision'
 import { buildSupplementNotification } from '@/composables/useSupplementReminders'
 import {
   buildMotionReport,
@@ -146,6 +169,7 @@ import {
   extractMotionFrame,
   analyzeRep,
   measureJointAngle,
+  jointMeasurementSide,
   ruleRequirementFailure,
   applyRecurrenceGate,
   HOLD_SEGMENT_THRESHOLDS,
@@ -179,7 +203,14 @@ import {
   templateFor,
   visibleTemplates
 } from '@/services/motionTemplates'
-import { angleAt, angleAtExact, trunkAngleAt, computeMetrics, nextTimestamp } from '@/composables/poseMath'
+import {
+  angleAt,
+  angleAtExact,
+  trunkAngleAt,
+  computeMetrics,
+  nextTimestamp,
+  LANDMARK_INDEX
+} from '@/composables/poseMath'
 import {
   computeKinematics,
   savitzkyGolay,
@@ -203,7 +234,10 @@ import {
   estimateGaitEvents,
   recognizeAction,
   extractRecognitionFeatures,
-  decideFamily
+  decideFamily,
+  createRealtimeViewTracker,
+  summarizeRealtimeView,
+  REALTIME_VIEW
 } from '@/services/motion-engine'
 import { useAppStore } from '@/stores/app'
 import { pickDailyWellnessCard, wellnessCards, WELLNESS_DISCLAIMER } from '@/services/wellnessCards'
@@ -6647,7 +6681,7 @@ ok(
     evidenceResult.evidence.view?.category === 'side',
   JSON.stringify(evidenceResult.evidence)
 )
-ok('引擎版本为 V2 口径', MOTION_ENGINE_VERSION === 'motion-engine-v2.11')
+ok('引擎版本为 V2 口径', MOTION_ENGINE_VERSION === 'motion-engine-v2.12')
 const holeEvidence = compactEvidence(
   {
     ...evidenceResult.evidence!,
@@ -8895,6 +8929,7 @@ console.log('\n两仪助手 · 对话历史持久化')
       !loadAssistantChat(chatOwner).messages.some(message => message.text === 'B 账号的对话')
   )
 
+
   clearAssistantChat(chatOwner)
   ok(
     '清空单个账号的对话历史不影响其他账号',
@@ -8929,6 +8964,382 @@ console.log('\n两仪助手 · 对话历史持久化')
       !chatMem.has('twopoles.v1.assistantProactive:u-chat-b') &&
       !chatMem.has('twopoles.v1.profile')
   )
+}
+
+console.log('\n64. 实时/离线口径统一、实时机位、语音门控、主体切换与换组隔离')
+
+// 64.1 共享几何口径：jointSample 必须带画幅比例、与离线 measureJointAngle 同口径
+{
+  const wide = 16 / 9
+  const sideFrame = goodSquat.frames[0]
+  const wideFrame = { ...sideFrame, aspect: wide }
+  const rawJoint = jointSample(sideFrame, 'knee')
+  const wideJoint = jointSample(wideFrame, 'knee')
+  const offlineJoint = measureJointAngle(wideFrame, 'knee')
+  ok('jointSample 与离线带画幅比例算角一致', wideJoint.angle === offlineJoint.angle)
+  ok('jointSample 与离线返回同一测量侧', wideJoint.side === jointMeasurementSide(wideFrame, 'knee'))
+  ok(
+    '画幅比例改变时关节角确实不同（16:9 不能当正方形）',
+    rawJoint.angle !== null && wideJoint.angle !== null && rawJoint.angle !== wideJoint.angle,
+    `${rawJoint.angle} vs ${wideJoint.angle}`
+  )
+  const fpsFrames = (step: number) => Array.from({ length: 10 }, (_, index) => ({ timeMs: index * step }))
+  ok(
+    '有效采样率按真实帧间隔求，不假设 15FPS',
+    effectiveFps(fpsFrames(100), 15) === 10 && effectiveFps(fpsFrames(1000 / 15), 15) === 15
+  )
+  ok('帧不足时有效采样率回落名义值', effectiveFps([{ timeMs: 0 }], 12) === 12)
+}
+
+// 64.2 同一序列走实时会话与离线分析：计数、底部膝角一致
+function smoothSquatLandmarks(kneeAngle: number, aspect: number, spread: number): NormalizedLandmark[] {
+  const rad = Math.PI / 180
+  const knee = { x: 0.5, y: 0.6 }
+  const thighRad = 8 * rad
+  const hip = { x: knee.x + 0.2 * Math.cos(thighRad), y: knee.y + 0.2 * Math.sin(thighRad) }
+  const shinRad = thighRad + kneeAngle * rad
+  const ankle = { x: knee.x + 0.2 * Math.cos(shinRad), y: knee.y + 0.2 * Math.sin(shinRad) }
+  const progress = Math.max(0, Math.min(1, (172 - kneeAngle) / (172 - 95)))
+  const lean = (5 + 20 * progress) * rad
+  const shoulder = { x: hip.x + 0.4 * Math.sin(lean), y: hip.y - 0.4 * Math.cos(lean) }
+  const elbow = { x: shoulder.x + 0.05, y: shoulder.y + 0.1 }
+  const wrist = { x: shoulder.x + 0.05, y: shoulder.y + 0.2 }
+  const points: NormalizedLandmark[] = Array.from({ length: 33 }, () => ({ x: 0, y: 0, z: 0, visibility: 0 }))
+  const put = (index: number, p: { x: number; y: number }, sign = 0) => {
+    points[index] = { x: (p.x + sign * spread) / aspect, y: p.y, z: 0, visibility: 0.95 }
+  }
+  for (const side of ['left', 'right'] as const) {
+    const sign = side === 'left' ? -1 : 1
+    put(LANDMARK_INDEX.shoulder[side], shoulder, sign)
+    put(LANDMARK_INDEX.elbow[side], elbow, sign)
+    put(LANDMARK_INDEX.wrist[side], wrist, sign)
+    put(LANDMARK_INDEX.hip[side], hip, sign)
+    put(LANDMARK_INDEX.knee[side], knee, sign)
+    put(LANDMARK_INDEX.ankle[side], ankle, sign)
+  }
+  return points
+}
+function smoothSquatLandmarkSeries(
+  reps: number,
+  aspect: number,
+  spread: number
+): { landmarks: NormalizedLandmark[]; timeMs: number }[] {
+  const rows: { landmarks: NormalizedLandmark[]; timeMs: number }[] = []
+  let time = 1
+  const step = 1000 / 15
+  const push = (angle: number) => {
+    rows.push({ landmarks: smoothSquatLandmarks(angle, aspect, spread), timeMs: time })
+    time += step
+  }
+  for (let rep = 0; rep < reps; rep++) {
+    for (let i = 0; i < 5; i++) push(172)
+    for (let i = 1; i <= 8; i++) push(172 + ((95 - 172) * i) / 8)
+    for (let i = 0; i < 5; i++) push(95)
+    for (let i = 1; i <= 8; i++) push(95 + ((172 - 95) * i) / 8)
+  }
+  for (let i = 0; i < 5; i++) push(172)
+  return rows
+}
+{
+  const wide = 16 / 9
+  const series = smoothSquatLandmarkSeries(3, wide, 0)
+  const live = useMotionSession({ config: configForName('深蹲')! })
+  let counted = 0
+  for (const row of series) {
+    if (live.ingest(row.landmarks, row.timeMs, { aspect: wide })) counted++
+  }
+  const offlineFrames = series.map(row => extractMotionFrame(row.landmarks, row.timeMs, wide))
+  const offline = analyzeMotion({ action: 'squat', fps: 15, frames: offlineFrames, view: 'side' })
+  ok('实时会话语义计数为 3 次', counted === 3 && live.counter.count.value === 3, `counted=${counted}`)
+  ok(
+    '同一序列离线分析计数与实时一致',
+    offline.repCount === 3 && live.reps.value.length === 3,
+    `live=${live.reps.value.length} offline=${offline.repCount}`
+  )
+  ok(
+    '同一序列实时与离线的底部膝角一致',
+    (offline.reps ?? []).length === live.reps.value.length &&
+      (offline.reps ?? []).every((rep, index) => {
+        const rt = live.reps.value[index].bottomKneeAngle
+        const off = rep.bottomKneeAngle
+        return rt !== null && off !== null && Math.abs(rt - off) <= 1
+      }),
+    JSON.stringify({
+      live: live.reps.value.map(rep => rep.bottomKneeAngle),
+      offline: (offline.reps ?? []).map(rep => rep.bottomKneeAngle)
+    })
+  )
+  ok('实时会话按真实帧间隔得出有效采样率 15', Math.abs(live.effectiveRate.value - 15) < 0.1, String(live.effectiveRate.value))
+  ok(
+    '滚动窗口识别出侧面机位并启用侧面规则',
+    live.viewState.value.view === 'side' && live.viewState.value.reliability >= REALTIME_VIEW.minReliability,
+    JSON.stringify(live.viewState.value)
+  )
+  const review = buildSetReview(live.reps.value, live.findings.value)
+  ok(
+    '组间复盘汇总本组次数、平均节奏与底部角度',
+    review.repCount === 3 &&
+      review.avgEccentricSec !== null &&
+      review.avgAscentSec !== null &&
+      review.avgBottomDeg !== null &&
+      review.summaryText.includes('本组 3 次'),
+    JSON.stringify(review)
+  )
+  live.nextSet()
+  ok(
+    '换组隔离上一组摘要、关注项与语音证据（计数清零）',
+    live.reps.value.length === 0 && live.findings.value.length === 0 && live.counter.count.value === 0
+  )
+  live.reset()
+  ok('重置清空事件与实时机位状态', live.events.value.length === 0 && live.viewState.value.view === null)
+}
+{
+  const wide = 16 / 9
+  const frontSeries = smoothSquatLandmarkSeries(3, wide, 0.15)
+  const live = useMotionSession({ config: configForName('深蹲')! })
+  for (const row of frontSeries) live.ingest(row.landmarks, row.timeMs, { aspect: wide })
+  ok(
+    '正面机位被识别为 front 并给出转侧面的引导',
+    live.viewState.value.view === 'front' && live.viewState.value.guidance.includes('侧面'),
+    JSON.stringify(live.viewState.value)
+  )
+  ok(
+    '正面机位不评估仅侧面规则',
+    live.findings.value.every(finding => !finding.ruleId.startsWith('SQ-SE')),
+    JSON.stringify(live.findings.value.map(finding => finding.ruleId))
+  )
+}
+{
+  const sideEstimate = estimateView(
+    goodSquat.frames.map(frame => ({ ...frame, aspect: 16 / 9 })),
+    15
+  )
+  const weak = summarizeRealtimeView('squat', { ...sideEstimate, reliability: 0.3 })
+  ok('机位判断可靠性不足时不启用规则并提示稳定入镜', weak.view === null && weak.guidance.includes('稳定'))
+  const unsupported = summarizeRealtimeView('plank', {
+    ...sideEstimate,
+    category: 'front',
+    reliability: 0.9
+  })
+  ok('动作模板不支持的机位不启用规则并提示调整', unsupported.view === null && unsupported.guidance.includes('不支持'))
+  const tracker = createRealtimeViewTracker('squat')
+  const noEvidence = tracker.push(goodSquat.frames[0])
+  ok('滚动窗口证据不足时保持 unknown 而不硬判机位', noEvidence.view === null && noEvidence.category === 'unknown')
+}
+
+// 64.3 语音反馈：同一 rep 重复提交不重置证据链；计数让位后能补播；不再命中的规则清掉累积证据
+{
+  const cnFinding: MotionAnalysisFinding = { ...fbFinding, ruleId: 'SQ-CN-01' }
+  const active = { finding: fbFinding, jointVisibility: 0.9, enabled: true }
+  let state = initialFeedbackState()
+  for (let t = 1000; t <= 1500; t += 100) {
+    state = evaluateFeedback({ ...active, finding: cnFinding, nowMs: t, repIndex: 3 }, state).state
+  }
+  ok('同一次 rep 被逐帧重复提交时证据链不重置', state.consecutiveReps['SQ-CN-01']?.length === 1)
+  const second = evaluateFeedback(
+    { ...active, finding: cnFinding, nowMs: 4000, repIndex: 4 },
+    noteCountSpoken(state, 3900)
+  )
+  ok(
+    '第二次命中累积到连续 2 次 rep 且计数刚播过时让位',
+    second.allow === false &&
+      second.reason === 'yield-to-count' &&
+      second.state.consecutiveReps['SQ-CN-01']?.length === 2
+  )
+  const spoken = evaluateFeedback({ ...active, finding: cnFinding, nowMs: 5600, repIndex: 4 }, second.state)
+  ok('计数播报超过让位窗口后同一 rep 可播报', spoken.allow === true)
+  ok(
+    '播报后同一 rep 再提交不会重复播报',
+    evaluateFeedback({ ...active, finding: cnFinding, nowMs: 14000, repIndex: 4 }, spoken.state).allow === false
+  )
+
+  let anomaly = evaluateFeedback({ ...active, nowMs: 1000, repIndex: 1 }, initialFeedbackState())
+  anomaly = evaluateFeedback({ ...active, nowMs: 1400, repIndex: 1 }, anomaly.state)
+  const anomalyAgain = evaluateFeedback({ ...active, nowMs: 10000, repIndex: 1 }, anomaly.state)
+  const anomalyRepeat = evaluateFeedback({ ...active, nowMs: 10400, repIndex: 1 }, anomalyAgain.state)
+  ok(
+    '同一 rep 的同一结论在冷却后也不重复播报',
+    anomaly.allow === true && anomalyAgain.allow === false && anomalyRepeat.reason === 'already-spoken',
+    `${anomalyAgain.reason}/${anomalyRepeat.reason}`
+  )
+
+  const retained = retainFeedbackRules(
+    {
+      ...initialFeedbackState(),
+      anomalySince: { A: 1, B: 2 },
+      consecutiveReps: { 'SQ-CN-01': [3, 4], 'SQ-CN-02': [5, 6] }
+    },
+    ['B', 'SQ-CN-02']
+  )
+  ok(
+    '按最新规则结果清理不再命中的累积证据',
+    retained.anomalySince.B === 2 &&
+      retained.anomalySince.A === undefined &&
+      retained.consecutiveReps['SQ-CN-02']?.length === 2 &&
+      retained.consecutiveReps['SQ-CN-01'] === undefined
+  )
+}
+
+// 64.4 主体切换保护：位置大跳变与直立尺度突变
+{
+  const wide = 16 / 9
+  const series = smoothSquatLandmarkSeries(1, wide, 0)
+  const guard = createSubjectGuard()
+  let switches = 0
+  for (const row of series) {
+    if (guard.push(extractMotionFrame(row.landmarks, row.timeMs, wide)).switched) switches++
+  }
+  ok('正常连续动作不触发主体切换', switches === 0)
+
+  const moving = createSubjectGuard()
+  moving.push(extractMotionFrame(series[0].landmarks, series[0].timeMs, wide))
+  const shifted = series[1].landmarks.map(point => ({ ...point, x: point.x + 0.3 / wide }))
+  const positionSwitch = moving.push(extractMotionFrame(shifted, series[1].timeMs, wide))
+  ok('髋部位置帧间突变判定为主体切换', positionSwitch.switched && positionSwitch.reason === 'position')
+
+  const scaled = createSubjectGuard()
+  scaled.push(extractMotionFrame(series[0].landmarks, series[0].timeMs, wide))
+  const scalePoints = (landmarks: NormalizedLandmark[], factor: number) => {
+    const out = landmarks.map(point => ({ ...point }))
+    const hipX = (landmarks[LANDMARK_INDEX.hip.left].x + landmarks[LANDMARK_INDEX.hip.right].x) / 2
+    const hipY = (landmarks[LANDMARK_INDEX.hip.left].y + landmarks[LANDMARK_INDEX.hip.right].y) / 2
+    for (const side of ['left', 'right'] as const) {
+      const shoulderIndex = LANDMARK_INDEX.shoulder[side]
+      const shoulder = landmarks[shoulderIndex]
+      const dx = (hipX + (shoulder.x - hipX) * factor) - shoulder.x
+      const dy = (hipY + (shoulder.y - hipY) * factor) - shoulder.y
+      for (const key of ['shoulder', 'elbow', 'wrist'] as const) {
+        for (const armSide of ['left', 'right'] as const) {
+          const index = LANDMARK_INDEX[key][armSide]
+          out[index] = { ...out[index], x: out[index].x + dx, y: out[index].y + dy }
+        }
+      }
+    }
+    return out
+  }
+  let scaleSwitch = false
+  for (let i = 1; i <= 3; i++) {
+    const tall = scalePoints(series[0].landmarks, 1.6)
+    const result = scaled.push(extractMotionFrame(tall, series[0].timeMs + i * 67, wide))
+    scaleSwitch = scaleSwitch || result.switched
+    if (result.switched) ok('直立尺度连续 3 帧突变判定为主体切换', result.reason === 'scale')
+  }
+  ok('尺度突变确实会触发主体切换', scaleSwitch)
+}
+
+// 64.5 空组复盘不编造指标
+{
+  const empty = buildSetReview([], [])
+  ok('空组复盘给出未记录提示而不是编造指标', empty.repCount === 0 && empty.summaryText.includes('未记录'))
+}
+
+// 64.6 个人动作基线：按动作+机位+关节区分，样本不足不下结论，偏离超阈值才描述
+{
+  const meta = { action: 'squat', view: 'side' as const, joint: 'knee' as const }
+  const makeReps = (bottom: number, eccentricMs: number) =>
+    [1, 2, 3].map(index =>
+      baseRep({
+        index,
+        bottomKneeAngle: bottom,
+        bottomPrimaryAngle: bottom,
+        primaryJoint: 'knee',
+        eccentricMs,
+        startMs: (index - 1) * 4000,
+        bottomMs: (index - 1) * 4000 + eccentricMs,
+        endMs: index * 4000
+      })
+    )
+  const sampleA = baselineSampleFromReps(makeReps(90, 1800), meta)!
+  const sampleB = baselineSampleFromReps(makeReps(92, 1900), meta)!
+  const sampleC = baselineSampleFromReps(makeReps(88, 1700), meta)!
+  const sampleOtherView = baselineSampleFromReps(makeReps(90, 1800), { ...meta, view: 'front' })!
+  const sampleOtherAction = baselineSampleFromReps(makeReps(90, 1800), { ...meta, action: 'deadlift' })!
+  ok(
+    '基线样本抽取本组平均底部角度与节奏，缺失留空',
+    sampleA.bottomAngle === 90 &&
+      sampleA.eccentricSec === 1.8 &&
+      sampleA.ascentSec === 2.2 &&
+      sampleA.repCount === 3 &&
+      sampleA.bottomSpreadDeg === 0,
+    JSON.stringify(sampleA)
+  )
+  const tooFew = summarizeBaseline([sampleA, sampleB])
+  ok('样本不足（少于 3 组）时没有基线', tooFew === null)
+  const samples = [sampleA, sampleB, sampleC, sampleOtherView, sampleOtherAction]
+  const matched = matchingBaselineSamples(samples, meta)
+  ok(
+    '基线按动作+机位+关节筛选，不同机位/动作不混入',
+    matched.length === 3 && matched.every(sample => sample.view === 'side' && sample.action === 'squat')
+  )
+  const baseline = summarizeBaseline(matched)
+  ok(
+    '基线取中位数，不被单次极端值带偏',
+    baseline !== null && baseline.bottomAngle === 90 && baseline.eccentricSec === 1.8 && baseline.sets === 3,
+    JSON.stringify(baseline)
+  )
+  const shallower = baselineSampleFromReps(makeReps(104, 1100), meta)!
+  const compared = compareWithBaseline(shallower, baseline)
+  ok(
+    '与基线差异超阈值时给出幅度变浅与节奏偏快的观察',
+    compared.comparable &&
+      compared.observations.some(text => text.includes('变浅')) &&
+      compared.observations.some(text => text.includes('偏快')),
+    JSON.stringify(compared.observations)
+  )
+  const similar = baselineSampleFromReps(makeReps(92, 1750), meta)!
+  const quiet = compareWithBaseline(similar, baseline)
+  ok('与基线接近时不硬编观察', quiet.comparable && quiet.observations.length === 0)
+  const noBaseline = compareWithBaseline(shallower, null)
+  ok('没有基线时不给出对比并标 comparable=false', !noBaseline.comparable && noBaseline.observations.length === 0)
+
+  const review = buildSetReview(makeReps(104, 1100), [], { baseline, baselineMeta: meta })
+  ok(
+    '组间复盘附带基线对比描述，且与关注项分开',
+    review.baselineObservations.some(text => text.includes('变浅')) &&
+      review.baselineComparable &&
+      review.observations.length === 0
+  )
+
+  let capped: typeof samples = []
+  for (let index = 0; index < BASELINE_LIMITS.maxSamples + 5; index++) {
+    capped = appendBaselineSample(capped, { ...sampleA, at: `2026-12-${String(index).padStart(2, '0')}T00:00:00Z` })
+  }
+  ok('基线样本数量有上限，只保留最近的', capped.length === BASELINE_LIMITS.maxSamples)
+  // 用可按 key 枚举的临时存储验证落盘与清空；测试完恢复原 mock
+  const previousBaselineStorage = globalThis.localStorage
+  const baselineMem = new Map<string, string>()
+  globalThis.localStorage = {
+    getItem: (key: string) => baselineMem.get(key) ?? null,
+    setItem: (key: string, value: string) => void baselineMem.set(key, value),
+    removeItem: (key: string) => void baselineMem.delete(key),
+    clear: () => baselineMem.clear(),
+    key: (index: number) => [...baselineMem.keys()][index] ?? null,
+    get length() {
+      return baselineMem.size
+    }
+  } as unknown as Storage
+  try {
+    saveBaselineSamples('u-base', capped)
+    saveBaselineSamples('u-other', [sampleA])
+    const restored = loadBaselineSamples('u-base')
+    ok(
+      '基线样本可本机落盘并按口径读回',
+      restored.length === BASELINE_LIMITS.maxSamples &&
+        matchingBaselineSamples(restored, meta).length === BASELINE_LIMITS.maxSamples &&
+        baselineMem.get(baselineStorageKey('u-base')) !== undefined
+    )
+    ok(
+      '基线按账号分 key，不串读另一个账号的基线',
+      loadBaselineSamples('u-other').length === 1 && loadBaselineSamples('u-missing').length === 0
+    )
+    clearStoredState()
+    ok(
+      '清空全部数据一并删除各账号的动作基线',
+      loadBaselineSamples('u-base').length === 0 && loadBaselineSamples('u-other').length === 0
+    )
+  } finally {
+    globalThis.localStorage = previousBaselineStorage
+  }
 }
 
 console.log(`\n通过 ${passed} 项，失败 ${failed} 项`)

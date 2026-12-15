@@ -26,6 +26,17 @@ export { ACTIVE_WINDOW_RULES, planAnalysisWindow, coarseGridTimes, fineGridTimes
 export type { AnalysisWindowPlan } from './pipeline/precheck'
 export { estimateView, viewToAnalysisView, suggestedViewFromEstimate, VIEW_THRESHOLDS } from './view/estimate'
 export type { ViewEstimateOptions } from './view/estimate'
+export {
+  REALTIME_VIEW,
+  createRealtimeViewTracker,
+  initialRealtimeViewState,
+  summarizeRealtimeView,
+  viewCategoryLabel,
+  viewGuidance
+} from './view/realtime'
+export type { RealtimeViewState, RealtimeViewTracker } from './view/realtime'
+export { SUBJECT_GUARD, createSubjectGuard } from './pose/subject'
+export type { SubjectCheck } from './pose/subject'
 export { extractRecognitionFeatures, hasMovements } from './recognition/features'
 export type { RecognitionFeatures, GaitEvidence } from './recognition/features'
 export { decideFamily, familyLabel, FAMILY_THRESHOLDS } from './recognition/family'

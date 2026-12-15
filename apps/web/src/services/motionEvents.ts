@@ -7,6 +7,8 @@
 import type { ExercisePhase } from '@/types/domain'
 import type { RepMachineSnapshot, RepInterval, RepRule } from '@/composables/repMachine'
 import { createRepMachine } from '@/composables/repMachine'
+import { angleAt, jointScore, jointVisibility } from '@/composables/poseMath'
+import { measurableElbowPoints } from '@/services/motion-engine/features/elbow'
 import type { MotionFrame, RepAnalysis, MotionPoint } from '@/services/motionAnalysis'
 import type { JointName } from '@/services/motionConfig'
 
@@ -33,6 +35,7 @@ export type MotionEvent =
   | { type: 'gate'; ts: number; text: string | null }
   | { type: 'calibration'; ts: number; neutral: number }
   | { type: 'set-boundary'; ts: number; setIndex: number; edge: 'start' | 'end' }
+  | { type: 'subject-change'; ts: number; reason: 'position' | 'scale' }
 
 /** amplitude-change 节流：只在跨区或角度移动超过这个度数时才发，不每帧发 */
 export const AMPLITUDE_MIN_DELTA_DEG = 2
@@ -140,42 +143,53 @@ function tripleFor(
   frame: MotionFrame,
   joint: JointName,
   side: 'left' | 'right'
-): [MotionPoint, MotionPoint, MotionPoint] | null {
+): readonly [MotionPoint, MotionPoint, MotionPoint] | null {
   const hip = frame.points.hip[side]
   const knee = frame.points.knee[side]
   const ankle = frame.points.ankle[side]
   const shoulder = frame.points.shoulder[side]
-  const elbow = frame.points.elbow?.[side]
-  const wrist = frame.points.wrist?.[side]
   if (joint === 'hip') return shoulder && hip && knee ? [shoulder, hip, knee] : null
-  if (joint === 'elbow') return shoulder && elbow && wrist ? [shoulder, elbow, wrist] : null
+  // 肘部与离线 segmentReps 同口径：过短/重叠的投影手臂不可测，直接视为缺测
+  if (joint === 'elbow') return measurableElbowPoints(frame, side)
   return hip && knee && ankle ? [hip, knee, ankle] : null
 }
 
-/** 逐帧驱动关节角与三点可见度最小值，与 segmentReps 同口径 */
-export function jointSample(frame: MotionFrame, joint: JointName): { angle: number | null; visibility: number } {
-  const sides = frame.points[joint]
-  if (!sides) return { angle: null, visibility: 0 }
-  const side =
-    sides.right && sides.left
-      ? sides.right.visibility > sides.left.visibility
-        ? 'right'
-        : 'left'
-      : sides.right
-        ? 'right'
-        : 'left'
-  const triple = tripleFor(frame, joint, side)
-  if (!triple) return { angle: null, visibility: 0 }
-  const [a, v, b] = triple
-  const u = { x: a.x - v.x, y: a.y - v.y }
-  const w = { x: b.x - v.x, y: b.y - v.y }
-  const magnitude = Math.hypot(u.x, u.y) * Math.hypot(w.x, w.y)
-  if (!magnitude) return { angle: null, visibility: 0 }
-  const cos = Math.min(1, Math.max(-1, (u.x * w.x + u.y * w.y) / magnitude))
-  return {
-    angle: Math.round((Math.acos(cos) * 180) / Math.PI),
-    visibility: Math.min(a.visibility, v.visibility, b.visibility)
+/**
+ * 逐帧驱动关节角与三点可见度最小值，与 segmentReps / analyzeRep 同口径：
+ * 必须带 frame.aspect 算角（否则横竖屏会得到不同角度），选侧与离线 sideTriple 一致。
+ */
+export function jointSample(
+  frame: MotionFrame,
+  joint: JointName
+): { angle: number | null; visibility: number; side: 'left' | 'right' | null } {
+  const read = (side: 'left' | 'right') => {
+    const triple = tripleFor(frame, joint, side)
+    if (!triple) return null
+    const [a, v, b] = triple
+    const angle = angleAt(a, v, b, frame.aspect)
+    if (angle === null) return null
+    return { side, angle, score: jointScore(v), visibility: jointVisibility([a, v, b]) }
   }
+  const left = read('left')
+  const right = read('right')
+  if (!left && !right) return { angle: null, visibility: 0, side: null }
+  const chosen = !left ? right! : !right ? left : right.score > left.score ? right : left
+  return { angle: chosen.angle, visibility: chosen.visibility, side: chosen.side }
+}
+
+/** 由真实帧间隔求有效采样率：设备推理慢于名义 15FPS 时，分析不能继续按 15FPS 估时。 */
+export function effectiveFps(frames: readonly { timeMs: number }[], fallback = 15): number {
+  if (frames.length < 2) return fallback
+  const deltas: number[] = []
+  for (let index = 1; index < frames.length; index++) {
+    const delta = frames[index].timeMs - frames[index - 1].timeMs
+    if (delta > 0) deltas.push(delta)
+  }
+  if (!deltas.length) return fallback
+  deltas.sort((a, b) => a - b)
+  const median = deltas[Math.floor(deltas.length / 2)]
+  if (!Number.isFinite(median) || median <= 0) return fallback
+  return Math.round(Math.min(120, Math.max(1, 1000 / median)) * 10) / 10
 }
 
 export interface OfflineEventResult {

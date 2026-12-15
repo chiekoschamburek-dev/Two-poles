@@ -1,7 +1,7 @@
 // 语音节奏播报（F19 / plan.md §4.4 第一档）：只播组数、次数与休息计时，不做动作纠错。
 // 用 Web Speech API 的 speechSynthesis，枚举到本机中文音色才真正发声；
 // 接口不存在或没有中文音色时静默回落到页面文字与 aria-live（文档 §7：不报错也不显示"已播报"）。
-import { ref, computed, onUnmounted } from 'vue'
+import { ref, computed, onUnmounted, getCurrentInstance } from 'vue'
 import { useAppStore } from '@/stores/app'
 
 const supported = typeof window !== 'undefined' && 'speechSynthesis' in window
@@ -81,8 +81,9 @@ export function useSpeech() {
     window.speechSynthesis.cancel()
   }
 
-  // 跟练页卸载时把没播完的截掉，避免离开页面后还在报数
-  onUnmounted(stop)
+  // 跟练页卸载时把没播完的截掉，避免离开页面后还在报数；
+  // 无组件实例（例如纯逻辑自检）时 onUnmounted 无处可挂，跳过以免 Vue 打告警
+  if (getCurrentInstance()) onUnmounted(stop)
 
   return {
     supported,

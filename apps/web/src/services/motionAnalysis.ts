@@ -718,7 +718,9 @@ export function analyzeRep(
   const rightPrimaryAngle = sideAngleAt(bottomFrame, joint, 'right')
   const hipMid = midpoint(bottomFrame.points.hip.left, bottomFrame.points.hip.right)
   const kneeMid = midpoint(bottomFrame.points.knee.left, bottomFrame.points.knee.right)
-  const torsoLength = shoulder && hipPoint ? Math.hypot(shoulder.x - hipPoint.x, shoulder.y - hipPoint.y) : 0
+  const torsoAspect = bottomFrame.aspect && bottomFrame.aspect > 0 ? bottomFrame.aspect : 1
+  const torsoLength =
+    shoulder && hipPoint ? Math.hypot((shoulder.x - hipPoint.x) * torsoAspect, shoulder.y - hipPoint.y) : 0
   const depthOffset = hipMid && kneeMid && torsoLength > 0.05 ? (hipMid.y - kneeMid.y) / torsoLength : null
   const kneeSep =
     bottomFrame.points.knee.left && bottomFrame.points.knee.right

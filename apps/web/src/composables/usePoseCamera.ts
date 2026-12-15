@@ -11,7 +11,8 @@ export type PoseCameraStatus = 'idle' | 'starting' | 'live' | 'unsupported' | 'd
 
 const MODEL_PATHS = POSE_MODEL_PATHS
 
-export type PoseSample = PoseMetrics & { timestamp: number }
+/** aspect = 画面宽 / 高；实时分析帧必须带它，才能与摄像头计数、离线分析保持同一角度口径 */
+export type PoseSample = PoseMetrics & { timestamp: number; aspect: number }
 
 /**
  * 只负责"看见"：拉摄像头、跑端侧姿态推理、输出关键点与关节角。
@@ -137,7 +138,9 @@ export function usePoseCamera() {
       if (seq !== startSeq || currentEngine !== engine) return
       applyMetrics(metrics)
       landmarks.value = landmarks_
-      sample.value = { ...metrics, timestamp: ts }
+      const width = video.videoWidth || 640
+      const height = video.videoHeight || 480
+      sample.value = { ...metrics, timestamp: ts, aspect: width / height }
       draw(landmarks_)
       delegate.value = currentEngine.state.delegate
       runsIn.value = currentEngine.state.runsIn

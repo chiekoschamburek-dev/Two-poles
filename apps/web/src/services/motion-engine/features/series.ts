@@ -131,7 +131,10 @@ export function buildMotionFeatureSeries(frames: MotionFrame[], fps: number): Mo
     const ankleMid = midpoint(frame.points.ankle.left, frame.points.ankle.right)
     const kneeMid = midpoint(frame.points.knee.left, frame.points.knee.right)
     const wristMid = midpoint(frame.points.wrist?.left ?? null, frame.points.wrist?.right ?? null)
-    const torsoLength = hipMid && shoulderMid ? Math.hypot(hipMid.x - shoulderMid.x, hipMid.y - shoulderMid.y) : null
+    // 归一化坐标 x 按画宽、y 按画高：欧氏长度必须先把 x 乘回画幅比例，否则横竖屏尺度不同
+    const aspect = typeof frame.aspect === 'number' && frame.aspect > 0 ? frame.aspect : 1
+    const torsoLength =
+      hipMid && shoulderMid ? Math.hypot((hipMid.x - shoulderMid.x) * aspect, hipMid.y - shoulderMid.y) : null
     if (torsoLength !== null && torsoLength > 0.02) torsoLengths.push(torsoLength)
     const scale = torsoLength !== null && torsoLength > 0.02 ? torsoLength : null
     const reliability = quality.reliability[index] ?? 0

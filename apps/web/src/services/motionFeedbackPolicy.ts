@@ -25,10 +25,19 @@ export interface FeedbackState {
   anomalySince: Record<string, number>
   /** ruleId → 连续命中的 rep 序号列表 */
   consecutiveReps: Record<string, number[]>
+  /** ruleId → 上次播报对应的 rep 序号；同一 rep 的结论不重复播报 */
+  lastSpokenRepByRule: Record<string, number>
 }
 
 export function initialFeedbackState(): FeedbackState {
-  return { lastSpokenByRule: {}, lastSpokenAt: null, lastCountSpokenAt: null, anomalySince: {}, consecutiveReps: {} }
+  return {
+    lastSpokenByRule: {},
+    lastSpokenAt: null,
+    lastCountSpokenAt: null,
+    anomalySince: {},
+    consecutiveReps: {},
+    lastSpokenRepByRule: {}
+  }
 }
 
 export type FeedbackVerdict =
@@ -44,6 +53,7 @@ export type FeedbackVerdict =
         | 'rule-cooldown'
         | 'global-cooldown'
         | 'yield-to-count'
+        | 'already-spoken'
       state: FeedbackState
     }
 
@@ -72,7 +82,8 @@ export function evaluateFeedback(candidate: FeedbackCandidate, state: FeedbackSt
     lastSpokenAt: state.lastSpokenAt,
     lastCountSpokenAt: state.lastCountSpokenAt,
     anomalySince: { ...state.anomalySince },
-    consecutiveReps: { ...state.consecutiveReps }
+    consecutiveReps: { ...state.consecutiveReps },
+    lastSpokenRepByRule: { ...state.lastSpokenRepByRule }
   }
 
   if (!enabled) return { allow: false, reason: 'disabled', state: next }
@@ -88,7 +99,14 @@ export function evaluateFeedback(candidate: FeedbackCandidate, state: FeedbackSt
   if (isConsistency(ruleId)) {
     const previous = next.consecutiveReps[ruleId] ?? []
     const index = repIndex ?? 0
-    const chain = previous.length && index === previous[previous.length - 1] + 1 ? [...previous, index] : [index]
+    const last = previous[previous.length - 1]
+    // 同一 rep 的结果会被逐帧重复提交：同序号必须幂等保留证据链，不能把 [1,2] 重置成 [2]。
+    // 只有推进到下一个 rep 才追加；跳号（中间有 rep 未命中/被重置）才重新起链。
+    let chain: number[]
+    if (last === undefined) chain = [index]
+    else if (index === last) chain = previous
+    else if (index === last + 1) chain = [...previous, index]
+    else chain = [index]
     next.consecutiveReps[ruleId] = chain
     if (chain.length < FEEDBACK_GATES.minConsecutiveReps) durationBlock = 'not-consecutive'
   } else {
@@ -107,9 +125,14 @@ export function evaluateFeedback(candidate: FeedbackCandidate, state: FeedbackSt
     return { allow: false, reason: 'global-cooldown', state: next }
   }
   if (durationBlock) return { allow: false, reason: durationBlock, state: next }
+  // 同一条结论会在同一 rep 内被逐帧重复提交：冷却期过去后也不能把旧结论再播一遍
+  if (repIndex !== undefined && next.lastSpokenRepByRule[ruleId] === repIndex) {
+    return { allow: false, reason: 'already-spoken', state: next }
+  }
 
   next.lastSpokenByRule[ruleId] = nowMs
   next.lastSpokenAt = nowMs
+  if (repIndex !== undefined) next.lastSpokenRepByRule[ruleId] = repIndex
   delete next.anomalySince[ruleId]
   delete next.consecutiveReps[ruleId]
   return { allow: true, state: next }
@@ -126,6 +149,23 @@ export function clearAnomaly(state: FeedbackState, ruleId: string): FeedbackStat
   const consecutiveReps = { ...state.consecutiveReps }
   delete anomalySince[ruleId]
   delete consecutiveReps[ruleId]
+  return { ...state, anomalySince, consecutiveReps }
+}
+
+/**
+ * 以最新一次规则评估结果为准：不再命中的规则清掉累积证据，
+ * 避免上一组/上一次动作的 anomalySince、连续 rep 链继续参与后面的判断。
+ */
+export function retainFeedbackRules(state: FeedbackState, activeRuleIds: Iterable<string>): FeedbackState {
+  const active = new Set(activeRuleIds)
+  const anomalySince: Record<string, number> = {}
+  const consecutiveReps: Record<string, number[]> = {}
+  for (const [ruleId, value] of Object.entries(state.anomalySince)) {
+    if (active.has(ruleId)) anomalySince[ruleId] = value
+  }
+  for (const [ruleId, value] of Object.entries(state.consecutiveReps)) {
+    if (active.has(ruleId)) consecutiveReps[ruleId] = value
+  }
   return { ...state, anomalySince, consecutiveReps }
 }
 
