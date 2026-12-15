@@ -57,8 +57,10 @@ import {
 import { validateRecognitionObject, validateRecognitionText } from '@/services/foodRecognition'
 import {
   askAssistant,
+  ASSISTANT_CAPABILITIES,
   assistantSnapshot,
   prepareAssistantChange,
+  readAssistantData,
   resolveCancelIntent,
   type AssistantContext
 } from '@/services/assistant'
@@ -224,6 +226,7 @@ import {
   desiredWeeklySessions,
   extractJson,
   isLlmReady,
+  llmPreference,
   usingDefault,
   validatePlanDraft,
   validatePlanQuestions
@@ -1498,6 +1501,19 @@ ok('旧数据没偏好也没配置 → 用默认', usingDefault({ baseUrl: '', a
 ok(
   '选了自定义但没填 → 回退默认',
   usingDefault({ baseUrl: '', apiKey: '', model: '', preference: 'custom' as const }) === true
+)
+// 界面选中态要跟用户点的偏好走，不能因为回退内置就把「使用我填的接口」显示成没选中
+ok(
+  '选了自定义但没填全：界面仍显示选中自定义',
+  llmPreference({ baseUrl: '', apiKey: '', model: '', preference: 'custom' as const }) === 'custom' &&
+    llmPreference({ baseUrl: 'https://x/v1', apiKey: '', model: 'm', preference: 'custom' as const }) === 'custom'
+)
+ok('选了内置：界面显示内置，即使还留着自定义配置', llmPreference(keptConfig) === 'default')
+ok(
+  '旧数据没偏好：填了显示自定义，没填显示内置',
+  llmPreference({ baseUrl: 'https://x/v1', apiKey: 'k', model: 'mine' }) === 'custom' &&
+    llmPreference({ baseUrl: '', apiKey: '', model: '' }) === 'default' &&
+    llmPreference(null) === 'default'
 )
 ok(
   '没自己的配置但有服务端默认 → 可用',
@@ -7231,6 +7247,901 @@ console.log('\n两仪助手 · 资料范围与修改预览')
     ok('模型声称已取消但没有预览时明确说明未写入', !noPlan.change && noPlan.message.includes('没有生成可应用的修改'))
   } finally {
     globalThis.fetch = originalFetchCancel
+  }
+}
+
+console.log('\n两仪助手 · 补剂、体重、餐食与训练反馈修改')
+{
+  const supplement: SupplementReminder = {
+    id: 'sup-1',
+    name: '鱼油',
+    dosage: '1 粒',
+    times: ['19:00'],
+    enabled: true,
+    createdAt: '2026-10-01T00:00:00.000Z',
+    updatedAt: '2026-10-01T00:00:00.000Z'
+  }
+  let reminders: SupplementReminder[] = [supplement]
+  const meals: Meal[] = [
+    {
+      id: 'meal-1',
+      userId: 'u1',
+      date: '2026-10-12',
+      mealType: 'lunch',
+      time: '12:10',
+      completeness: 'partial',
+      analyzed: false,
+      createdAt: '2026-10-12T12:10:00.000Z',
+      items: [
+        { id: 'item-rice', mealId: 'meal-1', foodId: '', foodName: '米饭', category: '谷薯类', confirmed: true },
+        { id: 'item-chicken', mealId: 'meal-1', foodId: '', foodName: '鸡胸肉', category: '肉蛋类', confirmed: true }
+      ]
+    }
+  ]
+  const weighIns: WeighIn[] = [
+    {
+      id: 'w-1',
+      userId: 'u1',
+      date: '2026-10-12',
+      weightKg: 68.5,
+      createdAt: '2026-10-12T07:00:00.000Z'
+    }
+  ]
+  const sessions: TrainingSession[] = [
+    {
+      id: 's-1',
+      userId: 'u1',
+      date: '2026-10-11',
+      exerciseName: '轻松跑',
+      type: '其他',
+      completionStatus: 'completed',
+      rpe: 6,
+      discomfort: false,
+      cameraUsed: false,
+      manualCorrections: 0,
+      createdAt: '2026-10-11T08:00:00.000Z'
+    }
+  ]
+  let addedMealInput: Parameters<AssistantContext['store']['addMeal']>[0] | null = null
+  const updateMealCalls: Parameters<AssistantContext['store']['updateMeal']>[1][] = []
+  const weighCalls: Parameters<AssistantContext['store']['addWeighIn']>[0][] = []
+  const feedbackCalls: Parameters<AssistantContext['store']['applyFeedback']>[1][] = []
+  const context: AssistantContext = {
+    owner: 'u1',
+    get reminders() {
+      return reminders
+    },
+    setReminder() {},
+    addReminder(input) {
+      const created: SupplementReminder = {
+        id: `sup-${reminders.length + 1}`,
+        name: input.name,
+        dosage: input.dosage ?? '',
+        times: input.times,
+        enabled: true,
+        createdAt: '2026-10-13T00:00:00.000Z',
+        updatedAt: '2026-10-13T00:00:00.000Z'
+      }
+      reminders = [created, ...reminders]
+      return created
+    },
+    updateReminder(id, input) {
+      const current = reminders.find(row => row.id === id)
+      if (!current) return null
+      const next: SupplementReminder = {
+        ...current,
+        name: input.name,
+        dosage: input.dosage ?? '',
+        times: input.times,
+        updatedAt: '2026-10-13T00:00:00.000Z'
+      }
+      reminders = reminders.map(row => (row.id === id ? next : row))
+      return next
+    },
+    removeReminder(id) {
+      reminders = reminders.filter(row => row.id !== id)
+    },
+    store: {
+      ...store,
+      meals,
+      weighIns,
+      sessions,
+      removeMeal(id) {
+        const index = meals.findIndex(row => row.id === id)
+        if (index >= 0) meals.splice(index, 1)
+      },
+      removeMealItem(mealId, itemId) {
+        const meal = meals.find(row => row.id === mealId)
+        if (!meal || meal.items.length <= 1) return false
+        const index = meal.items.findIndex(item => item.id === itemId)
+        if (index < 0) return false
+        meal.items.splice(index, 1)
+        return true
+      },
+      addMeal(input) {
+        addedMealInput = input
+        return { id: 'meal-new' } as Meal
+      },
+      updateMeal(mealId, input) {
+        updateMealCalls.push(input)
+        return { ...meals[0], id: mealId, time: input.time } as Meal
+      },
+      addWeighIn(input) {
+        weighCalls.push(input)
+        const existing = weighIns.find(row => row.date === input.date)
+        if (existing) {
+          existing.weightKg = input.weightKg
+          existing.bodyFatPct = input.bodyFatPct ?? undefined
+          existing.note = input.note ?? undefined
+          return existing
+        }
+        const entry: WeighIn = {
+          id: `w-${weighIns.length + 1}`,
+          userId: 'u1',
+          date: input.date,
+          weightKg: input.weightKg,
+          bodyFatPct: input.bodyFatPct ?? undefined,
+          note: input.note ?? undefined,
+          createdAt: '2026-10-13T00:00:00.000Z'
+        }
+        weighIns.push(entry)
+        return entry
+      },
+      removeWeighIn(id) {
+        const index = weighIns.findIndex(row => row.id === id)
+        if (index >= 0) weighIns.splice(index, 1)
+      },
+      applyFeedback(id, feedback) {
+        feedbackCalls.push(feedback)
+        const session = sessions.find(row => row.id === id)
+        if (session) {
+          session.rpe = feedback.rpe
+          session.discomfort = feedback.discomfort
+          session.completionReason = feedback.reason
+          session.notes = feedback.notes
+        }
+      }
+    }
+  }
+
+  const snapshot = JSON.stringify(assistantSnapshot(context, new Date('2026-10-12T12:00:00')))
+  ok(
+    '助手资料带补剂剂量、餐食条目 id 与体重',
+    snapshot.includes('"dosage":"1 粒"') &&
+      snapshot.includes('"id":"item-rice"') &&
+      snapshot.includes('"weightKg":68.5')
+  )
+
+  const addSupplement = prepareAssistantChange(context, {
+    type: 'supplement',
+    op: 'add',
+    name: '维C',
+    dosage: '1 片',
+    times: ['20:00', '08:00']
+  })
+  ok(
+    '助手可以新增补剂提醒（先预览再应用）',
+    !!addSupplement &&
+      addSupplement.label.includes('维C（1 片）') &&
+      reminders.length === 1 &&
+      addSupplement.apply() &&
+      reminders[0]?.name === '维C' &&
+      reminders[0]?.times.join('|') === '08:00|20:00'
+  )
+  ok(
+    '助手拒绝非法补剂时间与空名称',
+    prepareAssistantChange(context, { type: 'supplement', op: 'add', name: '鱼油', times: ['25:00'] }) === null &&
+      prepareAssistantChange(context, { type: 'supplement', op: 'add', name: '鱼油', times: [] }) === null
+  )
+  const updateSupplement = prepareAssistantChange(context, {
+    type: 'supplement',
+    op: 'update',
+    id: 'sup-1',
+    dosage: '2 粒'
+  })
+  ok(
+    '助手可以改补剂剂量并保留未提到的字段',
+    !!updateSupplement &&
+      updateSupplement.label.includes('剂量改为 2 粒') &&
+      updateSupplement.apply() &&
+      reminders.find(row => row.id === 'sup-1')?.dosage === '2 粒' &&
+      reminders.find(row => row.id === 'sup-1')?.times.join('|') === '19:00'
+  )
+  const deleteSupplement = prepareAssistantChange(context, { type: 'supplement', op: 'delete', id: 'sup-1' })
+  ok(
+    '助手可以删除补剂提醒',
+    !!deleteSupplement && deleteSupplement.apply() && !reminders.some(row => row.id === 'sup-1')
+  )
+
+  const addWeight = prepareAssistantChange(context, {
+    type: 'weigh_in',
+    op: 'add',
+    date: '2026-10-13',
+    weightKg: 67.8,
+    bodyFatPct: 18,
+    note: '晨起'
+  })
+  ok(
+    '助手可记录体重并带体脂与备注',
+    !!addWeight &&
+      addWeight.label.includes('2026-10-13') &&
+      addWeight.label.includes('67.8 kg') &&
+      addWeight.apply() &&
+      weighCalls[0]?.weightKg === 67.8 &&
+      weighIns.some(row => row.date === '2026-10-13' && row.bodyFatPct === 18 && row.note === '晨起')
+  )
+  const sameDayWeight = prepareAssistantChange(context, {
+    type: 'weigh_in',
+    op: 'add',
+    date: '2026-10-12',
+    weightKg: 68.2
+  })
+  ok('同日再记体重是修正而不是新增', !!sameDayWeight && sameDayWeight.label.includes('从 68.5 kg 改为 68.2 kg'))
+  ok(
+    '助手拒绝越界体重与体脂',
+    prepareAssistantChange(context, { type: 'weigh_in', date: '2026-10-14', weightKg: 700 }) === null &&
+      prepareAssistantChange(context, { type: 'weigh_in', date: '2026-10-14', weightKg: 60, bodyFatPct: 90 }) ===
+        null &&
+      prepareAssistantChange(context, { type: 'weigh_in', date: 'bad-date', weightKg: 60 }) === null
+  )
+  const deleteWeight = prepareAssistantChange(context, { type: 'weigh_in', op: 'delete', id: 'w-1' })
+  ok(
+    '助手可删除体重记录',
+    !!deleteWeight &&
+      deleteWeight.label.includes('2026-10-12') &&
+      deleteWeight.apply() &&
+      !weighIns.some(row => row.id === 'w-1')
+  )
+
+  const addMealWithPortion = prepareAssistantChange(context, {
+    type: 'meal',
+    date: '2026-10-13',
+    time: '08:00',
+    mealType: 'breakfast',
+    foods: ['燕麦', { name: '牛奶', portionSize: 1, portionUnit: '杯' }]
+  })
+  ok(
+    '助手补记餐食可带份量，未说份量的条目保持留空',
+    !!addMealWithPortion &&
+      addedMealInput === null &&
+      addMealWithPortion.apply() &&
+      addedMealInput?.items.some(
+        item => item.foodName === '牛奶' && item.portionSize === 1 && item.portionUnit === '杯'
+      ) === true &&
+      addedMealInput?.items.some(item => item.foodName === '燕麦' && item.portionSize === undefined) === true
+  )
+  ok(
+    '助手拒绝不可换算的份量单位与缺单位份量',
+    prepareAssistantChange(context, {
+      type: 'meal',
+      date: '2026-10-13',
+      time: '08:00',
+      mealType: 'breakfast',
+      foods: [{ name: '牛奶', portionSize: 1, portionUnit: '勺' }]
+    }) === null &&
+      prepareAssistantChange(context, {
+        type: 'meal',
+        date: '2026-10-13',
+        time: '08:00',
+        mealType: 'breakfast',
+        foods: [{ name: '牛奶', portionSize: 1 }]
+      }) === null
+  )
+  const updatePortion = prepareAssistantChange(context, {
+    type: 'meal',
+    op: 'update',
+    id: 'meal-1',
+    itemId: 'item-rice',
+    portionSize: 0.5,
+    portionUnit: '碗'
+  })
+  ok(
+    '助手可改单条份量并保留同餐其它条目',
+    !!updatePortion &&
+      updatePortion.label.includes('米饭') &&
+      updatePortion.label.includes('0.5碗') &&
+      updatePortion.apply() &&
+      updateMealCalls[0]?.items.find(item => item.foodName === '米饭')?.portionSize === 0.5 &&
+      updateMealCalls[0]?.items.some(item => item.foodName === '鸡胸肉') === true
+  )
+  const updateMealTime = prepareAssistantChange(context, {
+    type: 'meal',
+    op: 'update',
+    id: 'meal-1',
+    time: '13:00'
+  })
+  ok(
+    '助手可改用餐时间',
+    !!updateMealTime &&
+      updateMealTime.label.includes('时间改为 13:00') &&
+      updateMealTime.apply() &&
+      updateMealCalls[1]?.time === '13:00'
+  )
+  const removeMealItem = prepareAssistantChange(context, {
+    type: 'meal',
+    op: 'remove_item',
+    id: 'meal-1',
+    itemId: 'item-chicken'
+  })
+  ok(
+    '助手可删单条食物',
+    !!removeMealItem &&
+      removeMealItem.label.includes('鸡胸肉') &&
+      removeMealItem.apply() &&
+      meals[0]?.items.length === 1
+  )
+  const deleteMeal = prepareAssistantChange(context, { type: 'meal', op: 'delete', id: 'meal-1' })
+  ok(
+    '助手可删除整餐',
+    !!deleteMeal && deleteMeal.label.includes('2026-10-12') && deleteMeal.apply() && meals.length === 0
+  )
+
+  const feedback = prepareAssistantChange(context, {
+    type: 'feedback',
+    id: 's-1',
+    discomfort: true,
+    notes: '膝盖有点紧'
+  })
+  ok(
+    '助手可补训练不适与备注并保留未提到的 RPE',
+    !!feedback &&
+      feedback.label.includes('有不适') &&
+      feedback.label.includes('膝盖有点紧') &&
+      feedback.apply() &&
+      feedbackCalls[0]?.rpe === 6 &&
+      feedbackCalls[0]?.discomfort === true &&
+      feedbackCalls[0]?.notes === '膝盖有点紧'
+  )
+  const rpeFeedback = prepareAssistantChange(context, { type: 'feedback', id: 's-1', value: 7 })
+  ok(
+    '只改 RPE 的旧请求仍然可用',
+    !!rpeFeedback &&
+      rpeFeedback.label.includes('RPE 7/10') &&
+      rpeFeedback.apply() &&
+      feedbackCalls[1]?.discomfort === true &&
+      feedbackCalls[1]?.notes === '膝盖有点紧'
+  )
+  ok(
+    '助手拒绝越界 RPE 与无变化反馈',
+    prepareAssistantChange(context, { type: 'feedback', id: 's-1', value: 99 }) === null &&
+      prepareAssistantChange(context, { type: 'feedback', id: 's-1', discomfort: true }) === null
+  )
+}
+
+console.log('\n两仪助手 · 设置、档案、计划与分析的修改')
+{
+  const biNow = new Date()
+  const biToday = toISODate(biNow)
+  const biMonday = new Date(weekStart(biNow))
+  const biSunday = new Date(biMonday)
+  biSunday.setDate(biSunday.getDate() + 6)
+  const biTomorrow = new Date(biNow)
+  biTomorrow.setDate(biTomorrow.getDate() + 1)
+  const biDaysAgo = (days: number) => {
+    const date = new Date(biNow)
+    date.setDate(date.getDate() - days)
+    return toISODate(date)
+  }
+  const biItem: PlanItem = {
+    id: 'bi-item',
+    planId: 'bi-plan',
+    date: biToday,
+    exerciseName: '深蹲',
+    type: '其他',
+    plannedDuration: 40,
+    plannedSets: 3,
+    plannedReps: 10,
+    completed: false
+  }
+  const biPlan: Plan = {
+    id: 'bi-plan',
+    userId: 'u1',
+    version: 2,
+    reason: '',
+    createdAt: '2026-10-12',
+    weekStartDate: toISODate(biMonday),
+    weekEndDate: toISODate(biSunday),
+    items: [biItem]
+  }
+  const biAnalysis = {
+    id: 'bi-analysis',
+    userId: 'u1',
+    date: '2026-10-10',
+    action: 'squat',
+    exerciseName: '深蹲',
+    view: 'side',
+    status: 'completed',
+    findings: [
+      {
+        ruleId: 'BI-R1',
+        title: '膝内扣',
+        detail: 'x',
+        timeMs: 1,
+        measured: 1,
+        thresholdLabel: 'a',
+        sourceLabel: 'b',
+        level: 'official'
+      },
+      {
+        ruleId: 'BI-R2',
+        title: '参考',
+        detail: 'y',
+        timeMs: 2,
+        measured: 2,
+        thresholdLabel: 'a',
+        sourceLabel: 'b',
+        level: 'reference'
+      }
+    ],
+    metrics: [],
+    repCount: 5,
+    ruleVersion: 'r1',
+    createdAt: '2026-10-10T08:00:00.000Z'
+  } as MotionAnalysis
+  const biForeignAnalysis = { ...biAnalysis, id: 'foreign-analysis', userId: 'u-other' } as MotionAnalysis
+  const biAnalyses: MotionAnalysis[] = [biAnalysis, biForeignAnalysis]
+  const biSession = (id: string, date: string): TrainingSession => ({
+    id,
+    userId: 'u1',
+    date,
+    exerciseName: '深蹲',
+    type: '其他',
+    completionStatus: 'completed',
+    rpe: 8,
+    discomfort: false,
+    cameraUsed: false,
+    manualCorrections: 0,
+    createdAt: `${date}T08:00:00.000Z`
+  })
+  const biUnits: Record<string, number> = { '米饭|碗': 200 }
+  let biProfile = p({
+    height: 170,
+    weight: 65,
+    disciplines: ['力量训练'],
+    cyclePhase: '基础准备',
+    cycleStartDate: '2026-10-01',
+    cycleEndDate: '2026-10-14',
+    targetEvent: '秋季赛',
+    targetEventDate: '2026-11-01',
+    targetResult: '2:05'
+  })
+  const biAcceptCalls: { planId: string; changes: unknown; reason: string }[] = []
+  const biResolved: { key: string; status: string }[] = []
+  const biMarked: { planId: string; itemId: string; completed: boolean }[] = []
+  const biProfilePatches: Partial<UserProfile>[] = []
+  const biContext: AssistantContext = {
+    owner: 'u1',
+    reminders: [],
+    setReminder() {},
+    store: {
+      ...store,
+      get userProfile() {
+        return biProfile
+      },
+      plans: [biPlan],
+      sessions: [],
+      meals: [],
+      weighIns: [],
+      analyses: biAnalyses,
+      adjustmentResolutions: {},
+      unitGrams: biUnits,
+      weekPlan: () => biPlan,
+      updateProfile(patch) {
+        biProfilePatches.push(patch)
+        biProfile = { ...biProfile, ...patch } as UserProfile
+      },
+      acceptAdjustment(planId, changes, reason) {
+        biAcceptCalls.push({ planId, changes, reason })
+        return { ...biPlan, version: 3 } as Plan
+      },
+      resolveAdjustment(key, status) {
+        biResolved.push({ key, status })
+      },
+      markItemCompleted(planId, itemId, completed) {
+        biMarked.push({ planId, itemId, completed })
+      },
+      rememberUnitGrams(food, unit, grams) {
+        biUnits[`${food}|${unit}`] = Math.round(grams)
+        return true
+      },
+      forgetUnitGrams(food, unit) {
+        delete biUnits[`${food}|${unit}`]
+        return true
+      },
+      removeAnalysis(id) {
+        const index = biAnalyses.findIndex(row => row.id === id)
+        if (index >= 0) biAnalyses.splice(index, 1)
+      }
+    }
+  }
+
+  // 档案：第一批只开放 5 个字段，第二批补齐年龄/身高体重/经验/专项/周期/比赛目标
+  const agePreview = prepareAssistantChange(biContext, { type: 'profile', key: 'age', value: 28 })
+  ok('助手可改年龄', !!agePreview && agePreview.label.includes('28 岁') && agePreview.apply() && biProfile.age === 28)
+  const heightPreview = prepareAssistantChange(biContext, { type: 'profile', key: 'height', value: 178.4 })
+  ok(
+    '助手可改身高',
+    !!heightPreview && heightPreview.label.includes('178.4 cm') && heightPreview.apply() && biProfile.height === 178.4
+  )
+  const weightPreview = prepareAssistantChange(biContext, { type: 'profile', key: 'weight', value: 70.5 })
+  ok(
+    '助手可改体重',
+    !!weightPreview && weightPreview.label.includes('70.5 kg') && weightPreview.apply() && biProfile.weight === 70.5
+  )
+  const clearHeight = prepareAssistantChange(biContext, { type: 'profile', key: 'height', value: null })
+  ok(
+    '助手可清空身高体重',
+    !!clearHeight && clearHeight.label.includes('清空') && clearHeight.apply() && biProfile.height === undefined
+  )
+  ok(
+    '助手拒绝越界档案数值',
+    prepareAssistantChange(biContext, { type: 'profile', key: 'age', value: 9 }) === null &&
+      prepareAssistantChange(biContext, { type: 'profile', key: 'height', value: 300 }) === null &&
+      prepareAssistantChange(biContext, { type: 'profile', key: 'weight', value: 500 }) === null &&
+      prepareAssistantChange(biContext, { type: 'profile', key: 'age', value: 28 }) === null
+  )
+  const expPreview = prepareAssistantChange(biContext, { type: 'profile', key: 'experience', value: '长期规律训练' })
+  ok('助手可改运动经验', !!expPreview && expPreview.apply() && biProfile.experience === '长期规律训练')
+  ok(
+    '助手拒绝不存在的运动经验',
+    prepareAssistantChange(biContext, { type: 'profile', key: 'experience', value: '随便写' }) === null
+  )
+  const discPreview = prepareAssistantChange(biContext, {
+    type: 'profile',
+    key: 'disciplines',
+    value: ['跑步', '力量训练']
+  })
+  ok(
+    '助手可改专项并清掉旧单选字段',
+    !!discPreview &&
+      discPreview.apply() &&
+      biProfile.disciplines?.join('|') === '跑步|力量训练' &&
+      biProfilePatches[biProfilePatches.length - 1]?.discipline === undefined &&
+      'discipline' in (biProfilePatches[biProfilePatches.length - 1] ?? {})
+  )
+  const phasePreview = prepareAssistantChange(biContext, { type: 'profile', key: 'cyclePhase', value: '强度建立' })
+  ok('助手可改训练周期阶段', !!phasePreview && phasePreview.apply() && biProfile.cyclePhase === '强度建立')
+  ok(
+    '助手拒绝未知周期阶段',
+    prepareAssistantChange(biContext, { type: 'profile', key: 'cyclePhase', value: '乱写' }) === null
+  )
+  ok(
+    '助手拒绝周期开始晚于结束',
+    prepareAssistantChange(biContext, { type: 'profile', key: 'cycleStartDate', value: '2026-10-20' }) === null
+  )
+  const cycleEndPreview = prepareAssistantChange(biContext, {
+    type: 'profile',
+    key: 'cycleEndDate',
+    value: '2026-10-20'
+  })
+  ok('助手可改周期结束日期', !!cycleEndPreview && cycleEndPreview.apply() && biProfile.cycleEndDate === '2026-10-20')
+  const targetPreview = prepareAssistantChange(biContext, { type: 'profile', key: 'targetEvent', value: '春季赛' })
+  const targetApplied = !!targetPreview && targetPreview.apply()
+  const targetDatePreview = prepareAssistantChange(biContext, {
+    type: 'profile',
+    key: 'targetEventDate',
+    value: '2026-12-01'
+  })
+  const targetDateApplied = !!targetDatePreview && targetDatePreview.apply()
+  const targetResultPreview = prepareAssistantChange(biContext, { type: 'profile', key: 'targetResult', value: '1:58' })
+  const targetResultApplied = !!targetResultPreview && targetResultPreview.apply()
+  ok(
+    '助手可改比赛目标、日期与目标成绩',
+    targetApplied &&
+      targetDateApplied &&
+      targetResultApplied &&
+      biProfile.targetEvent === '春季赛' &&
+      biProfile.targetEventDate === '2026-12-01' &&
+      biProfile.targetResult === '1:58'
+  )
+  const clearTarget = prepareAssistantChange(biContext, { type: 'profile', key: 'targetEvent', value: null })
+  ok('助手可清空比赛目标', !!clearTarget && clearTarget.apply() && biProfile.targetEvent === undefined)
+  // 同一批里的两个档案字段修改：各自只校验自己那一项是否被别处改过
+  const batchProfileWeight = prepareAssistantChange(biContext, { type: 'profile', key: 'weight', value: 71 })
+  const batchProfileExp = prepareAssistantChange(biContext, { type: 'profile', key: 'experience', value: '有一定基础' })
+  ok(
+    '同一批里的两个档案字段修改互不影响',
+    !!batchProfileWeight &&
+      !!batchProfileExp &&
+      batchProfileWeight.apply() &&
+      batchProfileExp.apply() &&
+      biProfile.weight === 71 &&
+      biProfile.experience === '有一定基础'
+  )
+
+  // 单位换算
+  const rememberPreview = prepareAssistantChange(biContext, {
+    type: 'unit_grams',
+    op: 'remember',
+    food: '米饭',
+    unit: '碗',
+    grams: 300
+  })
+  ok(
+    '助手可改单位换算并说明旧值',
+    !!rememberPreview &&
+      rememberPreview.label.includes('从 200 克改为 300 克') &&
+      rememberPreview.apply() &&
+      biUnits['米饭|碗'] === 300
+  )
+  const addUnitPreview = prepareAssistantChange(biContext, {
+    type: 'unit_grams',
+    op: 'remember',
+    food: '牛奶',
+    unit: '杯',
+    grams: 250
+  })
+  ok(
+    '助手可新增单位换算',
+    !!addUnitPreview &&
+      addUnitPreview.label.includes('1 杯「牛奶」= 250 克') &&
+      addUnitPreview.apply() &&
+      biUnits['牛奶|杯'] === 250
+  )
+  ok(
+    '助手拒绝不可换算单位与越界克数',
+    prepareAssistantChange(biContext, { type: 'unit_grams', op: 'remember', food: '牛奶', unit: '勺', grams: 100 }) ===
+      null &&
+      prepareAssistantChange(biContext, { type: 'unit_grams', op: 'remember', food: '牛奶', unit: '杯', grams: 0 }) ===
+        null &&
+      prepareAssistantChange(biContext, {
+        type: 'unit_grams',
+        op: 'remember',
+        food: '牛奶',
+        unit: '杯',
+        grams: 6000
+      }) === null
+  )
+  const forgetPreview = prepareAssistantChange(biContext, {
+    type: 'unit_grams',
+    op: 'forget',
+    food: '米饭',
+    unit: '碗'
+  })
+  ok(
+    '助手可忘掉单位换算',
+    !!forgetPreview && forgetPreview.label.includes('忘掉') && forgetPreview.apply() && biUnits['米饭|碗'] === undefined
+  )
+  ok(
+    '不存在的换算不能忘掉',
+    prepareAssistantChange(biContext, { type: 'unit_grams', op: 'forget', food: '鸡蛋', unit: '个' }) === null
+  )
+
+  // 计划条目：组数/次数/距离/保持时间
+  const planEditPreview = prepareAssistantChange(biContext, {
+    type: 'plan_item',
+    planId: 'bi-plan',
+    version: 2,
+    id: 'bi-item',
+    minutes: 25,
+    sets: 4,
+    reps: 12,
+    distance: 100,
+    holdSeconds: 45
+  })
+  const planEditApplied = !!planEditPreview && planEditPreview.apply()
+  const planEditChange = biAcceptCalls[biAcceptCalls.length - 1]?.changes as
+    { newValue?: Partial<PlanItem> }[] | undefined
+  ok(
+    '助手可改组数、次数、距离与保持时间',
+    !!planEditPreview &&
+      planEditPreview.label.includes('25 分钟') &&
+      planEditPreview.label.includes('4 组') &&
+      planEditPreview.label.includes('12 次') &&
+      planEditPreview.label.includes('100 米') &&
+      planEditPreview.label.includes('保持 45 秒') &&
+      planEditApplied &&
+      planEditChange?.[0]?.newValue?.plannedSets === 4 &&
+      planEditChange?.[0]?.newValue?.plannedReps === 12 &&
+      planEditChange?.[0]?.newValue?.plannedDistance === 100 &&
+      planEditChange?.[0]?.newValue?.plannedHoldSeconds === 45 &&
+      planEditChange?.[0]?.newValue?.plannedDuration === 25
+  )
+  ok(
+    '助手拒绝越界的组数与次数',
+    prepareAssistantChange(biContext, {
+      type: 'plan_item',
+      planId: 'bi-plan',
+      version: 2,
+      id: 'bi-item',
+      sets: 99
+    }) === null &&
+      prepareAssistantChange(biContext, {
+        type: 'plan_item',
+        planId: 'bi-plan',
+        version: 2,
+        id: 'bi-item',
+        reps: 500
+      }) === null
+  )
+  const completePreview = prepareAssistantChange(biContext, {
+    type: 'plan_item',
+    planId: 'bi-plan',
+    version: 2,
+    id: 'bi-item',
+    completed: true
+  })
+  ok(
+    '助手仍可切换完成状态',
+    !!completePreview &&
+      completePreview.label.includes('标记为已完成') &&
+      completePreview.apply() &&
+      biMarked[biMarked.length - 1]?.completed === true
+  )
+
+  // 调整建议：接受 / 暂不调整
+  const adjRows = readAssistantData(biContext, 'adjustments').rows as {
+    key?: string
+    source?: string
+    canApply?: boolean
+  }[]
+  const adjRow = adjRows.find(row => row.source === 'time-conflict')
+  ok('助手资料包含待确认调整建议', !!adjRow?.key && adjRow.canApply === true)
+  const adjKey = adjRow?.key ?? ''
+  const dismissPreview = prepareAssistantChange(biContext, { type: 'adjustment', op: 'dismiss', key: adjKey })
+  ok(
+    '助手可暂不调整建议',
+    !!dismissPreview &&
+      dismissPreview.label.includes('暂不调整') &&
+      dismissPreview.apply() &&
+      biResolved.some(row => row.key === adjKey && row.status === 'dismissed')
+  )
+  const acceptPreview = prepareAssistantChange(biContext, { type: 'adjustment', op: 'accept', key: adjKey })
+  ok(
+    '助手可接受可应用的调整建议',
+    !!acceptPreview &&
+      acceptPreview.label.includes('接受调整建议') &&
+      acceptPreview.apply() &&
+      biResolved.some(row => row.key === adjKey && row.status === 'accepted') &&
+      biAcceptCalls.length === 2 &&
+      JSON.stringify(biAcceptCalls[1]?.changes).includes(toISODate(biTomorrow))
+  )
+  const biNoPlanContext: AssistantContext = {
+    ...biContext,
+    store: {
+      ...biContext.store,
+      plans: [],
+      weekPlan: () => null,
+      sessions: [biSession('bi-s1', biDaysAgo(2)), biSession('bi-s2', biDaysAgo(1))]
+    }
+  }
+  const pendingRows = readAssistantData(biNoPlanContext, 'adjustments').rows as { key?: string; canApply?: boolean }[]
+  const pendingRow = pendingRows.find(row => row.canApply === false)
+  ok(
+    '需要先建计划的建议不能直接接受',
+    !!pendingRow?.key &&
+      prepareAssistantChange(biNoPlanContext, { type: 'adjustment', op: 'accept', key: pendingRow.key }) === null
+  )
+
+  // 动作分析：删除一条记录
+  const motionRows = readAssistantData(biContext, 'motion').rows as { id?: string }[]
+  ok(
+    '分析资料带记录 id',
+    motionRows.some(row => row.id === 'bi-analysis')
+  )
+  const deleteAnalysisPreview = prepareAssistantChange(biContext, {
+    type: 'analysis',
+    op: 'delete',
+    id: 'bi-analysis'
+  })
+  ok(
+    '助手可删除动作分析记录',
+    !!deleteAnalysisPreview &&
+      deleteAnalysisPreview.label.includes('删除') &&
+      deleteAnalysisPreview.label.includes('含 1 条关注项') &&
+      deleteAnalysisPreview.apply() &&
+      !biAnalyses.some(row => row.id === 'bi-analysis')
+  )
+  ok(
+    '助手拒绝删除不存在或不属于当前账号的分析',
+    prepareAssistantChange(biContext, { type: 'analysis', op: 'delete', id: 'nope' }) === null &&
+      prepareAssistantChange(biContext, { type: 'analysis', op: 'delete', id: 'foreign-analysis' }) === null
+  )
+}
+
+console.log('\n两仪助手 · 页面跳转、批量修改与能力清单')
+{
+  const navigated: string[] = []
+  const context: AssistantContext = {
+    owner: 'u1',
+    reminders: [],
+    setReminder() {},
+    navigate: path => navigated.push(path),
+    store: { ...store }
+  }
+  const openPlan = prepareAssistantChange(context, { type: 'open', target: 'plan' })
+  ok(
+    '助手可打开页面',
+    !!openPlan &&
+      openPlan.label === '打开训练计划' &&
+      openPlan.actionLabel === '打开页面' &&
+      openPlan.apply() &&
+      navigated[navigated.length - 1] === '/plan'
+  )
+  const openData = prepareAssistantChange(context, { type: 'open', target: 'settings', section: 'data' })
+  ok(
+    '助手可直达设置区块（备份/数据）',
+    !!openData &&
+      openData.label.includes('我的数据') &&
+      openData.apply() &&
+      navigated[navigated.length - 1] === '/settings#settings-data'
+  )
+  ok(
+    '助手只接受白名单页面与设置区块',
+    prepareAssistantChange(context, { type: 'open', target: 'evil' }) === null &&
+      prepareAssistantChange(context, { type: 'open', target: 'settings', section: 'evil' }) === null &&
+      prepareAssistantChange({ ...context, navigate: undefined }, { type: 'open', target: 'plan' }) === null
+  )
+  ok(
+    '助手能力清单覆盖关键分区',
+    ASSISTANT_CAPABILITIES.length >= 4 &&
+      JSON.stringify(ASSISTANT_CAPABILITIES).includes('补剂') &&
+      JSON.stringify(ASSISTANT_CAPABILITIES).includes('删除账号')
+  )
+
+  const originalFetch = globalThis.fetch
+  try {
+    const ask = (payload: unknown) => {
+      globalThis.fetch = async () => Response.json({ text: JSON.stringify(payload) })
+      return askAssistant({
+        config: { baseUrl: '', apiKey: '', model: '' },
+        context,
+        includeData: false,
+        history: [],
+        question: '按指令操作',
+        signal: new AbortController().signal
+      })
+    }
+    const batch = await ask({
+      message: '好的，马上打开。',
+      actions: [
+        { type: 'open', target: 'plan' },
+        { type: 'open', target: 'supplements' }
+      ]
+    })
+    ok(
+      '一轮可返回多项独立修改并一次确认',
+      !!batch.change &&
+        !batch.invalidChange &&
+        batch.change.label.includes('共 2 项修改') &&
+        batch.change.apply() &&
+        navigated[navigated.length - 2] === '/plan' &&
+        navigated[navigated.length - 1] === '/supplements'
+    )
+    const beforeBad = navigated.length
+    const badBatch = await ask({
+      message: '好的。',
+      actions: [
+        { type: 'open', target: 'plan' },
+        { type: 'open', target: 'evil' }
+      ]
+    })
+    ok(
+      '批量中有一项无效时整批不生成预览',
+      badBatch.change === null && badBatch.invalidChange === true && navigated.length === beforeBad
+    )
+    const both = await ask({
+      message: '好的。',
+      action: { type: 'open', target: 'plan' },
+      actions: [{ type: 'open', target: 'plan' }]
+    })
+    ok('action 与 actions 同时出现时拒绝', both.change === null && both.invalidChange === true)
+    const tooMany = await ask({
+      message: '好的。',
+      actions: Array.from({ length: 6 }, () => ({ type: 'open', target: 'plan' }))
+    })
+    ok('超过 5 项的批量修改被拒绝', tooMany.change === null && tooMany.invalidChange === true)
+    const single = await ask({ message: '打开计划。', action: { type: 'open', target: 'plan' } })
+    ok(
+      '旧的单 action 协议仍然可用',
+      !!single.change &&
+        !single.invalidChange &&
+        single.change.actionLabel === '打开页面' &&
+        single.change.apply() &&
+        navigated[navigated.length - 1] === '/plan'
+    )
+  } finally {
+    globalThis.fetch = originalFetch
   }
 }
 

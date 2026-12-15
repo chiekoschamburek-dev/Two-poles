@@ -54,6 +54,8 @@
     <!-- 补剂提醒：系统本地通知（精确闹钟在部分 ROM 需要用户授予「闹钟和提醒」） -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- Android 13+ 提醒类应用可用；自动授予精确闹钟能力，避免新装默认被拒后每日提醒延后最多 1 小时 -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- 国产 ROM 会冻结后台闹钟，需要用户把本应用加进电池优化白名单 -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
