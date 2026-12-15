@@ -38,8 +38,9 @@ Two-poles/
 │   ├── deploy.md               # 部署说明
 │   ├── pipelines.md            # 动作分析与食物识别流程
 │   ├── motion-analysis-v2.md   # 动作分析引擎 v2
+│   ├── assistant.md            # 两仪助手原理与边界
 │   └── project-overview.md     # 全项目详细解析
-├── tools/review/               # 文档审查与修复脚本
+├── food-trainning/             # 独立食物识别模型训练工程（数据/权重不入库）
 ├── .github/workflows/ci.yml    # 持续集成
 ├── CONTEXT.md                  # 领域术语和当前口径
 ├── esa.jsonc                   # ESA 静态站点与边缘函数配置
@@ -92,10 +93,11 @@ npm run dev
 ## 常用检查
 
 ```bash
-npm run check         # 类型检查 + 自检 + API 测试 + 动作评测门禁 + 构建
+npm run check         # lint + 格式 + 类型 + 自检 + API/同步测试 + 动作评测门禁 + 构建
 npm run typecheck
 npm run selfcheck
 npm run test:api
+npm run test:sync
 npm run eval:replay -- --gate
 npm run build
 ```
@@ -113,7 +115,7 @@ npm run eval:fixtures
 ## 部署
 
 - 静态站点、PWA 和 `/api/llm/*`：阿里云 ESA Pages/边缘函数。
-- `/api/v1/*`：独立部署到 Node 24 主机，不由 ESA 静态入口直接承载。
+- `/api/v1/*`：独立部署到 Node 24 主机，由 ESA 边缘函数转发。
 - Android：通过 Capacitor 同步原生工程并构建 APK；页面更新可通过线上 WebView 即时生效，原生插件或权限变更才需要换包。
 
 详细步骤见 [docs/deploy.md](docs/deploy.md)。
@@ -129,4 +131,5 @@ npm run eval:fixtures
 | 部署、LLM 密钥和 APK 发布 | [docs/deploy.md](docs/deploy.md) |
 | 动作分析与食物识别管线 | [docs/pipelines.md](docs/pipelines.md) |
 | 动作分析引擎 v2 | [docs/motion-analysis-v2.md](docs/motion-analysis-v2.md) |
+| 独立食物识别训练工程 | [food-trainning/README.md](food-trainning/README.md) |
 | 领域术语 | [CONTEXT.md](CONTEXT.md) |
