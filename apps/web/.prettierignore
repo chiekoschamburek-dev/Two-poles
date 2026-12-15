@@ -11,6 +11,10 @@ eval/
 .eval-*.mjs
 .sync-test.mjs
 
+# 浏览器自动化的临时 profile（eval:ui 运行时生成）
+.eval-chrome/
+.eval-ui-chrome/
+
 # 按字节 sha256 入库的夹具与基线：绝对不能被格式化工具改写
 # （fixtures/manifest.json 逐文件校验 sha256，重排 JSON 空白就会让门禁误判"被篡改"）
 scripts/motion-eval/fixtures/

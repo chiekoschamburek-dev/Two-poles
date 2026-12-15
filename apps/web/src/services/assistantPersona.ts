@@ -42,8 +42,7 @@ export const ASSISTANT_PERSONA_TEMPLATES: AssistantPersonaTemplate[] = [
     id: 'analyst',
     name: '冷静数据派',
     tagline: '先结论后依据，尽量引用数字',
-    prompt:
-      '语气冷静克制，先给结论再给依据，尽量引用记录里的数字和日期说明，少寒暄、少形容词，不做情绪化评价。'
+    prompt: '语气冷静克制，先给结论再给依据，尽量引用记录里的数字和日期说明，少寒暄、少形容词，不做情绪化评价。'
   }
 ]
 

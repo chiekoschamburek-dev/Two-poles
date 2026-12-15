@@ -163,7 +163,11 @@ async function main() {
     return null;
   })()`)
   if (['squat', 'deadlift', 'curl', 'sit-to-stand'].includes(result.action)) {
-    ok('点关键画面可定位本机原片', replay?.source.startsWith('blob:') && Number.isFinite(replay.time), JSON.stringify(replay))
+    ok(
+      '点关键画面可定位本机原片',
+      replay?.source.startsWith('blob:') && Number.isFinite(replay.time),
+      JSON.stringify(replay)
+    )
   }
 
   console.log('\nU3. 结果页：AI 动作分析')

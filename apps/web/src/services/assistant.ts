@@ -1634,7 +1634,10 @@ export async function askAssistant(options: {
               to: to ?? undefined,
               offset: integer(read.offset, 0, 100_000) ?? 0
             })
-      messages.push({ role: 'user', content: `按请求补充的资料：${JSON.stringify(data)}。请根据已有资料回答，本轮不再补读。` })
+      messages.push({
+        role: 'user',
+        content: `按请求补充的资料：${JSON.stringify(data)}。请根据已有资料回答，本轮不再补读。`
+      })
       continue
     }
     // 补读一轮后模型仍要求补读：给出明确提示，而不是把 {"read":...} 原样显示给用户

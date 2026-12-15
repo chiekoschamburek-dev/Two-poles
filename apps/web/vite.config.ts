@@ -145,7 +145,8 @@ function llmProxy(defaults: DefaultLlm): Plugin {
         stream: false
       }
       if (typeof body.max_tokens === 'number' && body.max_tokens > 0) upstreamBody.max_tokens = body.max_tokens
-      if (shouldDisableThinking(baseUrl, body.enableThinking, defaults.enableThinking)) upstreamBody.enable_thinking = false
+      if (shouldDisableThinking(baseUrl, body.enableThinking, defaults.enableThinking))
+        upstreamBody.enable_thinking = false
       const upstream = await fetch(`${baseUrl}/chat/completions`, {
         method: 'POST',
         headers: {
