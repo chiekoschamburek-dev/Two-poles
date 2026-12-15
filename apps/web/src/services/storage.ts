@@ -79,6 +79,8 @@ export const STORAGE_KEYS = KEYS
 
 /** 助手主动消息按账号分 key，前缀单独导出给清理逻辑用 */
 export const ASSISTANT_PROACTIVE_KEY_PREFIX = 'twopoles.v1.assistantProactive'
+/** 助手对话历史按账号分 key（与主动消息分开存） */
+export const ASSISTANT_CHAT_KEY_PREFIX = 'twopoles.v1.assistantChat'
 
 function storage(): Storage | null {
   try {
@@ -331,13 +333,15 @@ export function clearStoredState() {
   for (const key of Object.values(KEYS)) removeKey(key)
   removeKey(LEGACY_KEY)
   removeKey(LEGACY_MODE_LOG_KEY)
-  // 主动消息是从记录推导出来的个人内容，清数据时一并删除（按账号分 key，不能只删固定 key）
+  // 助手主动消息与对话历史是从记录推导出来的个人内容，清数据时一并删除（按账号分 key，不能只删固定 key）
   const storageArea = storage()
   if (!storageArea) return
   try {
     for (let index = storageArea.length - 1; index >= 0; index -= 1) {
       const key = storageArea.key(index)
-      if (key?.startsWith(ASSISTANT_PROACTIVE_KEY_PREFIX)) storageArea.removeItem(key)
+      if (key?.startsWith(ASSISTANT_PROACTIVE_KEY_PREFIX) || key?.startsWith(ASSISTANT_CHAT_KEY_PREFIX)) {
+        storageArea.removeItem(key)
+      }
     }
   } catch {
     // 隐私模式下读不到 key 列表时，至少固定 key 已清

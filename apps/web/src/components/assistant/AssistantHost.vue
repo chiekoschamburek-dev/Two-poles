@@ -233,6 +233,12 @@ import { useSupplementReminders } from '@/composables/useSupplementReminders'
 import { useAssistantProactive, type ProactiveLink } from '@/composables/useAssistantProactive'
 import { useWellnessDock } from '@/composables/useWellnessDock'
 import { askAssistant, ASSISTANT_CAPABILITIES, type AssistantContext } from '@/services/assistant'
+import {
+  clearAssistantChat,
+  loadAssistantChat,
+  saveAssistantChat,
+  type StoredAssistantMessage
+} from '@/services/assistantChat'
 import { handOffAnalysisVideo } from '@/services/analysisIntake'
 import { canUseLlm, usingDefault, type LlmMessage } from '@/services/llm'
 import { syncState } from '@/services/sync'
@@ -271,7 +277,12 @@ const canSend = computed(
   () => !reading.value && !busy.value && modelReady.value && !!(input.value.trim() || photo.value)
 )
 const ideas = ['看看这周的训练安排', '回顾最近的饮食', '把主题改为深色']
-const changeStatus = { applied: '已应用', discarded: '未应用', stale: '相关记录已变化，请重新发出指令。' }
+const changeStatus = {
+  applied: '已应用',
+  discarded: '未应用',
+  stale: '相关记录已变化，请重新发出指令。',
+  expired: '对话已恢复，之前的修改预览已失效；需要的话请重新发出指令。'
+}
 const statusLine = computed(() => {
   if (!modelReady.value) return checking.value ? '正在检查 AI 服务…' : 'AI 服务暂不可用'
   if (busy.value) return '正在整理答复…'
@@ -305,6 +316,74 @@ let messageId = 0
 let selection = 0
 let request: AbortController | null = null
 let openAnnounced = false
+
+function storedToChat(message: StoredAssistantMessage): ChatMessage {
+  return {
+    id: message.id,
+    role: message.role,
+    text: message.text,
+    at: message.at,
+    photoName: message.photoName,
+    owner: message.owner,
+    usedData: message.usedData,
+    changeState: message.change?.state,
+    change: message.change
+      ? {
+          label: message.change.label,
+          actionLabel: message.change.actionLabel,
+          apply: () => false
+        }
+      : undefined
+  }
+}
+
+function chatToStored(message: ChatMessage): StoredAssistantMessage {
+  return {
+    id: message.id,
+    role: message.role,
+    text: message.text,
+    at: message.at,
+    photoName: message.photoName,
+    owner: message.owner,
+    usedData: message.usedData,
+    change: message.change
+      ? {
+          label: message.change.label,
+          actionLabel: message.change.actionLabel,
+          // 未决预览在持久化时降级为 expired：重开页面后无法再调用 apply()
+          state:
+            message.changeState === 'pending'
+              ? 'expired'
+              : message.changeState === 'applied' ||
+                  message.changeState === 'discarded' ||
+                  message.changeState === 'stale' ||
+                  message.changeState === 'expired'
+                ? message.changeState
+                : undefined
+        }
+      : undefined
+  }
+}
+
+/** 当前对话归属的账号；与 owner 计算属性分开保存，切号时先把旧账号的对话落盘 */
+let chatOwner = owner.value
+
+function applyChatState(nextOwner: string) {
+  const state = loadAssistantChat(nextOwner)
+  messages.value = state.messages.map(storedToChat)
+  conversationStart.value = state.conversationStart
+  messageId = messages.value.reduce((max, message) => Math.max(max, message.id), 0)
+  chatOwner = nextOwner
+}
+
+function persistChat() {
+  saveAssistantChat(chatOwner, {
+    conversationStart: conversationStart.value,
+    messages: messages.value.map(chatToStored)
+  })
+}
+
+applyChatState(owner.value)
 
 /** 主动消息与本次对话按时间合并；主动消息只读，修改动作只存在于本地消息 */
 const timeline = computed<TimelineMessage[]>(() => {
@@ -362,10 +441,35 @@ watch(
 watch(
   [() => syncState.user?.id, owner],
   () => {
-    resetConversation()
+    // 换账号：旧账号的对话已按归属落盘，这里只切换到新账号自己的对话历史
+    if (owner.value !== chatOwner) {
+      persistChat()
+      applyChatState(owner.value)
+    }
+    cancel()
+    input.value = ''
+    error.value = ''
+    photo.value = null
     close()
   },
   { flush: 'sync' }
+)
+
+// 清除全部数据后引导完成标记会回到 false：内存里的对话也要立刻丢掉
+watch(
+  () => store.hasCompletedOnboarding,
+  completed => {
+    if (completed !== false) return
+    cancel()
+    messages.value = []
+    input.value = ''
+    error.value = ''
+    photo.value = null
+    conversationStart.value = Date.now()
+    messageId = 0
+    chatOwner = owner.value
+    clearAssistantChat(chatOwner)
+  }
 )
 
 // 换页时收起浮层：它只是主界面之上的一层，不跟着路由一起搬走
@@ -382,6 +486,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
+  persistChat()
   cancel()
   selection++
   setPanelOpen(false)
@@ -422,6 +527,7 @@ function resetConversation() {
   error.value = ''
   photo.value = null
   conversationStart.value = Date.now()
+  persistChat()
 }
 
 function useIdea(idea: string) {
@@ -600,8 +706,10 @@ async function send() {
     text: question,
     at: Date.now(),
     photoName: attached?.name,
+    owner: currentOwner,
     usedData: withRecords
   })
+  persistChat()
   input.value = ''
   photo.value = null
   scrollToLatest(true)
@@ -628,6 +736,7 @@ async function send() {
       owner: currentOwner,
       usedData: withRecords
     })
+    persistChat()
   } catch (cause) {
     if (request !== controller) return
     error.value = controller.signal.aborted
@@ -638,6 +747,7 @@ async function send() {
     input.value ||= question
     photo.value = attached
     messages.value.pop()
+    persistChat()
   } finally {
     clearTimeout(timeout)
     if (request === controller) {
@@ -651,6 +761,7 @@ function applyChange(message: TimelineMessage) {
   const target = message.source ?? message
   if (target.changeState !== 'pending' || !target.change || target.owner !== owner.value) return
   target.changeState = target.change.apply() ? 'applied' : 'stale'
+  persistChat()
 }
 </script>
 

@@ -65,6 +65,14 @@ import {
   type AssistantContext
 } from '@/services/assistant'
 import { collectProactiveFindings, composeProactiveMessage } from '@/services/assistantProactive'
+import {
+  clearAssistantChat,
+  loadAssistantChat,
+  normalizeAssistantChat,
+  saveAssistantChat,
+  ASSISTANT_CHAT_VERSION,
+  MAX_ASSISTANT_CHAT_MESSAGES
+} from '@/services/assistantChat'
 import type { SupplementReminder } from '@/composables/useSupplementReminders'
 import {
   activeExercises,
@@ -8826,6 +8834,102 @@ ok(
     analyses: [f3Analysis({ findings: [f3Finding] })]
   }).some(item => item.source === 'analysis')
 )
+
+console.log('\n两仪助手 · 对话历史持久化')
+{
+  const normalized = normalizeAssistantChat(
+    {
+      messages: [
+        { id: 2, role: 'assistant', text: '第二条', at: 200, change: { label: '调整计划', state: 'pending' } },
+        { id: 1, role: 'user', text: '第一条', at: 100 },
+        { id: 3, role: 'system', text: '非法角色', at: 300 },
+        { id: 4, role: 'assistant', text: '   ', at: 400 },
+        { id: 2, role: 'user', text: '重复 id', at: 150 },
+        { id: 5, role: 'assistant', text: '已应用', at: 500, change: { label: '改主题', state: 'applied' } }
+      ],
+      conversationStart: 50,
+      updatedAt: 999
+    },
+    'u1'
+  )
+  ok(
+    '对话历史清洗坏条目并按时间排序',
+    normalized.version === ASSISTANT_CHAT_VERSION &&
+      normalized.messages.length === 4 &&
+      normalized.messages[0]?.text === '第一条' &&
+      new Set(normalized.messages.map(message => message.id)).size === 4 &&
+      normalized.conversationStart === 50
+  )
+  ok(
+    '历史里未决的修改预览恢复后降级为过期',
+    normalized.messages.find(message => message.text === '第二条')?.change?.state === 'expired' &&
+      normalized.messages.find(message => message.text === '已应用')?.change?.state === 'applied'
+  )
+
+  const chatOwner = 'u-chat-a'
+  clearAssistantChat(chatOwner)
+  saveAssistantChat(chatOwner, {
+    conversationStart: 100,
+    messages: Array.from({ length: MAX_ASSISTANT_CHAT_MESSAGES + 5 }, (_, index) => ({
+      id: index + 1,
+      role: index % 2 ? 'assistant' : 'user',
+      text: `消息 ${index + 1}`,
+      at: 1000 + index
+    }))
+  })
+  const loaded = loadAssistantChat(chatOwner)
+  ok(
+    '对话历史按账号落盘并限制最大条数',
+    loaded.messages.length === MAX_ASSISTANT_CHAT_MESSAGES &&
+      loaded.messages[0]?.text === '消息 6' &&
+      loaded.conversationStart === 100 &&
+      loadAssistantChat('u-chat-b').messages.length === 0
+  )
+  saveAssistantChat('u-chat-b', {
+    conversationStart: 0,
+    messages: [{ id: 1, role: 'user', text: 'B 账号的对话', at: 1 }]
+  })
+  ok(
+    '不同账号的对话互不串读',
+    loadAssistantChat('u-chat-b').messages[0]?.text === 'B 账号的对话' &&
+      !loadAssistantChat(chatOwner).messages.some(message => message.text === 'B 账号的对话')
+  )
+
+  clearAssistantChat(chatOwner)
+  ok(
+    '清空单个账号的对话历史不影响其他账号',
+    loadAssistantChat(chatOwner).messages.length === 0 && loadAssistantChat('u-chat-b').messages.length === 1
+  )
+
+  // 清除全部数据走 clearStoredState()：用带 key 枚举的临时存储验证按前缀清理
+  const chatMem = new Map<string, string>([
+    ['twopoles.v1.assistantChat:u-chat-b', JSON.stringify(loadAssistantChat('u-chat-b'))],
+    ['twopoles.v1.assistantProactive:u-chat-b', '{}'],
+    ['twopoles.v1.profile', '{}']
+  ])
+  const previousStorage = globalThis.localStorage
+  globalThis.localStorage = {
+    getItem: (key: string) => chatMem.get(key) ?? null,
+    setItem: (key: string, value: string) => void chatMem.set(key, value),
+    removeItem: (key: string) => void chatMem.delete(key),
+    clear: () => chatMem.clear(),
+    key: (index: number) => [...chatMem.keys()][index] ?? null,
+    get length() {
+      return chatMem.size
+    }
+  } as unknown as Storage
+  try {
+    clearStoredState()
+  } finally {
+    globalThis.localStorage = previousStorage
+  }
+  ok(
+    '清除全部数据时一并删除对话历史',
+    !chatMem.has('twopoles.v1.assistantChat:u-chat-b') &&
+      !chatMem.has('twopoles.v1.assistantProactive:u-chat-b') &&
+      !chatMem.has('twopoles.v1.profile')
+  )
+}
 
 console.log(`\n通过 ${passed} 项，失败 ${failed} 项`)
 if (failed) process.exitCode = 1
