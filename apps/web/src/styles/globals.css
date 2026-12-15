@@ -198,6 +198,12 @@ select:focus {
   border-color: var(--color-accent);
 }
 
+/* 原生 <option> 由系统菜单绘制，不继承 .card.ink 的浅色文字；显式给主题选项色，避免白底浅字 */
+option {
+  color: var(--color-option-fg);
+  background-color: var(--color-option-bg);
+}
+
 /* === 列表 === */
 ul,
 ol {

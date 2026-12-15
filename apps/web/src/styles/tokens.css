@@ -113,6 +113,9 @@
   --surface-glass: rgba(247, 241, 231, 0.82);
   --surface-glass-strong: rgba(247, 241, 231, 0.94);
   --surface-field: #fffdf6;
+  /* 原生下拉选项不继承墨面变量：固定为与主题一致的纸面/墨字，避免深底卡片里的浅字落到白色系统菜单上 */
+  --color-option-bg: #fbf6ec;
+  --color-option-fg: #16110b;
   --overlay: rgba(16, 12, 8, 0.48);
   --scroll-thumb: rgba(22, 17, 11, 0.2);
   --scroll-thumb-hover: rgba(10, 107, 91, 0.5);
@@ -348,6 +351,8 @@ html[data-theme='dark'] {
   --surface-glass: rgba(18, 24, 21, 0.82);
   --surface-glass-strong: rgba(18, 24, 21, 0.94);
   --surface-field: #0f1512;
+  --color-option-bg: #121815;
+  --color-option-fg: #f4efe6;
   --overlay: rgba(0, 0, 0, 0.66);
   --scroll-thumb: rgba(79, 224, 193, 0.24);
   --scroll-thumb-hover: rgba(79, 224, 193, 0.52);
