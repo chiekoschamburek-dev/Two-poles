@@ -30,24 +30,12 @@ test-videos/
 data_demo/
 redesign-shots/
 
-# 食物识别实验：代码/文档/基准入库；数据、权重、venv、缓存留本机
-food-trainning/*
-!food-trainning/README.md
-!food-trainning/RESULTS.md
-!food-trainning/food.py
-!food-trainning/requirements.txt
-!food-trainning/pytest.ini
-!food-trainning/foodkit/
-!food-trainning/tools/
-!food-trainning/tests/
-!food-trainning/benchmarks/
-
-# 动作评测：baseline 是可再生产物；fixtures（冻结夹具，约 2.5MB/3 条）与 manifest、人工真值入库，
-# 这样干净签出的 CI 才能真跑 replay 门禁（此前夹具不入库，门禁 0 条空跑）。
-apps/web/scripts/motion-eval/baseline/*.series.json
-apps/web/scripts/motion-eval/baseline/20*.json
-
-# Python
+# 与完整版共用工作区时保留在本机的文件
+apps/web/android/
+apps/web/server/data/
+food-trainning/
+.pytest_cache/
+apps/web/scripts/motion-eval/baseline/
 __pycache__/
 *.py[cod]
 
@@ -72,6 +60,3 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
-
-# APK 版本清单是构建产物（npm run build 生成到 dist/apk/）
-apps/web/public/apk/version.json

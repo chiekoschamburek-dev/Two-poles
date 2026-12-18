@@ -143,7 +143,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { ChevronLeft, ChevronRight, Play, Utensils } from 'lucide-vue-next'
 import BaseCard from '@/components/common/BaseCard.vue'
@@ -159,8 +159,6 @@ import { WEEK_LABELS, buildWeeklyReport, loadOf, plannedDatesOf, weekDates, week
 import { isoWeekNumber, toISODate } from '@/utils/time'
 import { displayRange, intakeNote, summarizeIntake } from '@/services/nutritionSummary'
 import { useToday } from '@/composables/useToday'
-import { syncState } from '@/services/sync'
-import { weekly as fetchWeeklyReport } from '@/services/api/reports'
 
 const router = useRouter()
 const store = useAppStore()
@@ -191,44 +189,6 @@ type ReportView = WeeklyReport & {
   unloadedDays: number
 }
 
-const remoteReport = ref<ReportView | null>(null)
-let reportRequest = 0
-
-async function loadRemoteReport() {
-  const requestId = ++reportRequest
-  remoteReport.value = null
-  if (!syncState.apiEnabled || !syncState.user) return
-  const localPlan = store.weekPlan(refDate.value)
-  // 本机计划还没同步到服务端时，服务端算不出计划场次，继续用本机口径
-  if (
-    syncState.pending ||
-    syncState.status === 'offline' ||
-    syncState.status === 'syncing' ||
-    (localPlan && localPlan._sync !== 'synced')
-  )
-    return
-  try {
-    const result = (await fetchWeeklyReport(toISODate(start.value))) as ReportView
-    if (requestId === reportRequest) remoteReport.value = result
-  } catch {
-    if (requestId === reportRequest) remoteReport.value = null
-  }
-}
-
-watch(
-  [
-    () => toISODate(start.value),
-    () => syncState.lastSyncAt,
-    () => syncState.pending,
-    () => syncState.status,
-    () => syncState.user?.id
-  ],
-  () => {
-    void loadRemoteReport()
-  },
-  { immediate: true }
-)
-
 /** 本周摄入区间：只统计能算的条目，算不全就说明，不当成总热量 */
 const weekIntake = computed(() => {
   const iso = days.value.map(toISODate)
@@ -241,8 +201,6 @@ const weekIntakeRange = computed(() => displayRange(weekIntake.value))
 const intakeNoteText = computed(() => intakeNote(weekIntake.value))
 
 const report = computed<ReportView>(() => {
-  if (remoteReport.value) return remoteReport.value
-  // 计划日取计划条目：与 /reports/weekly 同口径，联网与离线不会给出两个覆盖率
   return buildWeeklyReport(store.sessions, store.meals, refDate.value, { plannedDates: plannedDates.value })
 })
 const sessions = computed(() => {

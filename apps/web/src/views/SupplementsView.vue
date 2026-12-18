@@ -20,55 +20,7 @@
           <h2>系统通知</h2>
           <span>{{ permissionLabel }}</span>
         </div>
-        <p v-if="isNativeSupplements" class="sup-copy">
-          后台提醒由手机系统发送。开启横幅通知后，使用其他 App 时也能看到提醒。
-        </p>
-        <p v-else class="sup-copy">浏览器页面停止运行后，提醒可能无法送达。安卓 App 支持系统后台提醒。</p>
-        <p
-          v-if="isNativeSupplements && (scheduleStatus.error || permission === 'granted')"
-          class="sup-hint"
-          role="status"
-        >
-          <template v-if="scheduleStatus.error">系统提醒预约失败：{{ scheduleStatus.error }}</template>
-          <template v-else-if="scheduleStatus.count"
-            >已预约 {{ scheduleStatus.count }} 条每日提醒<span v-if="nextFireLabel">，下次 {{ nextFireLabel }}</span
-            ><span v-if="scheduleStatus.exact === false">，系统可能延后送达</span>。</template
-          >
-          <template v-else>暂无已预约的每日提醒。</template>
-        </p>
-        <p
-          v-if="
-            scheduleStatus.channelImportance !== null &&
-            scheduleStatus.channelImportance > 0 &&
-            scheduleStatus.channelImportance < ANDROID_HIGH_IMPORTANCE
-          "
-          class="sup-hint warn"
-        >
-          「补剂提醒」当前只会显示在通知栏。请在通知设置中开启横幅或悬浮通知。
-        </p>
-        <ul v-if="checks.length" class="sup-checks">
-          <li v-for="check in checks" :key="check.key" :class="{ bad: !check.ok }">
-            <i aria-hidden="true"></i>
-            <strong>{{ check.label }}</strong>
-            <em>{{ check.detail }}</em>
-          </li>
-        </ul>
-        <p v-if="testCountdown !== null" class="sup-hint" role="status">
-          <template v-if="testCountdown > 0"
-            >测试提醒将在 {{ testCountdown }} 秒后送达，请现在按 Home 键回到桌面。<template
-              v-if="scheduleStatus.exact === false"
-              >（未开启准时提醒，系统可能延后送达）</template
-            ></template
-          >
-          <template v-else>已到测试时间，请查看顶部横幅或通知栏。</template>
-        </p>
-        <p v-if="testOutcome !== 'idle'" class="sup-hint" :class="{ warn: testOutcome === 'queued' }" role="status">
-          <template v-if="testOutcome === 'fired'"
-            >这条测试通知已交给系统。如果只出现在通知栏，请检查「补剂提醒」类别的横幅通知设置。</template
-          >
-          <template v-else>约定时间已过，这条测试提醒仍在等待交付。</template>
-        </p>
-        <p v-if="isNativeSupplements" class="sup-hint">最近一次交给系统的通知：{{ lastTriggerLabel }}</p>
+        <p class="sup-copy">请保持页面运行。浏览器暂停或关闭页面后，提醒可能无法送达。</p>
         <div class="sup-actions">
           <button
             v-if="permission !== 'granted' && permission !== 'unsupported'"
@@ -76,38 +28,9 @@
             class="sup-btn dark"
             @click="enableNotifications"
           >
-            {{ isNativeSupplements ? '开启系统通知' : '开启浏览器通知' }}
+            开启浏览器通知
           </button>
-          <button type="button" class="sup-btn ghost" @click="testNotification">
-            {{ isNativeSupplements ? '测试后台提醒' : '发送测试提醒' }}
-          </button>
-          <button
-            v-if="isAndroidSupplements && scheduleStatus.exact === false"
-            type="button"
-            class="sup-btn ghost"
-            @click="enableExactAlarms"
-          >
-            开启准时提醒
-          </button>
-          <button v-if="isAndroidSupplements" type="button" class="sup-btn ghost" @click="openNotificationSettings">
-            通知设置
-          </button>
-          <button
-            v-if="isAndroidSupplements && diagnostics && !diagnostics.batteryUnrestricted"
-            type="button"
-            class="sup-btn ghost"
-            @click="allowBattery"
-          >
-            允许后台运行
-          </button>
-          <button
-            v-if="isNativeSupplements && permission === 'granted'"
-            type="button"
-            class="sup-btn ghost"
-            @click="syncNativeSchedule(true)"
-          >
-            重建系统提醒
-          </button>
+          <button type="button" class="sup-btn ghost" @click="testNotification">发送测试提醒</button>
         </div>
         <p v-if="permission === 'denied'" class="sup-hint warn">{{ permissionSettingsHint }}</p>
         <p v-else-if="permission === 'unsupported'" class="sup-hint">当前浏览器不支持系统通知，仍会使用页面内提示。</p>
@@ -255,13 +178,7 @@ import PageHeader from '@/components/common/PageHeader.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import { useAppStore } from '@/stores/app'
 import { lockBodyScroll, unlockBodyScroll } from '@/services/scrollLock'
-import {
-  ANDROID_HIGH_IMPORTANCE,
-  useSupplementReminders,
-  isAndroidSupplements,
-  isNativeSupplements,
-  type SupplementReminder
-} from '@/composables/useSupplementReminders'
+import { useSupplementReminders, type SupplementReminder } from '@/composables/useSupplementReminders'
 
 const suggestions = ['鱼油', '肌酸', '维生素D', '蛋白粉', '钙片']
 // 常用服药/补剂时间点：一键选中或取消，避免在手机上跟系统的双转盘时间选择器较劲；
@@ -278,21 +195,11 @@ const route = useRoute()
 const {
   reminders,
   permission,
-  scheduleStatus,
-  diagnostics,
-  lastNativeTrigger,
-  refreshNotificationDiagnostics,
-  requestBatteryExemption,
-  syncNativeSchedule,
-  enableExactSupplementReminders,
-  openSupplementNotificationSettings,
   addReminder,
   updateReminder,
   toggleReminder,
   removeReminder,
   requestSupplementPermission,
-  scheduleSupplementTest,
-  checkTestDelivery,
   sendSupplementNotification,
   nextReminderLabel
 } = useSupplementReminders()
@@ -309,43 +216,6 @@ const pendingDelete = ref<string | null>(null)
 const formOpen = ref(false)
 let formScrollLock: symbol | null = null
 const nowTick = ref(Date.now())
-/** 测试提醒的计划送达时刻，用于在页面上倒计时，用户不必猜「约 30 秒」到底是多久 */
-const pendingTestAt = ref<number | null>(null)
-/** 本次测试通知的系统 id：约定时间后查它还在不在队列里，判断「没触发」还是「被显示拦截」 */
-const pendingTestId = ref<number | null>(null)
-const testOutcome = ref<'idle' | 'fired' | 'queued'>('idle')
-let testCheckTimer: number | undefined
-/** 后台被系统杀掉后页面会重建，待判定的测试要能跨刷新恢复 */
-const TEST_PENDING_KEY = 'twopoles.v1.supplementTestPending'
-
-function rememberTest(at: number, id: number) {
-  try {
-    localStorage.setItem(TEST_PENDING_KEY, JSON.stringify({ at, id }))
-  } catch {
-    /* 隐私模式忽略 */
-  }
-}
-function forgetTest() {
-  try {
-    localStorage.removeItem(TEST_PENDING_KEY)
-  } catch {
-    /* 同上 */
-  }
-}
-function restoreTest() {
-  try {
-    const raw = localStorage.getItem(TEST_PENDING_KEY)
-    if (!raw) return
-    const parsed = JSON.parse(raw) as { at?: number; id?: number }
-    if (typeof parsed.at !== 'number' || typeof parsed.id !== 'number') return
-    pendingTestAt.value = parsed.at
-    pendingTestId.value = parsed.id
-    if (Date.now() > parsed.at + 5_000) void checkTestOutcome()
-    else scheduleTestOutcomeCheck(parsed.at)
-  } catch {
-    // 坏数据直接忽略，下次测试会覆盖
-  }
-}
 /** 从通知点进来时要高亮的那条提醒；非空期间加一圈提示框 */
 const focusedId = ref<string | null>(null)
 let clockTimer: number | undefined
@@ -355,9 +225,6 @@ onMounted(() => {
   clockTimer = window.setInterval(() => {
     nowTick.value = Date.now()
   }, 1_000)
-  void refreshNotificationDiagnostics()
-  document.addEventListener('visibilitychange', onVisibilityChange)
-  restoreTest()
   const target = typeof route.query.focus === 'string' ? route.query.focus : ''
   if (target) {
     focusedId.value = target
@@ -374,108 +241,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
   if (clockTimer !== undefined) window.clearInterval(clockTimer)
   if (focusTimer !== undefined) window.clearTimeout(focusTimer)
-  if (testCheckTimer !== undefined) window.clearTimeout(testCheckTimer)
-  document.removeEventListener('visibilitychange', onVisibilityChange)
-})
-
-const testCountdown = computed(() => {
-  const at = pendingTestAt.value
-  if (at === null) return null
-  const rest = Math.ceil((at - nowTick.value) / 1000)
-  return rest > 0 ? rest : 0
-})
-
-function scheduleTestOutcomeCheck(at: number) {
-  if (testCheckTimer !== undefined) window.clearTimeout(testCheckTimer)
-  testCheckTimer = window.setTimeout(
-    () => {
-      void checkTestOutcome()
-    },
-    Math.max(0, at - Date.now()) + 8_000
-  )
-}
-
-async function checkTestOutcome() {
-  const id = pendingTestId.value
-  if (id === null) return
-  try {
-    const state = await checkTestDelivery(id)
-    if (id !== pendingTestId.value || testOutcome.value === 'fired' || state === 'unknown') return
-    testOutcome.value = state
-    if (state === 'fired') forgetTest()
-  } catch {
-    // 读不到队列就保持 idle，不给出错误结论
-  }
-}
-
-function onVisibilityChange() {
-  if (document.visibilityState !== 'visible') return
-  if (pendingTestAt.value !== null && Date.now() > pendingTestAt.value + 5_000) void checkTestOutcome()
-}
-
-const lastTriggerLabel = computed(() => {
-  const event = lastNativeTrigger.value
-  if (!event) return '无记录'
-  const date = new Date(event.at)
-  const sameDay = date.toDateString() === new Date().toDateString()
-  const time = date.toLocaleTimeString('zh-CN', { hour12: false })
-  const day = sameDay ? '今天' : `${date.getMonth() + 1}/${date.getDate()}`
-  return `${day} ${time}${event.title ? ` · ${event.title}` : ''}`
-})
-
-/** 系统里下一次会响的时刻：用户不必猜「到底排上了没有」 */
-const nextReminderAt = computed(() => {
-  if (!isNativeSupplements || permission.value !== 'granted') return null
-  const now = nowTick.value
-  let best: number | null = null
-  for (const reminder of reminders.value) {
-    if (!reminder.enabled) continue
-    for (const time of reminder.times) {
-      const [hours, minutes] = time.split(':').map(Number)
-      const due = new Date()
-      due.setHours(hours, minutes, 0, 0)
-      if (due.getTime() <= now) due.setDate(due.getDate() + 1)
-      if (best === null || due.getTime() < best) best = due.getTime()
-    }
-  }
-  return best
-})
-
-const nextFireLabel = computed(() => {
-  const at = nextReminderAt.value
-  if (at === null) return null
-  const date = new Date(at)
-  const pad = (value: number) => String(value).padStart(2, '0')
-  const sameDay = date.toDateString() === new Date().toDateString()
-  return `${sameDay ? '今天' : '明天'} ${pad(date.getHours())}:${pad(date.getMinutes())}`
-})
-
-/** 自检逐项：任一环不满足都不会有横幅，所以分开报告，不合成一个「正常」 */
-const checks = computed(() => {
-  if (!isNativeSupplements || !diagnostics.value) return []
-  const state = diagnostics.value
-  const list: { key: string; label: string; detail: string; ok: boolean }[] = []
-  list.push({
-    key: 'permission',
-    label: '通知权限',
-    detail: state.notificationsEnabled ? '已允许' : '被系统关闭',
-    ok: state.notificationsEnabled
-  })
-  if (state.importance >= ANDROID_HIGH_IMPORTANCE) {
-    list.push({ key: 'channel', label: '横幅通知', detail: '已开启', ok: true })
-  } else if (state.importance === 0) {
-    list.push({ key: 'channel', label: '横幅通知', detail: '「补剂提醒」类别被关闭', ok: false })
-  } else if (state.importance < 0) {
-    list.push({ key: 'channel', label: '横幅通知', detail: '类别尚未创建', ok: false })
-  } else {
-    list.push({ key: 'channel', label: '横幅通知', detail: '只显示在通知栏', ok: false })
-  }
-  if (state.batteryUnrestricted) {
-    list.push({ key: 'battery', label: '后台不受限', detail: '已在电池白名单', ok: true })
-  } else {
-    list.push({ key: 'battery', label: '后台不受限', detail: '系统可能冻结闹钟', ok: false })
-  }
-  return list
 })
 
 const permissionLabel = computed(() => {
@@ -489,9 +254,7 @@ const permissionTone = computed(() => {
   if (permission.value === 'denied') return 'warn'
   return ''
 })
-const permissionSettingsHint = isNativeSupplements
-  ? '请在手机设置中允许「两仪」发送通知。'
-  : '请在浏览器站点设置里重新允许通知。'
+const permissionSettingsHint = '请在浏览器站点设置里重新允许通知。'
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/
 
 function addTime() {
@@ -626,48 +389,6 @@ async function enableNotifications() {
   }
 }
 
-async function enableExactAlarms() {
-  try {
-    await enableExactSupplementReminders()
-  } catch {
-    store.showToast({
-      type: 'warning',
-      title: '未能打开准时提醒设置',
-      message: '请在手机设置的「闹钟和提醒」中允许「两仪」。'
-    })
-  }
-}
-
-async function openNotificationSettings() {
-  try {
-    await openSupplementNotificationSettings()
-  } catch {
-    store.showToast({
-      type: 'warning',
-      title: '请在手机设置中打开「两仪」的通知',
-      message: '选择「补剂提醒」，允许横幅或悬浮通知。'
-    })
-  }
-}
-
-async function allowBattery() {
-  try {
-    await requestBatteryExemption()
-    store.showToast({
-      type: 'info',
-      title: '把「两仪」加入电池白名单',
-      message: '在打开的页面里选择「不限制」或「允许后台运行」，国产 ROM 冻结闹钟时靠这一步。',
-      duration: 6000
-    })
-  } catch {
-    store.showToast({
-      type: 'warning',
-      title: '未能打开电池优化设置',
-      message: '请到手机设置的「应用 → 两仪 → 电池」里选择不限制。'
-    })
-  }
-}
-
 async function testNotification() {
   let state = permission.value
   if (state === 'default') state = await requestSupplementPermission()
@@ -699,37 +420,7 @@ async function testNotification() {
     return
   }
   const title = '补剂通知测试'
-  const message = '看到这条，说明后台提醒正常。'
-  if (isNativeSupplements) {
-    try {
-      const { at, id } = await scheduleSupplementTest(title, message)
-      pendingTestAt.value = at
-      pendingTestId.value = id
-      testOutcome.value = 'idle'
-      rememberTest(at, id)
-      scheduleTestOutcomeCheck(at)
-      const exact = scheduleStatus.value.exact
-      store.showToast({
-        type: exact === false ? 'warning' : 'success',
-        title: '测试提醒已预约',
-        message:
-          exact === false
-            ? '系统未授予「闹钟和提醒」权限，后台可能延后送达。请点下方「开启准时提醒」授权后再测。'
-            : '按下 Home 键回到桌面或锁屏，约 12 秒后应出现顶部横幅；只出现在通知栏说明横幅被系统关掉了。',
-        duration: 6000
-      })
-    } catch (error) {
-      store.showToast({
-        type: 'warning',
-        title: '未能预约测试提醒',
-        message: error instanceof Error ? error.message : String(error),
-        duration: 6000
-      })
-    }
-    void refreshNotificationDiagnostics()
-    return
-  }
-
+  const message = '浏览器通知已成功送达。'
   const sent = await sendSupplementNotification(title, message, 'supplement-test')
   store.showToast({
     type: sent ? 'success' : 'warning',
@@ -887,46 +578,6 @@ async function testNotification() {
   color: var(--color-text-muted);
 }
 .sup-hint.warn {
-  color: var(--color-caution);
-}
-/* 通知自检：逐环列出，缺席的环用文字说明而不是只靠颜色 */
-.sup-checks {
-  list-style: none;
-  margin: 10px 0 0;
-  padding: 0;
-  display: grid;
-  gap: 5px;
-}
-.sup-checks li {
-  display: flex;
-  align-items: baseline;
-  gap: 7px;
-  font-size: 11px;
-  line-height: 1.6;
-  color: var(--color-text-secondary);
-}
-.sup-checks li i {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--pole-movement);
-  transform: translateY(-1px);
-}
-.sup-checks li.bad i {
-  background: transparent;
-  box-shadow: inset 0 0 0 1.5px var(--color-caution);
-}
-.sup-checks li strong {
-  flex: none;
-  font-weight: 600;
-  color: var(--color-ink);
-}
-.sup-checks li em {
-  font-style: normal;
-  color: var(--color-text-muted);
-}
-.sup-checks li.bad em {
   color: var(--color-caution);
 }
 

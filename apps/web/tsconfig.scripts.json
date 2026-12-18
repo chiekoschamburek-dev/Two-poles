@@ -3,7 +3,12 @@
   "compilerOptions": {
     "composite": false,
     "noEmit": true,
-    "types": ["node"]
+    "types": [
+      "node"
+    ]
   },
-  "include": ["scripts/sync.test.ts", "scripts/motion-eval/replay.ts", "scripts/motion-eval/trace.ts"]
+  "include": [
+    "scripts/motion-eval/replay.ts",
+    "scripts/motion-eval/synthetic.ts"
+  ]
 }

@@ -209,7 +209,7 @@ export const OPEN_TARGETS: Record<string, { path: string; label: string }> = {
 
 /** 设置页的区块锚点；高风险操作只负责把用户带到对应位置，由用户自己点 */
 export const SETTINGS_SECTIONS: Record<string, string> = {
-  account: '账号与同步',
+  account: '本机存储',
   model: '模型接入',
   privacy: '隐私',
   persona: '助手性格',
@@ -221,7 +221,7 @@ export const SETTINGS_SECTIONS: Record<string, string> = {
   help: '帮助',
   install: '安装 App',
   data: '我的数据（导出/恢复/错误记录）',
-  danger: '清除全部数据与删除账号'
+  danger: '清除全部数据'
 }
 
 type MealItemInput = Parameters<AssistantStore['updateMeal']>[1]['items'][number]
@@ -1308,7 +1308,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = [
       group: '打开页面',
       items: [
         '打开补剂、报告、计划、分析等页面',
-        '导出/导入备份、清除数据、删除账号、登录同步、安装更新：只带你到设置对应位置，由你亲手操作'
+        '导出/导入备份、清除数据、浏览器安装：只带你到设置对应位置，由你亲手操作。'
       ]
     },
     prepare: prepareOpen

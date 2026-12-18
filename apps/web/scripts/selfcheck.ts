@@ -1,5 +1,7 @@
 // 纯逻辑自检：不依赖浏览器，直接断言这次冲突修复后的规则行为。
 // 运行：npm run selfcheck
+import { createSSRApp } from 'vue'
+import { renderToString } from 'vue/server-renderer'
 import { readFileSync } from 'node:fs'
 import {
   evaluateAnalysis,
@@ -297,7 +299,6 @@ import {
   buildMonthlyReport,
   buildRollingFourWeeksReport
 } from '@/services/reportRules'
-import { clearOutbox, enqueue, listOutbox } from '@/services/outbox'
 import {
   clearStoredState,
   loadStoredState,
@@ -2641,26 +2642,6 @@ ok(
 ok('当前月标记为部分月份', trend[5].partialMonth === true && trend.slice(0, 5).every(p => !p.partialMonth))
 ok('没有训练的月份 hasSession=false', trend[1].hasSession === false && trend[3].hasSession === false)
 
-console.log('\n22. 同步 outbox：同一 clientId 合并与删除吸收')
-clearOutbox()
-enqueue('session.create', 'session-1', { id: 'session-1' })
-enqueue('session.feedback', 'session-1', { id: 'session-1' })
-ok('反馈合并进同一条未上传的创建，不额外排队', listOutbox().length === 1 && listOutbox()[0].kind === 'session.create')
-
-enqueue('meal.create', 'meal-1', { id: 'meal-1' })
-enqueue('meal.update', 'meal-1', { id: 'meal-1', time: '12:30' })
-ok(
-  '餐食更新按 clientId 合并成一条',
-  listOutbox().length === 2 && listOutbox().filter(op => op.clientId === 'meal-1').length === 1
-)
-
-enqueue('profile.update', 'u1', { age: 30 })
-enqueue('profile.update', 'u1', { age: 31 })
-const profileOps = listOutbox().filter(op => op.kind === 'profile.update')
-ok('档案更新只保留最后一次', profileOps.length === 1 && (profileOps[0].payload as { age: number }).age === 31)
-clearOutbox()
-ok('清空 outbox 后不残留', listOutbox().length === 0)
-
 console.log('\n23. 分类存储迁移与配额恢复')
 clearStoredState()
 const legacy = { profile: p({}), sessions: [s('2026-11-02', 10, null)], meals: [] }
@@ -4464,8 +4445,7 @@ const analysisRecord: MotionAnalysis = {
   repCount: 1,
   gaitCycles: null,
   ruleVersion: 'motion-analysis-rules-v1',
-  createdAt: '2026-11-10T08:00:00.000Z',
-  _sync: 'pending'
+  createdAt: '2026-11-10T08:00:00.000Z'
 }
 const currentStored = loadStoredState()
 saveStoredState({ ...currentStored, analyses: [analysisRecord] })
@@ -4495,7 +4475,9 @@ const linkOk = store.linkAnalysisToSession('analysis-link', 'local-session-1')
 const linkedAnalysis = store.analyses.find(item => item.id === 'analysis-link')
 ok(
   '分析记录可关联训练记录',
-  linkOk && linkedAnalysis?.sessionId === 'local-session-1' && linkedAnalysis?._sync === 'pending'
+  linkOk &&
+    linkedAnalysis?.sessionId === 'local-session-1' &&
+    loadStoredState().analyses?.some(a => a.id === 'analysis-link' && a.sessionId === 'local-session-1') === true
 )
 store.linkAnalysisToSession('analysis-link', undefined)
 ok('取消关联写回 undefined', !store.analyses.find(item => item.id === 'analysis-link')?.sessionId)
@@ -4553,24 +4535,6 @@ ok(
   hipMetrics.hipSide === 'right' && hipMetrics.hipAngle === 135,
   `side=${hipMetrics.hipSide} angle=${hipMetrics.hipAngle}`
 )
-
-console.log('\n36. 分析记录同步队列')
-clearOutbox()
-enqueue('analysis.create', 'local-analysis-a', { id: 'local-analysis-a' })
-enqueue('analysis.update', 'local-analysis-a', { id: 'local-analysis-a', sessionId: 'session-1' })
-const mergedAnalysisOps = listOutbox()
-ok(
-  '分析更新合并进未上传的创建',
-  mergedAnalysisOps.length === 1 &&
-    mergedAnalysisOps[0].kind === 'analysis.create' &&
-    (mergedAnalysisOps[0].payload as { sessionId?: string }).sessionId === 'session-1'
-)
-enqueue('analysis.delete', 'local-analysis-a', { id: 'local-analysis-a' })
-const analysisDeleteOps = listOutbox()
-ok('分析删除吸收创建与更新', analysisDeleteOps.length === 1 && analysisDeleteOps[0].kind === 'analysis.delete')
-enqueue('analysis.create', 'local-analysis-b', { id: 'local-analysis-b' })
-ok('不同 clientId 的分析创建各自保留', listOutbox().length === 2)
-clearOutbox()
 
 console.log('\n37. 饮食反馈：结构规则、门槛与润色校验')
 ok('反馈规则版本已登记', DIET_RULE_VERSION === 'diet-feedback-v1')
@@ -5472,7 +5436,16 @@ console.log('\n50. AI 动作分析集成：默认开启、带截图请求、失�
   const originalLlm = store.llmConfig
   const aiSettings = useMotionAiSettings()
   store.llmConfig = { baseUrl: 'http://llm.test', apiKey: '', model: 'test-model' }
-  const ai = useMotionAiAnalysis()
+  // 组合函数会注册卸载钩子，放在 Vue 的 setup 中初始化。
+  let ai!: ReturnType<typeof useMotionAiAnalysis>
+  await renderToString(
+    createSSRApp({
+      setup() {
+        ai = useMotionAiAnalysis()
+        return () => null
+      }
+    })
+  )
   aiSettings.setEnabled(true)
   let requestBody = ''
   globalThis.fetch = (async (_input, init) => {
@@ -5527,6 +5500,7 @@ console.log('\n50. AI 动作分析集成：默认开启、带截图请求、失�
   await ai.run(aiInput)
   ok('关闭 AI 分析时不调用模型', offCalls === 0 && ai.status.value === 'disabled')
 
+  ai.dispose()
   aiSettings.setEnabled(true)
   globalThis.fetch = originalFetch
   store.llmConfig = originalLlm
@@ -8794,7 +8768,8 @@ console.log('\n两仪助手 · 页面跳转、批量修改与能力清单')
     '助手能力清单覆盖关键分区',
     ASSISTANT_CAPABILITIES.length >= 4 &&
       JSON.stringify(ASSISTANT_CAPABILITIES).includes('补剂') &&
-      JSON.stringify(ASSISTANT_CAPABILITIES).includes('删除账号')
+      JSON.stringify(ASSISTANT_CAPABILITIES).includes('清除数据') &&
+      !JSON.stringify(ASSISTANT_CAPABILITIES).includes('删除账号')
   )
   // 工具注册表：id 唯一、格式与能力清单同源、SYSTEM 提示词包含全部工具格式
   const toolIds = ASSISTANT_TOOLS.map(tool => tool.id)
@@ -10037,6 +10012,40 @@ function smoothSquatLandmarkSeries(
   } finally {
     globalThis.localStorage = previousBaselineStorage
   }
+}
+
+console.log('\n单机存储：本地修改、恢复与清空')
+{
+  clearStoredState()
+  const local = useAppStore(createPinia())
+  const meal = local.addMeal({
+    date: '2026-12-04',
+    time: '12:30',
+    mealType: 'lunch',
+    items: [{ foodName: '苹果', category: '水果类', portionSize: 1, portionUnit: '个' }]
+  })
+  local.updateMealType(meal.id, 'dinner')
+  const timestamp = '2026-12-04T12:30:00Z'
+  local.writeSupplements([
+    {
+      id: 'local-reminder',
+      name: '测试提醒',
+      dosage: '',
+      enabled: true,
+      times: ['08:00'],
+      createdAt: timestamp,
+      updatedAt: timestamp
+    }
+  ])
+  const snapshot = loadStoredState()
+  ok('餐次修改落盘后仍有稳定标识', snapshot.meals?.[0]?.mealType === 'dinner' && snapshot.meals[0].clientId === meal.id)
+  ok('补剂与餐食可同时从本机读回', snapshot.supplements?.[0]?.id === 'local-reminder')
+  ok('本机修改不排队上传', !mem.has('twopoles.v1.outbox') && !('_sync' in meal))
+  local.removeMeal(meal.id)
+  ok('删除餐食后补剂仍保留', !loadStoredState().meals?.length && loadStoredState().supplements?.length === 1)
+  mem.set('twopoles.v1.outbox', '[]')
+  clearStoredState()
+  ok('清除时同时移除旧版本的遗留数据', !mem.has('twopoles.v1.outbox') && !mem.has(STORAGE_KEYS.supplements))
 }
 
 console.log(`\n通过 ${passed} 项，失败 ${failed} 项`)

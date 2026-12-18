@@ -1,7 +1,5 @@
 // ===== Domain Type Definitions =====
 
-export type SyncState = 'pending' | 'synced' | 'conflict'
-
 export type MealCompleteness = 'complete' | 'partial' | 'unknown'
 
 export type FoodCategory =
@@ -437,7 +435,6 @@ export interface MotionAnalysis {
   clientId?: string
   serverId?: string
   updatedAt?: string
-  _sync?: SyncState
 }
 
 // === User & Profile ===
@@ -530,7 +527,6 @@ export interface Plan {
   clientId?: string
   serverId?: string
   updatedAt?: string
-  _sync?: SyncState
 }
 
 export interface PlanItem {
@@ -573,8 +569,7 @@ export interface PlanChange {
 export type AdjustmentResolutionStatus = 'accepted' | 'dismissed'
 
 /**
- * 一条已处理的调整建议。带 updatedAt 是为了跨设备合并：
- * 同一条建议在两台设备上都点过时，按时间取较新的那次，而不是谁后同步谁赢。
+ * 已处理的调整建议，保留用户的选择和操作时间。
  */
 export interface AdjustmentResolutionEntry {
   status: AdjustmentResolutionStatus
@@ -584,8 +579,7 @@ export interface AdjustmentResolutionEntry {
 
 /**
  * 已处理的调整建议 key → 用户当时的选择。
- * key 里的场次用 clientId（跨设备稳定），计划项用 item.id（服务端按 client_item_id 回传，同样稳定），
- * 因此同一批证据在不同设备上算出的 key 一致，可以安全同步。
+ * 用训练场次的 clientId 和计划项的 id 区分不同建议。
  */
 export type AdjustmentResolutions = Record<string, AdjustmentResolutionEntry>
 
@@ -601,7 +595,6 @@ export interface SupplementReminder {
   enabled: boolean
   createdAt: string
   updatedAt: string
-  _sync?: SyncState
 }
 
 // === Body metrics ===
@@ -623,7 +616,6 @@ export interface WeighIn {
   clientId?: string
   serverId?: string
   updatedAt?: string
-  _sync?: SyncState
 }
 
 // === Training & Sessions ===
@@ -662,7 +654,6 @@ export interface TrainingSession {
   clientId?: string
   serverId?: string
   updatedAt?: string
-  _sync?: SyncState
 }
 
 export interface SessionFeedback {
@@ -697,7 +688,6 @@ export interface Meal {
   clientId?: string
   serverId?: string
   updatedAt?: string
-  _sync?: SyncState
 }
 
 /** 照片识别模型给出的粗估热量；不是权威成分表数值，只作可选展示 */

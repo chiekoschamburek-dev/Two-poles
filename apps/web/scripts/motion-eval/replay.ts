@@ -8,7 +8,7 @@
 //   npm run eval:replay -- --gate
 //   npm run eval:replay -- --features            # 导出 M1 共享特征/质量/活跃区间（真实素材可复查）
 //   npm run eval:replay -- --phases              # 对照初标评估逐次阶段和半程
-//   npm run eval:replay -- --freeze scripts/motion-eval/baseline/v1-frozen.json
+//   npm run eval:replay -- --freeze report.json
 import { readdirSync, readFileSync, existsSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
@@ -19,7 +19,6 @@ import { recognizeAction } from '@/services/motion-engine/recognition/actions'
 import type { AnalysisAction, AnalysisView, SquatRepPhases } from '@/types/domain'
 
 // esbuild 把产物放到 apps/web 根，import.meta.url 会失真；npm 脚本的 cwd 就是 apps/web 根
-const BASELINE = resolve(process.cwd(), 'scripts/motion-eval/baseline')
 /** replay 优先读冻结夹具；fixtures/manifest.json 记录 sha256，gate 会校验没有被篡改 */
 const FIXTURES = resolve(process.cwd(), 'scripts/motion-eval/fixtures')
 const FIXTURE_MANIFEST = resolve(FIXTURES, 'manifest.json')
@@ -265,9 +264,9 @@ function mark(value: boolean | null): string {
 }
 
 const truth = loadTruth()
-const fixtureSource = existsSync(FIXTURES) && existsSync(FIXTURE_MANIFEST) ? FIXTURES : BASELINE
-if (!existsSync(fixtureSource)) {
-  console.error('还没有评测夹具：先跑 npm run eval:motion -- --recapture && npm run eval:fixtures')
+const fixtureSource = FIXTURES
+if (!existsSync(FIXTURE_MANIFEST)) {
+  console.error('缺少回放清单 scripts/motion-eval/fixtures/manifest.json')
   process.exitCode = 1
 } else {
   const files = readdirSync(fixtureSource).filter(
@@ -282,12 +281,10 @@ if (!existsSync(fixtureSource)) {
   // 0 条序列时 failures 恒为 0，门禁会退化成"空跑即通过"；所以必须显式失败，
   // 否则干净签出（序列不入库）的 CI 永远是绿灯，等于没验。
   if (!files.length) {
-    console.error(
-      `没有可 replay 的序列（${fixtureSource}）：先跑 npm run eval:motion -- --recapture && npm run eval:fixtures`
-    )
+    console.error(`找不到匹配的动作回放序列，请检查 ${fixtureSource} 和 --clip 参数`)
     if (gate) process.exitCode = 1
   }
-  if (fixtureSource === FIXTURES) {
+  {
     const manifest = JSON.parse(readFileSync(FIXTURE_MANIFEST, 'utf8')) as { clips: { file: string; sha256: string }[] }
     const expected = new Map(manifest.clips.map(entry => [entry.file, entry.sha256]))
     const tampered = files.filter(file => {
@@ -308,14 +305,10 @@ if (!existsSync(fixtureSource)) {
       if (gate) process.exitCode = 1
     }
     if (tampered.length) {
-      console.error(
-        `夹具与 manifest 不一致（${tampered.join(', ')}）：评测数据被改过。若是有意刷新，重跑 npm run eval:fixtures`
-      )
+      console.error(`样本校验失败，请检查文件：${tampered.join(', ')}`)
       if (gate) process.exitCode = 1
     }
     if (!jsonOut && files.length) console.log(`夹具：scripts/motion-eval/fixtures（${files.length} 条，sha256 已校验）`)
-  } else if (!jsonOut) {
-    console.log('夹具：baseline/（未冻结；建议 npm run eval:fixtures 冻结成不可变夹具）')
   }
   const rows: Record<string, unknown>[] = []
   let failures = 0
@@ -332,8 +325,6 @@ if (!existsSync(fixtureSource)) {
   console.log('-'.repeat(100))
 
   for (const file of files) {
-    // 必须读 fixtureSource：之前固定读 BASELINE，导致 sha256 校验的是 fixtures/、分析的却是 baseline/，
-    // 防篡改形同虚设；干净签出（baseline/ 无序列）时还会直接 ENOENT 崩掉。
     const series = JSON.parse(readFileSync(resolve(fixtureSource, file), 'utf8')) as {
       clip: string
       fps: number
@@ -580,7 +571,7 @@ if (!existsSync(fixtureSource)) {
     engine: 'v2',
     caveats: [
       'truth 为 provisional：关键帧初标，尚未由用户逐条复核',
-      '夹具是 scripts/motion-eval/fixtures/ 下冻结的逐帧序列（sha256 记录在 manifest.json），replay 只读；刷新夹具必须显式 npm run eval:fixtures',
+      '夹具是 scripts/motion-eval/fixtures/ 下冻结的逐帧序列（sha256 记录在 manifest.json），replay 只读。',
       '库存素材机位/人物任意，只能逐片报告，不能聚合成单一准确率',
       'reps 只含完整重复；partialRepetitions 单独记录，不参与计数',
       '步态周期允许真值标注容差（gaitCyclesTolerance=±1–2，2D 姿态步态事件本身有标注不确定度）；重复次数仍要求精确',

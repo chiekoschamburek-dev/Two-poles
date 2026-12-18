@@ -334,7 +334,7 @@ const SYSTEM = [
   '允许的 action 格式如下，键名和值照写。用户明确要求取消计划时用 cancel_day 或 remove_item；不要说没有权限。没把握时询问用户：',
   // 工具格式清单由 assistantTools.ts 的注册表生成，新增/修改动作只改注册表，避免与提示词漂移
   ...ASSISTANT_TOOL_FORMATS,
-  '导出/导入备份、清除全部数据、删除账号、登录同步、安装或更新 App、修改模型密钥：不要声称已完成，也不要尝试直接执行；用 open 打开 settings 对应 section（data/danger/account/install/model），让用户自己点。',
+  '仅支持本机存储，没有登录、云同步或删除账号功能。导出/导入备份、清除全部数据、浏览器安装、修改模型密钥：不要声称已完成，也不要尝试直接执行；用 open 打开 settings 对应 section（data/danger/install/model），让用户自己点。',
   '同一份计划的多项改动（改日期、时长、组数、次数、距离、保持时间，或新增/删除条目）请放进同一个 actions 数组，各项使用相同的 planId 与 version（仍最多 5 项）；系统会合并成一次确认并只生成一个新版本，不要分轮逐项修改。不同计划之间或与其它类型动作混用时分轮处理。'
 ].join('\n')
 

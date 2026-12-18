@@ -26,7 +26,7 @@
         <p>不用填长表。只问生成训练安排真正会用到的信息，其他可以之后在档案页慢慢补。</p>
         <div class="w-privacy">
           <ShieldCheck :size="16" aria-hidden="true" />
-          资料默认只保存在本机；登录并启用同步后才上云。
+          资料保存在当前浏览器，换设备前请导出备份。
         </div>
       </section>
 

@@ -89,11 +89,7 @@ router.afterEach((to, _from, failure) => {
 app.use(pinia)
 app.use(router)
 
-async function mount() {
-  if (import.meta.env.DEV && import.meta.env.VITE_API_MOCK === 'true') {
-    const { worker } = await import('./mocks/browser')
-    await worker.start({ onUnhandledRequest: 'bypass' })
-  }
+function mount() {
   try {
     app.mount('#app')
   } catch (error) {
@@ -117,4 +113,4 @@ async function mount() {
     })
   }
 }
-void mount()
+mount()

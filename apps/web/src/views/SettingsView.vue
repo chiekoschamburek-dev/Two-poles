@@ -5,7 +5,7 @@
       seal="设"
       label="设置"
       title="设置与数据"
-      subtitle="档案、训练与饮食记录默认保存在本机；登录后可同步到账号。"
+      subtitle="档案、训练与饮食记录保存在当前浏览器，可通过备份迁移。"
       class="animate-slide-in-up"
     >
       <template #actions>
@@ -17,7 +17,7 @@
 
     <nav class="settings-index" aria-label="设置章节">
       <a href="#settings-profile">档案</a>
-      <a href="#settings-account">账号</a>
+      <a href="#settings-account">存储</a>
       <a href="#settings-model">模型</a>
       <a href="#settings-persona">性格</a>
       <a href="#settings-privacy">隐私</a>
@@ -41,165 +41,16 @@
       </div>
     </BaseCard>
 
-    <!-- 账号与同步：未配置后端时保持纯本机；登录后才启用 outbox 补传 -->
     <BaseCard id="settings-account" class="section animate-slide-in-up">
       <div class="llm-head">
         <div>
-          <h2>账号与同步</h2>
-          <p class="sub">不登录也能完整使用，数据保存在本机；登录后自动同步到账号。</p>
+          <h2>本机存储</h2>
+          <p class="sub">无需登录，换设备或清除浏览器数据前请先导出备份。</p>
         </div>
-        <StatusBadge :variant="syncBadgeVariant">{{ syncBadge }}</StatusBadge>
+        <StatusBadge variant="neutral">仅本机</StatusBadge>
       </div>
 
-      <template v-if="!syncState.apiEnabled">
-        <p class="fine">当前为纯本机模式，记录只保存在本机。</p>
-      </template>
-
-      <template v-else-if="!syncState.user">
-        <SegmentedControl
-          v-model="authMode"
-          label="登录或注册"
-          :options="[
-            { value: 'login', label: '登录' },
-            { value: 'register', label: '注册' }
-          ]"
-        />
-        <div class="fields">
-          <label class="field">
-            <span class="field-label">邮箱或手机号</span>
-            <input v-model.trim="authIdentifier" type="text" autocomplete="username" placeholder="you@example.com" />
-          </label>
-          <label class="field">
-            <span class="field-label">密码（至少 8 位）</span>
-            <input
-              v-model="authPassword"
-              type="password"
-              autocomplete="current-password"
-              placeholder="至少 8 位"
-              @keydown.enter.prevent="submitAuth"
-            />
-          </label>
-        </div>
-        <p v-if="localRecordCount" class="fine">
-          这台设备还有 {{ localRecordCount }} 条未同步记录；登录后会把它们补传到该账号。确认这些数据属于这个账号再登录。
-        </p>
-        <div class="actions">
-          <BaseButton size="sm" :disabled="authBusy" @click="submitAuth">
-            {{ authBusy ? '正在连接…' : authMode === 'login' ? '登录并同步' : '注册并同步' }}
-          </BaseButton>
-          <BaseButton size="sm" variant="secondary" :disabled="authBusy" @click="startDeviceAccount"
-            >先用设备账号</BaseButton
-          >
-        </div>
-        <p v-if="authError" class="error" role="alert">{{ authError }}</p>
-        <p class="fine">设备账号无需邮箱密码，之后可升级为正式账号。</p>
-      </template>
-
-      <template v-else>
-        <div class="sync-account">
-          <div>
-            <span>当前账号</span><strong>{{ syncState.user.type === 'anonymous' ? '设备账号' : '正式账号' }}</strong>
-          </div>
-          <div>
-            <span>用户 ID</span><code>{{ syncState.user.id.slice(0, 8) }}…</code>
-          </div>
-          <div>
-            <span>待上传</span><strong>{{ syncState.pending }} 条</strong>
-          </div>
-          <div>
-            <span>上次同步</span
-            ><strong>{{
-              syncState.lastSyncAt ? new Date(syncState.lastSyncAt).toLocaleString('zh-CN') : '尚未同步'
-            }}</strong>
-          </div>
-        </div>
-        <div class="actions">
-          <BaseButton size="sm" :disabled="syncing" @click="syncNowUI">{{
-            syncing ? '同步中…' : '立即同步'
-          }}</BaseButton>
-          <BaseButton size="sm" variant="secondary" :disabled="syncing" @click="logoutAccount">退出登录</BaseButton>
-        </div>
-        <p v-if="syncState.error" class="error" role="alert">{{ syncState.error }}</p>
-        <div v-if="syncState.user.type === 'anonymous'" class="bind-account">
-          <strong>绑定正式账号</strong>
-          <p class="fine">绑定后升级为正式账号，现有记录保留，可在其他设备登录。</p>
-          <div class="fields">
-            <label class="field">
-              <span class="field-label">邮箱或手机号</span>
-              <input v-model.trim="authIdentifier" type="text" autocomplete="username" placeholder="you@example.com" />
-            </label>
-            <label class="field">
-              <span class="field-label">设置密码（至少 8 位）</span>
-              <input v-model="authPassword" type="password" autocomplete="new-password" placeholder="至少 8 位" />
-            </label>
-          </div>
-          <div class="actions">
-            <BaseButton size="sm" :disabled="bindBusy" @click="bindAccountUI">{{
-              bindBusy ? '绑定中…' : '绑定并保留现有数据'
-            }}</BaseButton>
-          </div>
-          <p v-if="bindError" class="error" role="alert">{{ bindError }}</p>
-        </div>
-        <div v-if="syncState.conflicts.length" class="sync-conflicts">
-          <strong>需要处理的同步冲突</strong>
-          <ul>
-            <li v-for="item in syncState.conflicts" :key="item.id">
-              <div>
-                <span>{{ conflictLabel(item.kind) }} · {{ item.message }}</span>
-                <template v-if="item.kind === 'plan' && item.latestPlan">
-                  <details>
-                    <summary>比较本机与服务端 v{{ item.latestPlan.version }}</summary>
-                    <p>本机版本保留在当前计划中，采用服务端版本后仍可在历史中核对。</p>
-                    <table class="conflict-table">
-                      <thead>
-                        <tr>
-                          <th>版本</th>
-                          <th>安排</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <tr>
-                          <td>本机</td>
-                          <td>{{ localConflictPlan(item) }}</td>
-                        </tr>
-                        <tr>
-                          <td>服务端 v{{ item.latestPlan.version }}</td>
-                          <td>{{ describePlan(item.latestPlan) }}</td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </details>
-                  <div class="actions">
-                    <BaseButton size="sm" @click="mergePlanConflict(item)">合并本机完成状态</BaseButton>
-                    <BaseButton size="sm" variant="secondary" @click="adoptPlan(item)">采用服务端版本</BaseButton>
-                    <RouterLink class="link" to="/plan">查看本机计划</RouterLink>
-                  </div>
-                </template>
-              </div>
-              <div v-if="!item.latestPlan" class="conflict-actions">
-                <button type="button" class="text-btn" @click="retryConflict(item)">重试</button>
-                <button v-if="item.kind !== 'profile'" type="button" class="text-btn" @click="resaveConflict(item)">
-                  另存为新记录
-                </button>
-              </div>
-            </li>
-          </ul>
-        </div>
-        <div v-if="store.foreignRecordCount || store.foreignPlanCount" class="foreign-data" role="status">
-          <p v-if="store.foreignRecordCount">
-            本机还有 {{ store.foreignRecordCount }} 条属于其它账号的训练/餐食/分析记录：默认不上传、不删除。
-            确认要归到当前账号时可以并入，并入后它们会作为当前账号的新记录重新上传。
-          </p>
-          <p v-if="store.foreignPlanCount">
-            另有 {{ store.foreignPlanCount }} 份其它账号的周计划：计划按账号隔离，只在本机保留，不参与并入。
-          </p>
-          <div v-if="store.foreignRecordCount" class="actions">
-            <BaseButton size="sm" :disabled="mergingForeign" @click="mergeForeignRecords">
-              {{ mergeForeignArmed ? '再按一次确认并入' : '并入当前账号' }}
-            </BaseButton>
-          </div>
-        </div>
-      </template>
+      <p class="fine">当前为纯本机模式，记录只保存在本机。</p>
     </BaseCard>
 
     <!-- 大模型接入：配置只存本机，密钥不随导出带走 -->
@@ -547,12 +398,12 @@
       </div>
     </BaseCard>
 
-    <!-- 安装 App：把本站装到手机；安卓下载 APK 直链，iOS 走添加到主屏幕 -->
+    <!-- 浏览器安装 -->
     <BaseCard id="settings-install" class="section animate-slide-in-up">
       <h2>安装 App</h2>
-      <p class="sub">装到手机后后台提醒与摄像头跟练更稳；安卓下载安装包，iPhone / iPad 添加到主屏幕。</p>
+      <p class="sub">使用 Chrome 或 Edge 安装后，可以在独立窗口中打开两仪。</p>
       <div class="actions">
-        <BaseButton :icon="Smartphone" @click="installOpen = true">安装到手机</BaseButton>
+        <BaseButton :icon="Smartphone" @click="installOpen = true">安装到设备</BaseButton>
       </div>
     </BaseCard>
 
@@ -577,12 +428,8 @@
         <BaseButton :icon="Download" @click="exportData(store.privacy.exportFormat)"
           >导出 {{ store.privacy.exportFormat === 'json' ? 'JSON' : 'CSV' }}</BaseButton
         >
-        <BaseButton v-if="syncState.user" variant="secondary" :disabled="remoteExporting" @click="exportRemoteData">{{
-          remoteExporting ? '服务端生成中…' : '服务端导出 CSV'
-        }}</BaseButton>
       </div>
       <p v-if="exportError" class="error" role="alert">{{ exportError }}</p>
-      <p v-if="remoteError" class="error" role="alert">{{ remoteError }}</p>
 
       <div class="import-block">
         <h3>从备份恢复</h3>
@@ -645,41 +492,22 @@
 
     <BaseCard id="settings-danger" class="section danger animate-slide-in-up">
       <h2>清除全部数据</h2>
-      <p class="sub">删除档案、训练与饮食记录并清空本机存储，不可撤销。登录状态下会同时清除服务端数据。</p>
+      <p class="sub">删除档案、训练与饮食记录并清空本机存储，不可撤销。</p>
       <template v-if="!confirming">
-        <BaseButton variant="danger" :icon="Trash2" :disabled="!hasData && !syncState.user" @click="confirming = true"
+        <BaseButton variant="danger" :icon="Trash2" :disabled="!hasData" @click="confirming = true"
           >清除全部数据</BaseButton
         >
-        <p v-if="!hasData && !syncState.user" class="fine">现在没有任何可清除的记录。</p>
+        <p v-if="!hasData" class="fine">现在没有任何可清除的记录。</p>
       </template>
       <div v-else class="confirm">
         <p>
           <strong>确认删除 {{ store.sessions.length }} 条训练与 {{ store.meals.length }} 条餐食记录？</strong
-          >{{ syncState.user ? '服务端账号里的同一份数据也会被删除。' : '导出后再清会更稳妥。' }}
+          >导出后再清会更稳妥。
         </p>
         <div class="actions">
           <BaseButton variant="ghost" @click="confirming = false">取消</BaseButton>
           <BaseButton variant="danger" :icon="Trash2" @click="wipe">确认清除</BaseButton>
         </div>
-      </div>
-      <p v-if="wipeError" class="error" role="alert">{{ wipeError }}</p>
-
-      <div v-if="syncState.user" class="account-danger">
-        <h3>删除账号</h3>
-        <p class="sub">永久删除账号、服务端与本机数据，无法恢复。</p>
-        <template v-if="!deleteConfirming">
-          <BaseButton variant="danger" :icon="Trash2" @click="deleteConfirming = true">删除账号</BaseButton>
-        </template>
-        <div v-else class="confirm">
-          <p><strong>确认永久删除这个账号？</strong>服务端数据与本机数据都会删除，不能撤销。</p>
-          <div class="actions">
-            <BaseButton variant="ghost" @click="deleteConfirming = false">取消</BaseButton>
-            <BaseButton variant="danger" :icon="Trash2" :disabled="deletingAccount" @click="deleteAccount">{{
-              deletingAccount ? '删除中…' : '确认删除账号'
-            }}</BaseButton>
-          </div>
-        </div>
-        <p v-if="accountError" class="error" role="alert">{{ accountError }}</p>
       </div>
     </BaseCard>
 
@@ -707,7 +535,7 @@ import { useSpeech } from '@/composables/useSpeech'
 import { useDietFeedback, type DietFeedbackSettings } from '@/composables/useDietFeedback'
 import { useMotionAiSettings } from '@/composables/useMotionAiAnalysis'
 import { DIET_THRESHOLDS } from '@/services/dietFeedbackRules'
-import type { Plan, PlanCompletionStyle, PrivacySettings, ThemePreference } from '@/types/domain'
+import type { PlanCompletionStyle, PrivacySettings, ThemePreference } from '@/types/domain'
 import { mergeBackup, parseBackup, type BackupParseResult } from '@/services/backup'
 import { clearErrors, listErrors, type ErrorEntry } from '@/services/errorLog'
 import { displayName } from '@/utils/time'
@@ -719,23 +547,6 @@ import {
   ASSISTANT_PERSONA_TEMPLATES,
   type AssistantPersonaTemplate
 } from '@/services/assistantPersona'
-import {
-  bindAccount,
-  clearConflict,
-  deleteRemoteAccount,
-  deviceLogin,
-  exportRemote,
-  login as remoteLogin,
-  logout as remoteLogout,
-  register as remoteRegister,
-  retryConflict,
-  syncNow,
-  syncState,
-  wipeRemote
-} from '@/services/sync'
-import type { SyncConflict } from '@/services/sync'
-
-type BadgeVariant = 'success' | 'warning' | 'danger' | 'info' | 'neutral'
 
 const store = useAppStore()
 const router = useRouter()
@@ -781,82 +592,7 @@ function clearErrorLog() {
   store.showToast({ type: 'success', title: '错误记录已清空', duration: 2000 })
 }
 const importSummary = computed(() => importPreview.value?.summary ?? null)
-const authMode = ref<'login' | 'register'>('login')
-const authIdentifier = ref('')
-const authPassword = ref('')
-const authBusy = ref(false)
-const authError = ref('')
-const remoteExporting = ref(false)
-const remoteError = ref('')
-const wipeError = ref('')
-const deletingAccount = ref(false)
-const deleteConfirming = ref(false)
-const accountError = ref('')
-const bindBusy = ref(false)
-const bindError = ref('')
 const installOpen = ref(false)
-
-const localRecordCount = computed(() => store.sessions.length + store.meals.length + store.plans.length)
-const syncing = computed(() => syncState.status === 'syncing')
-const syncBadge = computed(() => {
-  if (!syncState.apiEnabled) return '仅本机'
-  if (!syncState.user) return '未登录'
-  if (syncState.status === 'syncing') return '同步中'
-  if (syncState.status === 'offline') return '离线待补传'
-  if (syncState.status === 'unauthorized') return '需重新登录'
-  if (syncState.status === 'error') return '同步出错'
-  if (syncState.pending) return `待上传 ${syncState.pending} 条`
-  if (syncState.conflicts.length) return '需要处理冲突'
-  return '已同步'
-})
-
-function describePlan(plan: Plan): string {
-  return plan.items
-    .map(
-      item =>
-        `${item.date} ${item.exerciseName} ${item.plannedSets ?? '—'}组 × ${item.plannedReps ?? '—'}次 / ${item.plannedDuration ?? '—'}分钟`
-    )
-    .join('；')
-}
-function localConflictPlan(conflict: SyncConflict): string {
-  const local = store.plans.find(plan => (plan.clientId ?? plan.id) === conflict.clientId)
-  return local ? `v${local.version}：${describePlan(local)}` : '见计划历史'
-}
-function adoptPlan(conflict: SyncConflict) {
-  if (!conflict.latestPlan) return
-  store.adoptRemotePlan(conflict.clientId, conflict.latestPlan)
-  clearConflict(conflict.id)
-}
-
-async function mergePlanConflict(conflict: SyncConflict) {
-  if (!store.mergeConflictPlan(conflict.clientId)) return
-  await syncNow()
-  store.showToast({
-    type: 'success',
-    title: '已合并本机完成状态',
-    message: syncState.error || '已按服务端最新版本生成下一版计划，历史里能对回本机版本',
-    duration: 5000
-  })
-}
-
-async function resaveConflict(conflict: SyncConflict) {
-  if (conflict.kind === 'plan' || conflict.kind === 'profile' || conflict.kind === 'adjustment') return
-  if (!store.resaveConflictRecord(conflict.kind, conflict.clientId)) return
-  await syncNow()
-  store.showToast({
-    type: 'success',
-    title: '已另存为新记录',
-    message: syncState.error || '会作为当前账号的新记录上传，原冲突已清除',
-    duration: 4000
-  })
-}
-const syncBadgeVariant = computed<BadgeVariant>(() => {
-  if (!syncState.apiEnabled || !syncState.user) return 'neutral'
-  if (syncState.status === 'unauthorized' || syncState.status === 'error') return 'danger'
-  if (syncState.status === 'offline' || syncState.pending || syncState.conflicts.length) return 'warning'
-  if (syncState.status === 'syncing') return 'info'
-  return 'success'
-})
 
 const formats: { id: PrivacySettings['exportFormat']; label: string }[] = [
   { id: 'json', label: 'JSON（完整结构）' },
@@ -1175,176 +911,6 @@ function downloadBlob(filename: string, blob: Blob) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-function errorMessage(error: unknown): string {
-  return error instanceof Error && error.message ? error.message : '请求失败'
-}
-
-async function submitAuth() {
-  if (authBusy.value) return
-  authError.value = ''
-  if (!authIdentifier.value || !authPassword.value) {
-    authError.value = '请填写邮箱/手机号和密码'
-    return
-  }
-  authBusy.value = true
-  try {
-    let existing = false
-    if (authMode.value === 'login') await remoteLogin(authIdentifier.value, authPassword.value)
-    else existing = (await remoteRegister(authIdentifier.value, authPassword.value)).existing
-    authPassword.value = ''
-    store.showToast({
-      type: 'success',
-      title: existing ? '这个账号已经存在' : authMode.value === 'login' ? '已登录' : '账号已创建',
-      message: existing
-        ? `密码正确，已直接登录并拉取服务端数据；${syncState.pending} 条本机变更待补传`
-        : `已拉取服务端数据；${syncState.pending} 条本机变更待补传`,
-      duration: 3000
-    })
-  } catch (error) {
-    authError.value = errorMessage(error)
-  } finally {
-    authBusy.value = false
-  }
-}
-
-async function startDeviceAccount() {
-  if (authBusy.value) return
-  authError.value = ''
-  authBusy.value = true
-  try {
-    await deviceLogin()
-    store.showToast({
-      type: 'success',
-      title: '设备账号已启用',
-      message: '数据会归属这台设备，并可同步到服务端',
-      duration: 3000
-    })
-  } catch (error) {
-    authError.value = errorMessage(error)
-  } finally {
-    authBusy.value = false
-  }
-}
-
-async function syncNowUI() {
-  if (syncing.value) return
-  await syncNow()
-  if (syncState.error) {
-    store.showToast({ type: 'warning', title: '同步未完成', message: syncState.error, duration: 4000 })
-  } else {
-    store.showToast({
-      type: 'success',
-      title: '已同步',
-      message: syncState.pending ? `仍有 ${syncState.pending} 条待补传` : '本机与服务端已对齐',
-      duration: 2500
-    })
-  }
-}
-
-const mergeForeignArmed = ref(false)
-const mergingForeign = ref(false)
-
-/** 两段式确认：把本机其它账号的记录显式归到当前账号，再走一次同步 */
-async function mergeForeignRecords() {
-  if (mergingForeign.value || !store.foreignRecordCount) return
-  if (!mergeForeignArmed.value) {
-    mergeForeignArmed.value = true
-    return
-  }
-  mergeForeignArmed.value = false
-  mergingForeign.value = true
-  try {
-    const moved = store.adoptForeignRecords()
-    if (!moved) return
-    await syncNow()
-    store.showToast({
-      type: 'success',
-      title: `已并入 ${moved} 条记录`,
-      message: syncState.error ? `并入完成，但同步未走完：${syncState.error}` : '它们会作为当前账号的新记录上传',
-      duration: 5000
-    })
-  } catch (error) {
-    store.showToast({ type: 'error', title: '并入失败', message: errorMessage(error), duration: 5000 })
-  } finally {
-    mergingForeign.value = false
-  }
-}
-
-async function bindAccountUI() {
-  if (bindBusy.value) return
-  bindError.value = ''
-  if (!authIdentifier.value || !authPassword.value) {
-    bindError.value = '请填写邮箱/手机号和密码'
-    return
-  }
-  bindBusy.value = true
-  try {
-    await bindAccount(authIdentifier.value, authPassword.value)
-    authPassword.value = ''
-    store.showToast({
-      type: 'success',
-      title: '已绑定正式账号',
-      message: '设备账号与现有记录已升级，不会搬家',
-      duration: 3000
-    })
-  } catch (error) {
-    bindError.value = errorMessage(error)
-  } finally {
-    bindBusy.value = false
-  }
-}
-
-async function logoutAccount() {
-  await remoteLogout()
-  store.showToast({ type: 'info', title: '已退出账号', message: '本机数据保留，仍可离线使用', duration: 2500 })
-}
-
-function conflictLabel(kind: string): string {
-  if (kind === 'session') return '训练记录'
-  if (kind === 'meal') return '餐食记录'
-  if (kind === 'plan') return '计划版本'
-  if (kind === 'analysis') return '分析记录'
-  if (kind === 'weighIn') return '体重记录'
-  if (kind === 'adjustment') return '调整建议'
-  return '档案'
-}
-
-async function exportRemoteData() {
-  if (remoteExporting.value || !syncState.user) return
-  remoteError.value = ''
-  remoteExporting.value = true
-  try {
-    const { blob, filename } = await exportRemote('csv')
-    downloadBlob(filename, blob)
-    store.showToast({
-      type: 'success',
-      title: '服务端导出已下载',
-      message: '文件由服务端作业生成，表格软件可直接打开',
-      duration: 2500
-    })
-  } catch (error) {
-    remoteError.value = `服务端导出失败：${errorMessage(error)}`
-  } finally {
-    remoteExporting.value = false
-  }
-}
-
-async function deleteAccount() {
-  if (!syncState.user || deletingAccount.value) return
-  accountError.value = ''
-  deletingAccount.value = true
-  try {
-    await deleteRemoteAccount()
-    store.clearAllData()
-    deleteConfirming.value = false
-    store.showToast({ type: 'success', title: '账号已删除', message: '服务端与本机数据都已清除', duration: 3000 })
-  } catch (error) {
-    accountError.value = errorMessage(error)
-  } finally {
-    deletingAccount.value = false
-  }
-}
-
 function exportData(format: PrivacySettings['exportFormat']) {
   exportError.value = ''
   const stamp = new Date().toISOString().slice(0, 10)
@@ -1437,22 +1003,13 @@ function confirmImport() {
   }
 }
 
-async function wipe() {
-  wipeError.value = ''
-  if (syncState.user) {
-    try {
-      await wipeRemote()
-    } catch (error) {
-      wipeError.value = `服务端清除失败：${errorMessage(error)}。本机数据未删除，可重试。`
-      return
-    }
-  }
+function wipe() {
   store.clearAllData()
   confirming.value = false
   store.showToast({
     type: 'success',
     title: '数据已清除',
-    message: syncState.user ? '服务端与本机的档案、训练、餐食与计划都已删除' : '本机的档案、训练、餐食与计划都已删除',
+    message: '本机的档案、训练、餐食与计划都已删除',
     duration: 3000
   })
 }
@@ -2025,106 +1582,5 @@ async function wipe() {
   background: var(--color-neutral-soft);
   padding: 1px 5px;
   border-radius: var(--radius-sm);
-}
-.sync-account {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-  margin: 12px 0;
-}
-.sync-account > div {
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
-  background: var(--color-neutral-soft);
-  display: grid;
-  gap: 3px;
-}
-.sync-account span {
-  font-size: 11px;
-  color: var(--color-text-muted);
-}
-.sync-account strong,
-.sync-account code {
-  font-size: 13px;
-  color: var(--color-ink);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.sync-conflicts {
-  margin-top: 14px;
-  padding: 11px 13px;
-  border-radius: var(--radius-sm);
-  background: var(--color-caution-soft);
-  border: 1px solid var(--color-caution);
-}
-.sync-conflicts > strong {
-  display: block;
-  font-size: 13px;
-  color: var(--color-caution);
-  margin-bottom: 6px;
-}
-.sync-conflicts ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: 6px;
-}
-.sync-conflicts li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: 12px;
-  color: var(--color-text-secondary);
-  line-height: 1.5;
-}
-.sync-conflicts li > div {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.conflict-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  align-items: flex-end;
-}
-.foreign-data {
-  margin-top: 12px;
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
-  background: var(--color-neutral-soft);
-  color: var(--color-text-secondary);
-  font-size: 13px;
-  line-height: 1.6;
-}
-.conflict-table {
-  width: 100%;
-  border-collapse: collapse;
-  margin: 8px 0;
-}
-.conflict-table th,
-.conflict-table td {
-  padding: 6px;
-  text-align: left;
-  vertical-align: top;
-  border: 1px solid var(--color-border);
-  overflow-wrap: anywhere;
-}
-.account-danger {
-  margin-top: 18px;
-  padding-top: 16px;
-  border-top: 1px solid var(--color-border);
-}
-.account-danger h3 {
-  font-size: 14px;
-  color: var(--color-danger);
-  margin: 0 0 6px;
-}
-@media (max-width: 767px) {
-  .sync-account {
-    grid-template-columns: 1fr 1fr;
-  }
 }
 </style>

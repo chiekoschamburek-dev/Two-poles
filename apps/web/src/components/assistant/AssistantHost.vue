@@ -270,7 +270,6 @@ import {
 import { handOffAnalysisVideo } from '@/services/analysisIntake'
 import { makeFoodThumbnail } from '@/services/foodRecognition'
 import { canUseLlm, usingDefault, type LlmMessage } from '@/services/llm'
-import { syncState } from '@/services/sync'
 import { useAppStore } from '@/stores/app'
 import type { Meal } from '@/types/domain'
 import { prepareModelImage } from '@/utils/modelImage'
@@ -285,7 +284,7 @@ const router = useRouter()
 const { reminders, toggleReminder, addReminder, updateReminder, removeReminder } = useSupplementReminders()
 const { history: proactiveHistory, bubble, unread, setPanelOpen, dismissBubble } = useAssistantProactive()
 const { modalOpen: wellnessModalOpen } = useWellnessDock()
-const owner = computed(() => syncState.user?.id || store.userProfile?.id || 'demo-user')
+const owner = computed(() => store.userProfile?.id || 'demo-user')
 
 const panelEl = ref<HTMLElement>()
 const conversation = ref<HTMLElement>()
@@ -499,9 +498,9 @@ watch(
 )
 
 watch(
-  [() => syncState.user?.id, owner],
+  owner,
   () => {
-    // 换账号：旧账号的对话已按归属落盘，这里只切换到新账号自己的对话历史
+    // 档案归属变化时切换到对应的本地对话。
     if (owner.value !== chatOwner) {
       persistChat()
       applyChatState(owner.value)

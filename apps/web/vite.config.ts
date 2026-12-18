@@ -24,7 +24,7 @@ interface DefaultLlm {
 
 /**
  * 推理型模型默认会先输出思维链，助手/排课/识别都是要求短 JSON 的结构化任务，
- * 思考阶段可能把单次请求拖到超过网关超时。与线上 `apps/api/llm.js` 保持同一规则：
+ * 思考阶段可能让单次请求超过等待时间。
  * 对 SiliconFlow 默认关闭思考，需要时可用 enableThinking 或 LLM_ENABLE_THINKING=true 打开。
  */
 function shouldDisableThinking(baseUrl: string, explicit: unknown, thinkingEnabled = false): boolean {
@@ -213,33 +213,9 @@ export default defineConfig(({ mode }) => {
     enableThinking: pick('LLM_ENABLE_THINKING') === 'true'
   }
   return {
-    // 验证夹具入口只在 EVAL=1 时进构建产物；正常生产构建不含它。
-    ...(process.env.EVAL === '1'
-      ? {
-          build: {
-            rollupOptions: {
-              input: {
-                main: fileURLToPath(new URL('./index.html', import.meta.url)),
-                motionEval: fileURLToPath(new URL('./eval/motion-eval.html', import.meta.url))
-              }
-            }
-          }
-        }
-      : {}),
     plugins: [
       vue(),
       llmProxy(defaults),
-      {
-        name: 'twopoles-dev-mock-worker',
-        apply: 'serve',
-        configureServer(server) {
-          if ((process.env.VITE_API_MOCK ?? fileEnv.VITE_API_MOCK ?? launchEnv.VITE_API_MOCK) !== 'true') return
-          server.middlewares.use('/mockServiceWorker.js', (_req, res) => {
-            res.setHeader('Content-Type', 'application/javascript')
-            res.end(readFileSync(new URL('./node_modules/msw/lib/mockServiceWorker.js', import.meta.url)))
-          })
-        }
-      },
       {
         // Service Worker 的缓存名带构建号：每次发布换一个，旧版本的运行时缓存会在 activate 时被清掉。
         // 同时把这次构建的入口/懒加载 JS、CSS 与图标写进 install 预缓存，保证首访后立刻断网也能打开。
@@ -275,7 +251,7 @@ export default defineConfig(({ mode }) => {
               .replace('/* __PRECACHE_ASSETS__ */ []', JSON.stringify(precache))
             writeFileSync(file, next)
           } catch {
-            // 没生成 sw.js（例如 EVAL 构建）时跳过
+            // 未生成 sw.js 时跳过
           }
         }
       }
@@ -285,23 +261,7 @@ export default defineConfig(({ mode }) => {
         '@': fileURLToPath(new URL('./src', import.meta.url))
       }
     },
-    server: {
-      port: 5173,
-      host: true,
-      proxy: {
-        '/api/v1': {
-          target: process.env.API_PROXY_TARGET ?? 'http://127.0.0.1:8787',
-          changeOrigin: false
-        }
-      }
-    },
-    preview: {
-      proxy: {
-        '/api/v1': {
-          target: process.env.API_PROXY_TARGET ?? 'http://127.0.0.1:8787',
-          changeOrigin: false
-        }
-      }
-    }
+    server: { port: 5173, host: 'localhost' },
+    preview: { host: 'localhost' }
   }
 })

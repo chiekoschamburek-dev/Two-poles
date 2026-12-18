@@ -259,20 +259,10 @@ import {
 } from '@/services/mealRules'
 import { LOW_CONFIDENCE } from '@/services/foodRecognition'
 import { canUseLlm, usingDefault } from '@/services/llm'
-import { hydrateMealThumbs } from '@/services/mealThumbs'
 import { toISODate } from '@/utils/time'
 import { useToday } from '@/composables/useToday'
 
 const store = useAppStore()
-
-// 缩略图不随同步下发，展示前按需补齐（取到后写回本机记录）
-watch(
-  () => store.meals,
-  list => {
-    void hydrateMealThumbs(list, () => store.persistState())
-  },
-  { immediate: true }
-)
 
 const { now, today } = useToday()
 const refDate = ref(new Date(now.value.getFullYear(), now.value.getMonth(), now.value.getDate()))

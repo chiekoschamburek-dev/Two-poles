@@ -16,7 +16,6 @@ import {
   type ProactiveRoute
 } from '@/services/assistantProactive'
 import { callLlmChat, canUseLlm, extractJson } from '@/services/llm'
-import { syncState } from '@/services/sync'
 import { ASSISTANT_PROACTIVE_KEY_PREFIX } from '@/services/storage'
 import { toISODate } from '@/utils/time'
 
@@ -152,7 +151,7 @@ function readDietNotified(today: string): string[] {
 }
 
 function ownerId(): string {
-  return syncState.user?.id || store?.userProfile?.id || 'demo-user'
+  return store?.userProfile?.id || 'demo-user'
 }
 
 function mealSignature(): string {

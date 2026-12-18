@@ -7,7 +7,7 @@
 | | 动作分析 | 食物图片识别 |
 |---|---|---|
 | 输入 | 相册视频，1–60 秒，≤ 200 MB | 照片（拍照/选图）≤ 12 MB |
-| 推理位置 | 纯本机（视频不出设备） | 可选：服务端代理的视觉模型，或本机 EfficientDet-Lite0 |
+| 推理位置 | 本机提取关键点，启用 AI 解读时可发送测量摘要和关键截图 | 可选视觉模型或本机 EfficientDet-Lite0 |
 | 模型 | MediaPipe Pose Landmarker（33 关键点） | 云端多模态模型 / COCO EfficientDet-Lite0（9 类） |
 | 产物 | 测量值 + 关注项 + 参考观察 + 六层证据 | 食物条目 + 类别 + 可选份量 / 热量区间 |
 | 明确不做 | 不评分、不判“姿势对错”、不替代专业评估 | 不判断真实分量、不评价吃多吃少、不给营养/医疗建议 |
@@ -93,14 +93,14 @@
 ## 1.9 证据与版本
 
 - 六层证据 JSON：`pose → action → view → event → metric → finding`，记录测到了什么、判定理由与未评部分。
-- 单条证据 compact 到 ≤ 6 KB 后落盘/同步。
+- 单条证据 compact 到 ≤ 6 KB 后保存到本机。
 - 版本常量：引擎 `motion-engine-v2.11` / 特征 `motion-feature-v2` / 配置 `motion-config-v2` / 规则 `motion-analysis-rules-v4` / 模型 `rule-baseline-0`。
 - 长期趋势按 `ruleVersion` + `engineVersion` 断线，口径变化不混算。
 
 ## 1.10 评测与真值边界
 
 - 真实素材人工标注位于 `apps/web/scripts/motion-eval/truth/`，标注状态为 `provisional`（未人工复核）。
-- 冻结夹具在 `apps/web/scripts/motion-eval/fixtures/`，含 `manifest.json`（逐文件 sha256），`npm run eval:replay -- --gate` 先验签再评测。
+- 冻结夹具在 `apps/web/scripts/motion-eval/fixtures/`，含 `manifest.json`（逐文件 sha256），`npm run eval:replay -- --gate` 先校验序列再评测。
 - 步态周期允许 ±1–2 容差（2D 标注不确定度），重复次数要求精确。
 - 评测全绿表示引擎与标注一致，不等于人体工效学准确率。
 
@@ -128,7 +128,7 @@
 
 ## 2.4 云端识别
 
-- 走同源 `/api/llm/chat`：本地由 Vite 中间件、线上由 ESA 边缘函数 `apps/api/llm.js` 代理；模型密钥只在服务端函数变量，浏览器只拿到 `{ available, model }`。
+- 走同源 `/api/llm/chat`，由 Vite 代理。默认密钥从本机环境读取，用户在设置页填写的自定义密钥由浏览器保存。
 - 请求参数：`temperature = 0.1`，120 秒超时（可取消），图片以 `image_url` data URL 发送。
 - system prompt 的约束：
   1. 只输出一个 JSON 对象，不要 Markdown 与解释；
@@ -193,7 +193,6 @@
 | 命令 | 覆盖 |
 |---|---|
 | `npm run selfcheck` | 领域/规则/存储/动作/食物校验/助手等纯逻辑断言 |
-| `npm run test:api` | 服务端端到端测试 |
 | `npm run eval:synthetic` | 合成序列：几何精度、遮挡计数、半程/浅蹲边界 |
 | `npm run eval:replay -- --gate` | 真实素材夹具：动作/视角/次数/步态对齐 provisional 真值 |
 
@@ -212,5 +211,5 @@
 | `apps/web/src/services/foodComposition.ts` | 食物目录、单位↔克数、混合菜判定 |
 | `apps/web/src/utils/modelImage.ts` | 图片预处理（1024 px / JPEG 0.85 / 12 MB 上限） |
 | `apps/web/src/components/meals/FoodCaptureDialog.vue` | 拍照→同意→识别→保存交互 |
-| `apps/api/llm.js` | 边缘函数：`/api/llm/chat|status|ping` 代理与密钥托管 |
+| `apps/web/vite.config.ts` | 本机模型接口代理 |
 | `apps/web/scripts/motion-eval/` | 真值、夹具、replay 门禁、合成评测 |

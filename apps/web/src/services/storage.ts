@@ -38,20 +38,6 @@ export interface StoredState {
   supplements?: SupplementReminder[]
 }
 
-export interface SyncMeta {
-  lastSyncAt: string
-  userId: string
-}
-
-/** 纪元跳变时本机未上传记录的紧急备份；记录本身会转为冲突继续留在主数据里。 */
-export interface ResetBackup {
-  at: string
-  userId: string
-  sessions: TrainingSession[]
-  meals: Meal[]
-  analyses: MotionAnalysis[]
-}
-
 const LEGACY_KEY = 'twopoles_state'
 /** 模式分类取消前的切换历史 key；迁移与清数据时顺手删掉 */
 const LEGACY_MODE_LOG_KEY = 'twopoles.v1.modeLog'
@@ -68,14 +54,7 @@ const KEYS = {
   adjustmentResolutions: 'twopoles.v1.adjustmentResolutions',
   analyses: 'twopoles.v1.analyses',
   weighIns: 'twopoles.v1.weighIns',
-  supplements: 'twopoles.v1.supplements',
-  syncMeta: 'twopoles.v1.syncMeta',
-  syncOwner: 'twopoles.v1.syncOwner',
-  dataVersions: 'twopoles.v1.dataVersions',
-  outbox: 'twopoles.v1.outbox',
-  conflicts: 'twopoles.v1.conflicts',
-  /** 账号数据纪元跳变前，本机未上传记录的快照；只在紧急恢复时读 */
-  resetBackup: 'twopoles.v1.resetBackup'
+  supplements: 'twopoles.v1.supplements'
 } as const
 
 export const STORAGE_KEYS = KEYS
@@ -126,8 +105,7 @@ function removeKey(key: string) {
 
 /**
  * 调整建议的已处理记录：新格式是 { status, updatedAt }，旧版本只有裸字符串。
- * 这里统一成新格式，旧记录补一个空 updatedAt（同步时服务端按「空串最旧」处理，
- * 不会拿它盖掉别的设备上更新过的记录）。
+ * 这里统一成新格式，旧记录缺少时间时补一个空 updatedAt。
  */
 export function normalizeAdjustmentResolutions(raw: unknown): AdjustmentResolutions {
   const out: AdjustmentResolutions = {}
@@ -343,6 +321,9 @@ export function storageUsage(): { used: number; keys: number } {
 
 export function clearStoredState() {
   for (const key of Object.values(KEYS)) removeKey(key)
+  // 手动清空时也清理旧版遗留的本地数据。
+  for (const key of ['syncMeta', 'syncOwner', 'dataVersions', 'outbox', 'conflicts', 'resetBackup'])
+    removeKey('twopoles.v1.' + key)
   removeKey(LEGACY_KEY)
   removeKey(LEGACY_MODE_LOG_KEY)
   clearAllBaselineSamples()
@@ -359,75 +340,4 @@ export function clearStoredState() {
   } catch {
     // 隐私模式下读不到 key 列表时，至少固定 key 已清
   }
-}
-
-export function readSyncMeta(): SyncMeta | null {
-  const value = readJson<SyncMeta | null>(KEYS.syncMeta, null)
-  if (!value || typeof value.lastSyncAt !== 'string' || typeof value.userId !== 'string') return null
-  return value
-}
-
-export function writeSyncMeta(meta: SyncMeta): boolean {
-  return writeJson(KEYS.syncMeta, meta)
-}
-
-/**
- * 纪元跳变前保存本机未上传记录。主流程会把这些记录转成冲突继续留在列表里，
- * 这份快照只用于用户误点「忽略」或后续逻辑出错时的恢复。
- */
-export function writeResetBackup(backup: ResetBackup): boolean {
-  return writeJson(KEYS.resetBackup, backup)
-}
-
-export function readResetBackup(): ResetBackup | null {
-  return readJson<ResetBackup | null>(KEYS.resetBackup, null)
-}
-
-export function clearSyncMeta() {
-  removeKey(KEYS.syncMeta)
-}
-
-/**
- * 这台设备上一个登录过的账号 id。登出不清，用来区分「首次登录，接管本机数据」和
- * 「换账号，绝不能把上一个账号的记录带过去」。清空全部数据时会随 KEYS 一起删除。
- */
-export function readSyncOwner(): string {
-  const owner = readJson<string | null>(KEYS.syncOwner, null)
-  return typeof owner === 'string' ? owner : ''
-}
-
-export function writeSyncOwner(userId: string): boolean {
-  return writeJson(KEYS.syncOwner, userId)
-}
-
-/**
- * 每个账号最后一次见到的服务端数据纪元。与服务端 user_data_version 对应；
- * 纪元变大说明数据在其它设备被清除，客户端要清掉本机副本再全量拉取。
- */
-export function readDataVersion(userId: string): number {
-  const map = readJson<Record<string, unknown>>(KEYS.dataVersions, {})
-  const value = map[userId]
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0
-}
-
-export function writeDataVersion(userId: string, version: number): boolean {
-  const map = readJson<Record<string, unknown>>(KEYS.dataVersions, {})
-  map[userId] = version
-  return writeJson(KEYS.dataVersions, map)
-}
-
-export function readOutbox<T>(): T[] {
-  return readJson<T[]>(KEYS.outbox, [])
-}
-
-export function writeOutbox<T>(items: T[]): boolean {
-  return writeJson(KEYS.outbox, items)
-}
-
-export function readSyncConflicts<T>(): T[] {
-  return readJson<T[]>(KEYS.conflicts, [])
-}
-
-export function writeSyncConflicts<T>(items: T[]): boolean {
-  return writeJson(KEYS.conflicts, items)
 }

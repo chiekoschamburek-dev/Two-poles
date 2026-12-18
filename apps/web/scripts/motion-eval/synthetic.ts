@@ -1,8 +1,8 @@
 // 合成关键点验证：可在纯 node 跑，隔离「几何数学误差」与「真实视频识别误差」。
-// 真实视频的角度/问题识别准确率必须走 run-eval.mjs（浏览器 + MediaPipe），这里拿不到。
+// 真实视频还需用浏览器和 MediaPipe 实测。
 import type { NormalizedLandmark } from '@mediapipe/tasks-vision'
 import { computeMetrics } from '@/composables/poseMath'
-import { createRepMachine } from '@/composables/repMachine'
+import { createRepMachine, type RepRule } from '@/composables/repMachine'
 import { extractMotionFrame, measureJointAngle, measureTrunkAngle, type MotionFrame } from '@/services/motionAnalysis'
 
 const DEG = Math.PI / 180
@@ -190,7 +190,7 @@ function squatFrames(reps: number, bottomKnee: number, fps = 15): MotionFrame[] 
   }
   return frames
 }
-function countReps(frames: MotionFrame[], rule = SQUAT_RULE): number {
+function countReps(frames: MotionFrame[], rule: RepRule = SQUAT_RULE): number {
   const machine = createRepMachine(rule)
   for (const frame of frames) {
     const sample = measureJointAngle(frame, 'knee')

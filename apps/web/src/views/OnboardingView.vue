@@ -339,7 +339,7 @@
       </div>
     </form>
 
-    <p class="privacy">档案默认保存在本机，登录后可同步到账号。</p>
+    <p class="privacy">档案保存在当前浏览器，可在设置中导出备份。</p>
   </div>
 </template>
 
@@ -437,7 +437,7 @@ watch(
   profile => {
     const previous = JSON.parse(savedDraft) as typeof draft
     const next = createProfileDraft(profile)
-    // 账号资料稍后同步到本机时，只回填尚未编辑的字段。
+    // 档案载入后只回填尚未编辑的字段。
     const untouched = (key: keyof typeof draft) => JSON.stringify(draft[key]) === JSON.stringify(previous[key])
     const changes = Object.entries(next).filter(([key]) => untouched(key as keyof typeof draft))
     Object.assign(draft, Object.fromEntries(changes))

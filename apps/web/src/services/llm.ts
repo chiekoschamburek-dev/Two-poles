@@ -102,7 +102,7 @@ export function canUseLlm(cfg: LlmConfig | null | undefined, fallback: LlmDefaul
   return isLlmReady(cfg) || fallback.available
 }
 
-/** 每次请求都绕开 HTTP 缓存：线上边缘节点可能缓存过 /api/llm/* 的旧响应 */
+/** 每次请求都绕开 HTTP 缓存：避免复用旧的模型状态 */
 function apiUrl(path: string): string {
   const sep = path.includes('?') ? '&' : '?'
   return `${path}${sep}_=${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
@@ -111,8 +111,8 @@ function apiUrl(path: string): string {
 type ProxyBodyKind = 'json' | 'html' | 'empty' | 'invalid'
 
 /**
- * 代理的正常响应是 JSON；ESA 函数为了保住网关连接会先发空格再写 JSON。
- * 如果拿到 HTML，说明 /api/llm/* 根本没进函数，而是被静态托管回退成 index.html。
+ * 代理的正常响应是 JSON。
+ * 如果拿到 HTML，说明 /api/llm/* 没有交给代理，而是被静态托管回退成 index.html。
  */
 async function readProxyBody(res: Response): Promise<{ data: Record<string, unknown>; kind: ProxyBodyKind }> {
   let raw = ''
@@ -137,7 +137,7 @@ async function readProxyBody(res: Response): Promise<{ data: Record<string, unkn
 }
 
 const SPA_FALLBACK_ERROR =
-  '线上 /api/llm/* 返回了 HTML，被 SPA 回退成了 index.html，模型代理没有执行。请确认站点由阿里云 ESA「函数和 Pages」部署，esa.jsonc 的 entry 指向 apps/api/llm.js，并且函数已发布到生产环境；本地请用 npm run dev 或 npm run preview。'
+  '模型代理未启动，请在项目根目录运行 npm run dev 或 npm run preview 并从终端显示的网址打开应用。'
 
 let routeWarned = false
 
@@ -571,7 +571,6 @@ export interface LlmCallOptions {
 /**
  * 通过同源代理调用模型。浏览器直连第三方 API 多数会被 CORS 拦掉，
  * 所以统一走 /api/llm/*：本地由 vite.config.ts 的中间件转发，
- * 线上由阿里云 ESA 函数入口（apps/api/llm.js，esa.jsonc 的 entry）转发。
  * 文本计划与照片识别共用这一条调用路径和同一份模型配置。
  */
 export async function callLlmChat(
@@ -604,7 +603,7 @@ export async function callLlmChat(
     if (kind === 'empty') {
       return {
         text: '',
-        error: `模型代理没有返回内容（HTTP ${res.status}）：连接在模型答复前就断开了。通常是模型超过边缘网关等待上限，请重试或换更快的模型；若持续出现，请确认 ESA 函数已发布。`,
+        error: `模型代理没有返回内容（HTTP ${res.status}）：连接在模型答复前就断开了。请检查本地代理和模型连接后重试。`,
         model
       }
     }
@@ -612,15 +611,14 @@ export async function callLlmChat(
       const detail = typeof data.error === 'string' ? data.error : `HTTP ${res.status}`
       return { text: '', error: `模型接口返回错误：${detail}`, model }
     }
-    // ESA 函数会先发一个空格再流式写入 JSON；上游错误也会以 200 + {error} 的形式回来
+    // 兼容返回 200 和错误信息的接口
     if (typeof data.error === 'string' && data.error.trim()) {
       return { text: '', error: `模型接口返回错误：${data.error}`, model }
     }
     if (kind !== 'json' || typeof data.text !== 'string' || !data.text.trim()) {
       return {
         text: '',
-        error:
-          '模型代理返回了无法识别的响应。请重试；本地请用 npm run dev / npm run preview，线上请确认 /api/llm/chat 由 ESA 函数入口处理。',
+        error: '模型代理返回了无法识别的响应。请确认从 npm run dev 或 npm run preview 启动后重试。',
         model
       }
     }
@@ -630,8 +628,7 @@ export async function callLlmChat(
     if (msg.includes('Failed to fetch') || msg.includes('NetworkError')) {
       return {
         text: '',
-        error:
-          '连不上模型代理：本地请用 npm run dev / npm run preview；若已部署到 ESA，请确认函数入口（entry）和函数变量 LLM_DEFAULT_* 已配置并重新部署。'
+        error: '连不上模型代理：请确认已运行 npm run dev 或 npm run preview。'
       }
     }
     return { text: '', error: `调用失败：${msg}` }

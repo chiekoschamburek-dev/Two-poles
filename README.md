@@ -1,135 +1,49 @@
 # 两仪 · TwoPoles
 
-运动与饮食双极协同 App。产品以本机优先和离线可用为基础，可选账号登录、跨设备同步和 Node 后端导出；前端支持 PWA 和 Capacitor Android。
+程序设计课程项目。用电脑浏览器记录运动、饮食和补剂提醒，分析动作视频，并通过两仪助手查看或修改记录。应用在本机运行，模型对话可以按需接入。
 
-## 技术栈
+## 启动
 
-- 前端：Vue 3、TypeScript、Pinia、Vue Router、Vite
-- 端侧能力：MediaPipe Pose Landmarker、EfficientDet、IndexedDB、Service Worker
-- 安卓：Capacitor 8 与 Android 原生本地通知
-- 后端：Node.js 24、原生 HTTP、内置 `node:sqlite`
-- 部署：阿里云 ESA Pages、边缘函数和独立 Node API 主机
+安装 Node.js 24 并使用近期版本的 Chrome 或 Edge。在包含本文件的目录打开终端。
 
-## 仓库结构
-
-```text
-Two-poles/
-├── apps/
-│   ├── web/                    # 前端、PWA、动作评测、Capacitor Android
-│   │   ├── public/             # 静态资源、演示视频、PWA 与 APK
-│   │   ├── scripts/            # 构建、图标、资产与评测脚本
-│   │   ├── src/
-│   │   │   ├── components/     # 布局、通用组件、双极、饮食、档案、报告
-│   │   │   ├── composables/    # 姿态、计数、语音、分析、提醒和唤醒锁
-│   │   │   ├── services/       # 规则、存储、同步、API、识别和运动学
-│   │   │   ├── stores/app.ts   # Pinia 主状态
-│   │   │   ├── views/          # 路由页面
-│   │   │   └── router/index.ts # 前端路由
-│   │   └── android/            # Capacitor 原生工程
-│   └── api/                    # 可选账号、同步、报告、导出与 SQLite
-│       ├── http/routes/        # auth、profile、sessions、meals、plans 等路由
-│       ├── db/                 # schema、迁移、事务和数据库入口
-│       ├── llm.js              # /api/llm/* 模型代理边缘入口
-│       └── api.test.mjs        # Node API 集成测试
-├── assets/                     # 品牌、ER 图、架构图和界面素材
-├── docs/
-│   ├── web.md                  # 前端工程说明
-│   ├── api.md                  # 后端接口说明
-│   ├── deploy.md               # 部署说明
-│   ├── pipelines.md            # 动作分析与食物识别流程
-│   ├── motion-analysis-v2.md   # 动作分析引擎 v2
-│   ├── assistant.md            # 两仪助手原理与边界
-│   └── project-overview.md     # 全项目详细解析
-├── food-trainning/             # 独立食物识别模型训练工程（数据/权重不入库）
-├── .github/workflows/ci.yml    # 持续集成
-├── CONTEXT.md                  # 领域术语和当前口径
-├── esa.jsonc                   # ESA 静态站点与边缘函数配置
-└── package.json                # 根目录统一脚本入口
-```
-
-完整解析见 [docs/project-overview.md](docs/project-overview.md)。领域术语以 [CONTEXT.md](CONTEXT.md) 为准。
-
-## 快速开始
-
-根目录提供统一脚本：
-
-```bash
-npm --prefix apps/web install
+```sh
+npm --prefix apps/web ci
 npm run dev
 ```
 
-打开 `http://localhost:5173`。
+第一次安装依赖需要网络。打开终端显示的本机网址，通常为 `http://localhost:5173`。保持终端开启，结束时按 Ctrl+C。摄像头需要浏览器授权。不要直接双击 HTML 文件。
 
-前端默认纯本机运行，不需要启动后端。首次使用实时姿态分析时：
+演示时也可以先执行 `npm run build`，再执行 `npm run preview`。预览通常使用 4173 端口。**不同端口的浏览器记录相互独立**，演示前请固定使用同一个网址和浏览器配置。需要迁移时在设置页导出、导入 JSON。
 
-```bash
-cd apps/web
-npm run camera:assets
-```
+应用用 Vue 3、TypeScript、Pinia 和 Vue Router 实现。Vite 提供网页与模型转发服务。姿态模型、浏览器推理文件和演示视频已放在 `apps/web/public/`。无需启动数据库、Python 服务或手机模拟器。
 
-摄像头只能在 localhost 或 HTTPS 上使用。
+## 演示顺序
 
-## 可选后端
+1. 完成首次引导，记录一餐。修改餐次并刷新，查看记录是否保留。
+2. 在补剂页新增一条提醒，设置到下一分钟，保持页面运行。用暂停开关、编辑和删除演示提醒管理。切到后台时是否收到系统通知取决于浏览器权限和调度。
+3. 在动作分析页选择 [快走样例](apps/web/public/demo-videos/brisk-walk.mp4)。观察动作类型、机位、步态周期及低置信度说明，再打开历史记录。跟练页使用摄像头实时计数。
+4. 配置模型后，对助手说“每天 08:00 提醒我吃维生素 D”。先查看修改预览，确认后回补剂页检查。也可选择暂不修改，验证记录保持原样。
 
-启动 Node API：
+## 模型配置与数据范围
 
-```bash
-cd apps/api
-npm start
-```
+- 未配置模型时，可以用本机动作分析、手动记录、补剂提醒、规则计划和本机食物识别。模型对话、AI 解读与云端图片识别需要可用的模型接口。
+- 将 `apps/web/.env.example` 复制为同目录的 `.env`，填写兼容 OpenAI Chat Completions 的接口基础地址、密钥及模型名，重启服务。基础地址通常以 `/v1` 结尾，代理会追加 `/chat/completions`。也可在设置页填写，设置页的自定义配置会保存在该浏览器中。
+- 本版供本机使用。请用演示数据，不要提交真实密钥或个人备份。原始动作视频在本机处理。开启动作 AI 解读并接入模型后，测量摘要与最多四张关键截图会发给所选接口。助手勾选“参考我的记录”会发送记录摘要。本机食物识别无需发送照片给云端模型。
+- 没有云同步和独立安卓安装包。关闭网页后无法保证定时提醒。设置中的安装入口使用浏览器安装能力。
 
-默认监听 `http://127.0.0.1:8787/api/v1`。
+## 代码导航
 
-另一终端启动前端并连接后端：
+| 想了解什么 | 从哪里开始 |
+| --- | --- |
+| 总体结构和答辩演示 | [系统设计与答辩](docs/project-overview.md) |
+| 训练、饮食、备份、补剂定时器 | [记录与补剂](docs/web.md) |
+| 关键点、动作分段、计数与测量 | [动作分析引擎](docs/motion-analysis-v2.md) |
+| 动作与食物识别流程 | [识别流程](docs/pipelines.md) |
+| 自然语言到确认执行 | [两仪助手与 Agent Harness](docs/assistant.md) |
+| 术语与统计定义 | [术语表](CONTEXT.md) |
 
-```bash
-# PowerShell
-$env:VITE_API_BASE_URL="same-origin"
-npm run dev
-```
+## 验证
 
-完整接口和环境变量见 [docs/api.md](docs/api.md)。生产环境必须设置独立随机的 `AUTH_SECRET`，并配置 HTTPS、刷新 Cookie 和精确 CORS 白名单。
+`npm run check` 依次执行脚本类型检查、业务自检、合成动作测试、固定样本回放、应用类型检查和构建。可单独执行 `npm run selfcheck`、`npm run eval:synthetic` 或 `npm run eval:replay -- --gate`。自检中模型响应由测试构造，不消耗模型额度。
 
-## 常用检查
-
-```bash
-npm run check         # lint + 格式 + 类型 + 自检 + API/同步测试 + 动作评测门禁 + 构建
-npm run typecheck
-npm run selfcheck
-npm run test:api
-npm run test:sync
-npm run eval:replay -- --gate
-npm run build
-```
-
-部分端到端脚本位于前端包中：
-
-```bash
-cd apps/web
-npm run test:sync
-npm run verify:web
-npm run verify:execution
-npm run eval:fixtures
-```
-
-## 部署
-
-- 静态站点、PWA 和 `/api/llm/*`：阿里云 ESA Pages/边缘函数。
-- `/api/v1/*`：独立部署到 Node 24 主机，由 ESA 边缘函数转发。
-- Android：通过 Capacitor 同步原生工程并构建 APK；页面更新可通过线上 WebView 即时生效，原生插件或权限变更才需要换包。
-
-详细步骤见 [docs/deploy.md](docs/deploy.md)。
-
-## 文档导航
-
-| 主题 | 文档 |
-|---|---|
-| 全项目架构、数据流和模块职责 | [docs/project-overview.md](docs/project-overview.md) |
-| 前端页面、组件、状态与端侧能力 | [docs/web.md](docs/web.md) |
-| 两仪助手（bot）的对话、主动提醒与模型边界 | [docs/assistant.md](docs/assistant.md) |
-| 后端接口、认证、同步和 SQLite | [docs/api.md](docs/api.md) |
-| 部署、LLM 密钥和 APK 发布 | [docs/deploy.md](docs/deploy.md) |
-| 动作分析与食物识别管线 | [docs/pipelines.md](docs/pipelines.md) |
-| 动作分析引擎 v2 | [docs/motion-analysis-v2.md](docs/motion-analysis-v2.md) |
-| 独立食物识别训练工程 | [food-trainning/README.md](food-trainning/README.md) |
-| 领域术语 | [CONTEXT.md](CONTEXT.md) |
+固定回放使用预先提取的关键点。回放通过说明当前规则与这些样本的初标一致。重新解码视频、调用摄像头和连接真实模型需分别验证。

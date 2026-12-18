@@ -855,8 +855,7 @@ async function persistResult(analysisResult: MotionAnalysisResult, view: Analysi
     ...(analysisResult.skippedRules?.length ? { skippedRules: analysisResult.skippedRules } : {}),
     ...(analysisResult.analyzedRange ? { analyzedRange: analysisResult.analyzedRange } : {}),
     ...(analysisResult.evidence ? { evidence: compactEvidence(analysisResult.evidence) } : {}),
-    createdAt: new Date().toISOString(),
-    _sync: 'pending'
+    createdAt: new Date().toISOString()
   }
   store.addAnalysis(record)
   if (previousId) store.removeAnalysis(previousId)

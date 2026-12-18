@@ -5,7 +5,7 @@
 // 缓存策略：
 //   - 页面导航：网络优先，失败回退缓存——在线时永远拿新版本，断网兜底旧版本
 //   - 同源静态资源：缓存优先——构建产物文件名带哈希、public 资源基本不变，缓存命中即离线可用
-//   - /api/*（LLM 代理与账号同步）与带 Range 的请求（视频拖动分段取流）一律不拦截
+//   - /api/*（本地模型代理）与带 Range 的请求（视频拖动分段取流）一律不拦截
 // 构建时由 vite 插件替换成构建号：每次发布换一个缓存名，旧运行时缓存会在 activate 时删除。
 // 开发环境保持占位符（只有一个缓存，无需轮换）。
 const VERSION = '__BUILD_ID__'
@@ -60,8 +60,6 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url)
   if (url.origin !== self.location.origin) return
   if (url.pathname.startsWith('/api/')) return
-  // APK 等大文件下载直连网络：不缓存也不做页面兜底，否则下载失败会被缓存首页顶掉
-  if (url.pathname.startsWith('/apk/')) return
   // 视频拖动走 Range 分段请求，Cache API 兜不住完整响应，直接放行给浏览器 HTTP 缓存
   if (request.headers.has('range')) return
 

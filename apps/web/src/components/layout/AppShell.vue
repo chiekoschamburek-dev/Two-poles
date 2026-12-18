@@ -27,11 +27,6 @@
     <!-- 路由切换后用读屏播报页面名：SPA 换页不会触发浏览器默认的"已加载"提示 -->
     <p class="visually-hidden" aria-live="polite" aria-atomic="true">{{ pageAnnouncement }}</p>
     <MobileNav />
-    <!-- 同步出问题（失败/冲突/登录过期）时全站可见，不用用户自己翻设置页 -->
-    <button v-if="syncProblem" type="button" class="sync-flag" @click="router.push('/settings')">
-      <CloudOff :size="15" aria-hidden="true" />
-      <span>{{ syncProblem }} · 去处理</span>
-    </button>
     <WellnessDock />
     <AssistantHost :open="assistantOpen" @open="openAssistant" @close="closeAssistant" />
     <PlanDraftDialog />
@@ -41,8 +36,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { CloudOff } from 'lucide-vue-next'
+import { useRoute } from 'vue-router'
 import TopBar from './TopBar.vue'
 import SidebarNav from './SidebarNav.vue'
 import MobileNav from './MobileNav.vue'
@@ -59,13 +53,10 @@ import { initDietFeedback, stopDietFeedback } from '@/composables/useDietFeedbac
 import { initAssistantProactive, stopAssistantProactive } from '@/composables/useAssistantProactive'
 import { resetBodyScroll } from '@/services/scrollLock'
 import { pruneMealPhotos } from '@/services/mealPhotos'
-import { checkAppUpdate, markUpdateNotified, shouldNotifyUpdate } from '@/services/appUpdate'
-import { syncState } from '@/services/sync'
 
 const mobileOpen = ref(false)
 const assistantOpen = ref(false)
 const route = useRoute()
-const router = useRouter()
 const store = useAppStore()
 /** 清除数据后的恢复入口：允许在未完成引导时只打开设置页，避免导入被引导门挡住。 */
 const isRestoreFlow = computed(() => route.path === '/settings' && route.query.restore === '1')
@@ -89,14 +80,6 @@ function closeAssistant() {
   })
 }
 
-/** 冲突优先于状态：冲突不会自己消失，必须去设置页处理 */
-const syncProblem = computed(() => {
-  if (route.path.startsWith('/settings')) return ''
-  if (syncState.conflicts.length) return `${syncState.conflicts.length} 条同步冲突`
-  if (syncState.status === 'unauthorized') return '登录已过期'
-  if (syncState.status === 'error') return '同步已中断'
-  return ''
-})
 const mainRef = ref<HTMLElement | null>(null)
 const pageAnnouncement = ref('')
 const { init: initWellnessDock, modalOpen: wellnessModalOpen } = useWellnessDock()
@@ -149,32 +132,15 @@ watch(
 
 let stopSupplements: (() => void) | null = null
 
-/** 网页随服务器自动更新，只有原生壳要换包；让 App 自己发现新版，不必靠用户问 */
-async function noticeAppUpdate() {
-  const status = await checkAppUpdate()
-  if (!status?.hasUpdate) return
-  // 同一个版本每天最多提醒一次：错过 9 秒 Toast 不会让这个版本从此再也不提示
-  if (!shouldNotifyUpdate(status.latest.versionCode)) return
-  markUpdateNotified(status.latest.versionCode)
-  store.showToast({
-    type: 'info',
-    title: `发现新版本 ${status.latest.versionName}`,
-    message:
-      '网页内容已自动更新；只有 App 壳（通知等原生能力）需要换包。到「设置 → 安装 App」可一键更新，也可以在那里关掉这个版本的提醒。',
-    duration: 9000
-  })
-}
-
 onMounted(() => {
   store.init()
-  // 原图只存在 IndexedDB：删除失败或服务端删除同步下来时可能留下孤儿 blob，
+  // 删除失败时可能留下没有记录引用的照片。
   // 启动后按当前记录扫一遍。失败不影响主流程。
   void pruneMealPhotos(new Set(store.mealPhotoIds)).catch(error => {
     console.warn('[meal-photo] 清理本机原图失败', error)
   })
   // 放在 store.init() 之后：弹窗里的卡片能读到持久化的内容
   initWellnessDock()
-  void noticeAppUpdate()
   stopSupplements = startSupplementScheduler(({ title, message }) => {
     // 页面在前台时用站内 Toast；切到后台时由 Service Worker 补一条系统通知
     store.showToast({ type: 'info', title, message, duration: 10000 })
@@ -238,39 +204,6 @@ onBeforeUnmount(() => {
 }
 .main-content > * {
   min-width: 0;
-}
-/* 同步问题常驻角标：放在底栏之上，不动主区布局（工作台两栏是固定高度） */
-.sync-flag {
-  position: fixed;
-  right: var(--space-4);
-  bottom: calc(var(--mobile-nav-height) + var(--safe-bottom) + var(--space-3));
-  z-index: calc(var(--z-sticky) + 2);
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 12px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--color-caution);
-  background: var(--color-caution-soft);
-  color: var(--color-caution);
-  font: inherit;
-  font-size: 12px;
-  line-height: 1.2;
-  cursor: pointer;
-  box-shadow: var(--shadow-card-lg);
-}
-.sync-flag:hover {
-  filter: brightness(0.97);
-}
-.sync-flag:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-}
-@media (min-width: 768px) {
-  .sync-flag {
-    bottom: var(--space-5);
-    right: var(--space-5);
-  }
 }
 /* main 是路由切换后的程序化落点，不是可交互控件：不画焦点环，也不干扰视觉 */
 .main-content:focus,
