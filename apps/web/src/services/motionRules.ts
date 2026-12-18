@@ -1,9 +1,4 @@
-import type {
-  AnalysisAction,
-  AnalysisView,
-  MotionAnalysisFinding,
-  MotionAnalysisMetric
-} from '@/types/domain'
+import type { AnalysisAction, AnalysisView, MotionAnalysisFinding, MotionAnalysisMetric } from '@/types/domain'
 import type { GaitAnalysis, HoldAnalysis, RepAnalysis } from '@/services/motionAnalysis'
 import { findingConfidence } from '@/services/motionConsistency'
 
@@ -49,7 +44,8 @@ const SQUAT_SOURCE = {
   label: 'NSCA《Essentials of Strength Training and Conditioning》第4版 · 深蹲技术要点'
 }
 const VALGUS_SOURCE = {
-  label: 'Hewett TE 等，2005，Biomechanical measures of neuromuscular control and valgus loading of the knee predict ACL injury risk（Am J Sports Med）'
+  label:
+    'Hewett TE 等，2005，Biomechanical measures of neuromuscular control and valgus loading of the knee predict ACL injury risk（Am J Sports Med）'
 }
 const DEADLIFT_SOURCE = {
   label: 'NSCA《Essentials of Strength Training and Conditioning》第4版 · 硬拉技术要点'
@@ -59,9 +55,9 @@ const RUNNING_SOURCE = {
 }
 
 const round2 = (value: number) => Math.round(value * 100) / 100
-const seconds = (ms: number | null) => ms === null ? '—' : round2(ms / 1000)
-const average = (values: number[]) => values.length
-  ? values.reduce((sum, value) => sum + value, 0) / values.length : null
+const seconds = (ms: number | null) => (ms === null ? '—' : round2(ms / 1000))
+const average = (values: number[]) =>
+  values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null
 
 function repFinding(
   rep: RepAnalysis,
@@ -76,7 +72,14 @@ function repFinding(
   tolerance?: number
 ): MotionAnalysisFinding {
   return {
-    ruleId, title, detail, timeMs: rep.bottomMs, measured, unit, thresholdLabel, sourceLabel,
+    ruleId,
+    title,
+    detail,
+    timeMs: rep.bottomMs,
+    measured,
+    unit,
+    thresholdLabel,
+    sourceLabel,
     repIndex: rep.index,
     ...(confidence !== undefined ? { confidence } : {}),
     ...(tolerance !== undefined ? { tolerance } : {})
@@ -106,43 +109,70 @@ const squatSideRules: MotionRule[] = [
     output: 'finding',
     requires: { views: ['side'], minViewReliability: 0.6 },
     tolerance: 0.1,
-    evaluate: ({ reps, viewConfidence }) => reps.flatMap(rep => {
-      // 差值为负才像深度不足；±0.1 是单目测量的不确定带，刚好压线不报警
-      if (rep.depthOffset === null || rep.depthOffset >= -0.1) return []
-      return [repFinding(
-        rep, 'SQ-SE-01', '下蹲深度不足',
-        `第 ${rep.index} 次最低点髋部没有低于膝部（髋-膝垂直差 ${round2(rep.depthOffset)}）`,
-        round2(rep.depthOffset), '（归一化差值）', '最低点髋点低于膝点（≥ 0，±0.1 容差）', SQUAT_SOURCE.label,
-        absoluteConfidence(rep, viewConfidence, round2(rep.depthOffset), 0, 0.3), 0.1
-      )]
-    })
+    evaluate: ({ reps, viewConfidence }) =>
+      reps.flatMap(rep => {
+        // 差值为负才像深度不足；±0.1 是单目测量的不确定带，刚好压线不报警
+        if (rep.depthOffset === null || rep.depthOffset >= -0.1) return []
+        return [
+          repFinding(
+            rep,
+            'SQ-SE-01',
+            '下蹲深度不足',
+            `第 ${rep.index} 次最低点髋部没有低于膝部（髋-膝垂直差 ${round2(rep.depthOffset)}）`,
+            round2(rep.depthOffset),
+            '（归一化差值）',
+            '最低点髋点低于膝点（≥ 0，±0.1 容差）',
+            SQUAT_SOURCE.label,
+            absoluteConfidence(rep, viewConfidence, round2(rep.depthOffset), 0, 0.3),
+            0.1
+          )
+        ]
+      })
   },
   {
     id: 'SQ-SE-02',
     output: 'finding',
-    evaluate: ({ reps, viewConfidence }) => reps.flatMap(rep => {
-      if (rep.bottomKneeAngle === null || (rep.bottomKneeAngle >= 60 && rep.bottomKneeAngle <= 130)) return []
-      const bound = rep.bottomKneeAngle < 60 ? 60 : 130
-      return [repFinding(
-        rep, 'SQ-SE-02', '最低点膝角偏离参考区间',
-        `第 ${rep.index} 次最低点膝角 ${rep.bottomKneeAngle}°`,
-        rep.bottomKneeAngle, '°', '60°–130°（70–120° ±10° 容差）', SQUAT_SOURCE.label,
-        absoluteConfidence(rep, viewConfidence, rep.bottomKneeAngle, bound, 20), 10
-      )]
-    })
+    evaluate: ({ reps, viewConfidence }) =>
+      reps.flatMap(rep => {
+        if (rep.bottomKneeAngle === null || (rep.bottomKneeAngle >= 60 && rep.bottomKneeAngle <= 130)) return []
+        const bound = rep.bottomKneeAngle < 60 ? 60 : 130
+        return [
+          repFinding(
+            rep,
+            'SQ-SE-02',
+            '最低点膝角偏离参考区间',
+            `第 ${rep.index} 次最低点膝角 ${rep.bottomKneeAngle}°`,
+            rep.bottomKneeAngle,
+            '°',
+            '60°–130°（70–120° ±10° 容差）',
+            SQUAT_SOURCE.label,
+            absoluteConfidence(rep, viewConfidence, rep.bottomKneeAngle, bound, 20),
+            10
+          )
+        ]
+      })
   },
   {
     id: 'SQ-SE-03',
     output: 'finding',
-    evaluate: ({ reps, viewConfidence }) => reps.flatMap(rep => {
-      if (rep.bottomTrunkAngle === null || rep.bottomTrunkAngle <= 53) return []
-      return [repFinding(
-        rep, 'SQ-SE-03', '躯干前倾偏大',
-        `第 ${rep.index} 次最低点躯干与竖直夹角 ${rep.bottomTrunkAngle}°`,
-        rep.bottomTrunkAngle, '°', '≤ 53°（45° + 8° 容差）', SQUAT_SOURCE.label,
-        absoluteConfidence(rep, viewConfidence, rep.bottomTrunkAngle, 53, 15), 8
-      )]
-    })
+    evaluate: ({ reps, viewConfidence }) =>
+      reps.flatMap(rep => {
+        if (rep.bottomTrunkAngle === null || rep.bottomTrunkAngle <= 53) return []
+        return [
+          repFinding(
+            rep,
+            'SQ-SE-03',
+            '躯干前倾偏大',
+            `第 ${rep.index} 次最低点躯干与竖直夹角 ${rep.bottomTrunkAngle}°`,
+            rep.bottomTrunkAngle,
+            '°',
+            '≤ 53°（45° + 8° 容差）',
+            SQUAT_SOURCE.label,
+            absoluteConfidence(rep, viewConfidence, rep.bottomTrunkAngle, 53, 15),
+            8
+          )
+        ]
+      })
   },
   {
     id: 'SQ-SE-04',
@@ -165,27 +195,44 @@ const squatFrontRules: MotionRule[] = [
     output: 'finding',
     requires: { views: ['front'], minViewReliability: 0.6 },
     tolerance: 0.1,
-    evaluate: ({ reps, viewConfidence }) => reps.flatMap(rep => {
-      if (rep.kneeAnkleRatio === null || rep.kneeAnkleRatio >= 0.7) return []
-      return [repFinding(
-        rep, 'SQ-FR-01', '膝内扣',
-        `第 ${rep.index} 次最低点膝间距 / 踝间距 ${round2(rep.kneeAnkleRatio)}`,
-        round2(rep.kneeAnkleRatio), '（膝间/踝间）', '膝间距 / 踝间距 ≥ 0.7（0.8 − 0.1 容差）', VALGUS_SOURCE.label,
-        absoluteConfidence(rep, viewConfidence, round2(rep.kneeAnkleRatio), 0.7, 0.2), 0.1
-      )]
-    })
+    evaluate: ({ reps, viewConfidence }) =>
+      reps.flatMap(rep => {
+        if (rep.kneeAnkleRatio === null || rep.kneeAnkleRatio >= 0.7) return []
+        return [
+          repFinding(
+            rep,
+            'SQ-FR-01',
+            '膝内扣',
+            `第 ${rep.index} 次最低点膝间距 / 踝间距 ${round2(rep.kneeAnkleRatio)}`,
+            round2(rep.kneeAnkleRatio),
+            '（膝间/踝间）',
+            '膝间距 / 踝间距 ≥ 0.7（0.8 − 0.1 容差）',
+            VALGUS_SOURCE.label,
+            absoluteConfidence(rep, viewConfidence, round2(rep.kneeAnkleRatio), 0.7, 0.2),
+            0.1
+          )
+        ]
+      })
   },
   {
     id: 'SQ-FR-02',
     output: 'metric',
     evaluate: ({ reps }) => {
       const diffs = reps
-        .map(rep => rep.leftKneeAngle !== null && rep.rightKneeAngle !== null
-          ? Math.abs(rep.leftKneeAngle - rep.rightKneeAngle) : null)
+        .map(rep =>
+          rep.leftKneeAngle !== null && rep.rightKneeAngle !== null
+            ? Math.abs(rep.leftKneeAngle - rep.rightKneeAngle)
+            : null
+        )
         .filter((value): value is number => value !== null)
       return [
         { id: 'metric-rep-count', label: '完整重复次数', value: reps.length },
-        { id: 'metric-knee-asymmetry', label: '左右膝角差', value: average(diffs) === null ? '—' : Math.round(average(diffs)!), unit: '°' }
+        {
+          id: 'metric-knee-asymmetry',
+          label: '左右膝角差',
+          value: average(diffs) === null ? '—' : Math.round(average(diffs)!),
+          unit: '°'
+        }
       ]
     }
   }
@@ -197,31 +244,49 @@ const deadliftSideRules: MotionRule[] = [
     output: 'finding',
     requires: { views: ['side'], minViewReliability: 0.6 },
     tolerance: 10,
-    evaluate: ({ reps, viewConfidence }) => reps.flatMap(rep => {
-      // 158° 落在 165°±10° 的不确定带内：可能是测量误差，不生成关注项
-      if (rep.endHipAngle === null || rep.endHipAngle >= 155) return []
-      return [repFinding(
-        rep, 'DL-SE-03', '锁定伸髋不完整',
-        `第 ${rep.index} 次动作结束时髋角 ${rep.endHipAngle}°`,
-        rep.endHipAngle, '°', '锁定帧髋角 ≥ 155°（165° − 10° 容差）', DEADLIFT_SOURCE.label,
-        absoluteConfidence(rep, viewConfidence, rep.endHipAngle, 155, 15), 10
-      )]
-    })
+    evaluate: ({ reps, viewConfidence }) =>
+      reps.flatMap(rep => {
+        // 158° 落在 165°±10° 的不确定带内：可能是测量误差，不生成关注项
+        if (rep.endHipAngle === null || rep.endHipAngle >= 155) return []
+        return [
+          repFinding(
+            rep,
+            'DL-SE-03',
+            '锁定伸髋不完整',
+            `第 ${rep.index} 次动作结束时髋角 ${rep.endHipAngle}°`,
+            rep.endHipAngle,
+            '°',
+            '锁定帧髋角 ≥ 155°（165° − 10° 容差）',
+            DEADLIFT_SOURCE.label,
+            absoluteConfidence(rep, viewConfidence, rep.endHipAngle, 155, 15),
+            10
+          )
+        ]
+      })
   },
   {
     id: 'DL-SE-02',
     output: 'finding',
     requires: { views: ['side'], minViewReliability: 0.6 },
     tolerance: 8,
-    evaluate: ({ reps, viewConfidence }) => reps.flatMap(rep => {
-      if (rep.endTrunkAngle === null || rep.endTrunkAngle <= 23) return []
-      return [repFinding(
-        rep, 'DL-SE-02', '锁定姿态偏离竖直',
-        `第 ${rep.index} 次动作结束时躯干与竖直夹角 ${rep.endTrunkAngle}°`,
-        rep.endTrunkAngle, '°', '锁定帧躯干与竖直夹角 ≤ 23°（15° + 8° 容差）', DEADLIFT_SOURCE.label,
-        absoluteConfidence(rep, viewConfidence, rep.endTrunkAngle, 23, 10), 8
-      )]
-    })
+    evaluate: ({ reps, viewConfidence }) =>
+      reps.flatMap(rep => {
+        if (rep.endTrunkAngle === null || rep.endTrunkAngle <= 23) return []
+        return [
+          repFinding(
+            rep,
+            'DL-SE-02',
+            '锁定姿态偏离竖直',
+            `第 ${rep.index} 次动作结束时躯干与竖直夹角 ${rep.endTrunkAngle}°`,
+            rep.endTrunkAngle,
+            '°',
+            '锁定帧躯干与竖直夹角 ≤ 23°（15° + 8° 容差）',
+            DEADLIFT_SOURCE.label,
+            absoluteConfidence(rep, viewConfidence, rep.endTrunkAngle, 23, 10),
+            8
+          )
+        ]
+      })
   },
   {
     id: 'DL-SE-04',
@@ -231,7 +296,12 @@ const deadliftSideRules: MotionRule[] = [
       const eccentric = reps.map(rep => rep.eccentricMs).filter((value): value is number => value !== null)
       return [
         { id: 'metric-rep-count', label: '完整重复次数', value: reps.length },
-        { id: 'metric-bottom-trunk', label: '最低点躯干角', value: average(trunk) === null ? '—' : Math.round(average(trunk)!), unit: '°' },
+        {
+          id: 'metric-bottom-trunk',
+          label: '最低点躯干角',
+          value: average(trunk) === null ? '—' : Math.round(average(trunk)!),
+          unit: '°'
+        },
         { id: 'metric-eccentric', label: '平均离心时长', value: seconds(average(eccentric)), unit: '秒' }
       ]
     }
@@ -247,8 +317,18 @@ const deadliftFrontRules: MotionRule[] = [
       const hips = reps.map(rep => rep.hipHeightDiff).filter((value): value is number => value !== null)
       return [
         { id: 'metric-rep-count', label: '完整重复次数', value: reps.length },
-        { id: 'metric-shoulder-diff', label: '双肩高度差', value: average(shoulders) === null ? '—' : round2(average(shoulders)!), unit: '（归一化）' },
-        { id: 'metric-hip-diff', label: '双髋高度差', value: average(hips) === null ? '—' : round2(average(hips)!), unit: '（归一化）' }
+        {
+          id: 'metric-shoulder-diff',
+          label: '双肩高度差',
+          value: average(shoulders) === null ? '—' : round2(average(shoulders)!),
+          unit: '（归一化）'
+        },
+        {
+          id: 'metric-hip-diff',
+          label: '双髋高度差',
+          value: average(hips) === null ? '—' : round2(average(hips)!),
+          unit: '（归一化）'
+        }
       ]
     }
   }
@@ -265,18 +345,26 @@ const runningSideRules: MotionRule[] = [
       const angle = Math.round(gait.trunkAngle)
       // 单目躯干前倾误差约 ±8°：3°–15° 外扩后再判断，避免边界值报警
       if (angle >= -5 && angle <= 23) return []
-      return [{
-        ruleId: 'RUN-SE-01',
-        title: '躯干前倾偏离参考区间',
-        detail: `全程平均躯干与竖直夹角 ${angle}°`,
-        timeMs: gait.sampleTimeMs,
-        measured: angle,
-        unit: '°',
-        thresholdLabel: '3°–15°（±8° 容差）',
-        sourceLabel: RUNNING_SOURCE.label,
-        tolerance: 8,
-        confidence: findingConfidence({ repVisibilityMean: poseReliability, viewConfidence, measured: angle, threshold: angle < 3 ? 3 : 15, scale: 8 })
-      }]
+      return [
+        {
+          ruleId: 'RUN-SE-01',
+          title: '躯干前倾偏离参考区间',
+          detail: `全程平均躯干与竖直夹角 ${angle}°`,
+          timeMs: gait.sampleTimeMs,
+          measured: angle,
+          unit: '°',
+          thresholdLabel: '3°–15°（±8° 容差）',
+          sourceLabel: RUNNING_SOURCE.label,
+          tolerance: 8,
+          confidence: findingConfidence({
+            repVisibilityMean: poseReliability,
+            viewConfidence,
+            measured: angle,
+            threshold: angle < 3 ? 3 : 15,
+            scale: 8
+          })
+        }
+      ]
     }
   },
   {
@@ -286,18 +374,26 @@ const runningSideRules: MotionRule[] = [
     tolerance: 5,
     evaluate: ({ gait, viewConfidence, poseReliability }) => {
       if (!gait || gait.contactKneeAngle === null || gait.contactKneeAngle <= 175) return []
-      return [{
-        ruleId: 'RUN-SE-02',
-        title: '触地瞬间膝角过伸',
-        detail: `触地时平均膝角 ${Math.round(gait.contactKneeAngle)}°`,
-        timeMs: gait.sampleTimeMs,
-        measured: Math.round(gait.contactKneeAngle),
-        unit: '°',
-        thresholdLabel: '触地膝角 ≤ 175°（170° + 5° 容差）',
-        sourceLabel: RUNNING_SOURCE.label,
-        tolerance: 5,
-        confidence: findingConfidence({ repVisibilityMean: poseReliability, viewConfidence, measured: Math.round(gait.contactKneeAngle), threshold: 175, scale: 5 })
-      }]
+      return [
+        {
+          ruleId: 'RUN-SE-02',
+          title: '触地瞬间膝角过伸',
+          detail: `触地时平均膝角 ${Math.round(gait.contactKneeAngle)}°`,
+          timeMs: gait.sampleTimeMs,
+          measured: Math.round(gait.contactKneeAngle),
+          unit: '°',
+          thresholdLabel: '触地膝角 ≤ 175°（170° + 5° 容差）',
+          sourceLabel: RUNNING_SOURCE.label,
+          tolerance: 5,
+          confidence: findingConfidence({
+            repVisibilityMean: poseReliability,
+            viewConfidence,
+            measured: Math.round(gait.contactKneeAngle),
+            threshold: 175,
+            scale: 5
+          })
+        }
+      ]
     }
   },
   {
@@ -308,8 +404,18 @@ const runningSideRules: MotionRule[] = [
       return [
         { id: 'metric-gait-cycles', label: '步态周期', value: gait.cycles },
         { id: 'metric-contact-time', label: '触地时间（代理）', value: seconds(gait.contactTimeMs), unit: '秒' },
-        { id: 'metric-contact-diff', label: '左右触地时间差（代理）', value: seconds(gait.contactTimeDiffMs), unit: '秒' },
-        { id: 'metric-vertical', label: '垂直振幅（代理）', value: gait.verticalOscillation === null ? '—' : round2(gait.verticalOscillation), unit: '（髋部波动/躯干长）' }
+        {
+          id: 'metric-contact-diff',
+          label: '左右触地时间差（代理）',
+          value: seconds(gait.contactTimeDiffMs),
+          unit: '秒'
+        },
+        {
+          id: 'metric-vertical',
+          label: '垂直振幅（代理）',
+          value: gait.verticalOscillation === null ? '—' : round2(gait.verticalOscillation),
+          unit: '（髋部波动/躯干长）'
+        }
       ]
     }
   }
@@ -323,18 +429,26 @@ const runningFrontRules: MotionRule[] = [
     tolerance: 0.1,
     evaluate: ({ gait, viewConfidence, poseReliability }) => {
       if (!gait || gait.contactKneeAnkleRatio === null || gait.contactKneeAnkleRatio >= 0.7) return []
-      return [{
-        ruleId: 'RUN-FR-01',
-        title: '触地帧膝内扣',
-        detail: `触地时膝间距 / 踝间距 ${round2(gait.contactKneeAnkleRatio)}`,
-        timeMs: gait.sampleTimeMs,
-        measured: round2(gait.contactKneeAnkleRatio),
-        unit: '（膝间/踝间）',
-        thresholdLabel: '膝间距 / 踝间距 ≥ 0.7（0.8 − 0.1 容差）',
-        sourceLabel: VALGUS_SOURCE.label,
-        tolerance: 0.1,
-        confidence: findingConfidence({ repVisibilityMean: poseReliability, viewConfidence, measured: round2(gait.contactKneeAnkleRatio), threshold: 0.7, scale: 0.2 })
-      }]
+      return [
+        {
+          ruleId: 'RUN-FR-01',
+          title: '触地帧膝内扣',
+          detail: `触地时膝间距 / 踝间距 ${round2(gait.contactKneeAnkleRatio)}`,
+          timeMs: gait.sampleTimeMs,
+          measured: round2(gait.contactKneeAnkleRatio),
+          unit: '（膝间/踝间）',
+          thresholdLabel: '膝间距 / 踝间距 ≥ 0.7（0.8 − 0.1 容差）',
+          sourceLabel: VALGUS_SOURCE.label,
+          tolerance: 0.1,
+          confidence: findingConfidence({
+            repVisibilityMean: poseReliability,
+            viewConfidence,
+            measured: round2(gait.contactKneeAnkleRatio),
+            threshold: 0.7,
+            scale: 0.2
+          })
+        }
+      ]
     }
   },
   {
@@ -343,8 +457,18 @@ const runningFrontRules: MotionRule[] = [
     evaluate: ({ gait }) => {
       if (!gait) return []
       return [
-        { id: 'metric-shoulder-diff', label: '双肩高度差', value: gait.shoulderHeightDiff === null ? '—' : round2(gait.shoulderHeightDiff), unit: '（归一化）' },
-        { id: 'metric-hip-diff', label: '双髋高度差', value: gait.hipHeightDiff === null ? '—' : round2(gait.hipHeightDiff), unit: '（归一化）' }
+        {
+          id: 'metric-shoulder-diff',
+          label: '双肩高度差',
+          value: gait.shoulderHeightDiff === null ? '—' : round2(gait.shoulderHeightDiff),
+          unit: '（归一化）'
+        },
+        {
+          id: 'metric-hip-diff',
+          label: '双髋高度差',
+          value: gait.hipHeightDiff === null ? '—' : round2(gait.hipHeightDiff),
+          unit: '（归一化）'
+        }
       ]
     }
   }
@@ -369,8 +493,18 @@ const curlSideRules: MotionRule[] = [
       const lower = numbers(reps.map(rep => rep.endMs - rep.bottomMs))
       return [
         { id: 'metric-rep-count', label: '完整重复次数', value: reps.length },
-        { id: 'metric-elbow-rom', label: '平均每次肘角幅度', value: average(rom) === null ? '—' : Math.round(average(rom)!), unit: '°' },
-        { id: 'metric-bottom-elbow', label: '平均底部肘角', value: average(bottoms) === null ? '—' : Math.round(average(bottoms)!), unit: '°' },
+        {
+          id: 'metric-elbow-rom',
+          label: '平均每次肘角幅度',
+          value: average(rom) === null ? '—' : Math.round(average(rom)!),
+          unit: '°'
+        },
+        {
+          id: 'metric-bottom-elbow',
+          label: '平均底部肘角',
+          value: average(bottoms) === null ? '—' : Math.round(average(bottoms)!),
+          unit: '°'
+        },
         { id: 'metric-curl-lift', label: '平均举起时长', value: seconds(average(lift)), unit: '秒' },
         { id: 'metric-curl-lower', label: '平均下放时长', value: seconds(average(lower)), unit: '秒' }
       ]
@@ -385,17 +519,40 @@ const curlFrontRules: MotionRule[] = [
     evaluate: ({ reps }) => {
       const rom = numbers(reps.map(rep => rep.rangeOfMotion))
       const bottoms = numbers(reps.map(rep => rep.bottomPrimaryAngle))
-      const diffs = numbers(reps.map(rep =>
-        rep.leftPrimaryAngle != null && rep.rightPrimaryAngle != null
-          ? Math.abs(rep.leftPrimaryAngle - rep.rightPrimaryAngle) : null
-      ))
+      const diffs = numbers(
+        reps.map(rep =>
+          rep.leftPrimaryAngle != null && rep.rightPrimaryAngle != null
+            ? Math.abs(rep.leftPrimaryAngle - rep.rightPrimaryAngle)
+            : null
+        )
+      )
       const shoulders = numbers(reps.map(rep => rep.shoulderHeightDiff))
       return [
         { id: 'metric-rep-count', label: '完整重复次数', value: reps.length },
-        { id: 'metric-elbow-rom', label: '平均每次肘角幅度', value: average(rom) === null ? '—' : Math.round(average(rom)!), unit: '°' },
-        { id: 'metric-bottom-elbow', label: '平均底部肘角', value: average(bottoms) === null ? '—' : Math.round(average(bottoms)!), unit: '°' },
-        { id: 'metric-elbow-asymmetry', label: '左右肘角差', value: average(diffs) === null ? '—' : Math.round(average(diffs)!), unit: '°' },
-        { id: 'metric-shoulder-diff', label: '双肩高度差', value: average(shoulders) === null ? '—' : round2(average(shoulders)!), unit: '（归一化）' }
+        {
+          id: 'metric-elbow-rom',
+          label: '平均每次肘角幅度',
+          value: average(rom) === null ? '—' : Math.round(average(rom)!),
+          unit: '°'
+        },
+        {
+          id: 'metric-bottom-elbow',
+          label: '平均底部肘角',
+          value: average(bottoms) === null ? '—' : Math.round(average(bottoms)!),
+          unit: '°'
+        },
+        {
+          id: 'metric-elbow-asymmetry',
+          label: '左右肘角差',
+          value: average(diffs) === null ? '—' : Math.round(average(diffs)!),
+          unit: '°'
+        },
+        {
+          id: 'metric-shoulder-diff',
+          label: '双肩高度差',
+          value: average(shoulders) === null ? '—' : round2(average(shoulders)!),
+          unit: '（归一化）'
+        }
       ]
     }
   }
@@ -420,7 +577,12 @@ const walkMetricRules: MotionRule[] = [
       return [
         { id: 'metric-gait-cycles', label: '步态周期', value: gait.cycles },
         { id: 'metric-contact-time', label: '触地时间（代理）', value: seconds(gait.contactTimeMs), unit: '秒' },
-        { id: 'metric-vertical', label: '垂直振幅（代理）', value: gait.verticalOscillation === null ? '—' : round2(gait.verticalOscillation), unit: '（髋部波动/躯干长）' }
+        {
+          id: 'metric-vertical',
+          label: '垂直振幅（代理）',
+          value: gait.verticalOscillation === null ? '—' : round2(gait.verticalOscillation),
+          unit: '（髋部波动/躯干长）'
+        }
       ]
     }
   }

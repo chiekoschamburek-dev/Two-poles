@@ -37,9 +37,10 @@ function quietGapHasMovement(frames: MotionFrame[], startMs: number, endMs: numb
   }
   const knee = (frame: MotionFrame) => {
     const { hip, knee: kneePoint, ankle } = frame.points
-    const side = (kneePoint.left && kneePoint.right)
-      ? (kneePoint.left.visibility >= kneePoint.right.visibility ? 'left' : 'right') as 'left' | 'right'
-      : 'left'
+    const side =
+      kneePoint.left && kneePoint.right
+        ? ((kneePoint.left.visibility >= kneePoint.right.visibility ? 'left' : 'right') as 'left' | 'right')
+        : 'left'
     const a = hip[side]
     const v = kneePoint[side]
     const b = ankle[side]
@@ -50,12 +51,14 @@ function quietGapHasMovement(frames: MotionFrame[], startMs: number, endMs: numb
     const wy = b.y - v.y
     const magnitude = Math.hypot(ux, uy) * Math.hypot(wx, wy)
     if (!magnitude) return null
-    return Math.acos(Math.max(-1, Math.min(1, (ux * wx + uy * wy) / magnitude))) * 180 / Math.PI
+    return (Math.acos(Math.max(-1, Math.min(1, (ux * wx + uy * wy) / magnitude))) * 180) / Math.PI
   }
   const hip = (frame: MotionFrame) => {
-    const side = (frame.points.knee.left && frame.points.knee.right)
-      ? (frame.points.knee.left.visibility >= frame.points.knee.right.visibility ? 'left' : 'right') as 'left' | 'right'
-      : 'left'
+    const side =
+      frame.points.knee.left && frame.points.knee.right
+        ? ((frame.points.knee.left.visibility >= frame.points.knee.right.visibility ? 'left' : 'right') as
+            'left' | 'right')
+        : 'left'
     const shoulder = frame.points.shoulder[side]
     const hipPoint = frame.points.hip[side]
     const kneePoint = frame.points.knee[side]
@@ -66,32 +69,40 @@ function quietGapHasMovement(frames: MotionFrame[], startMs: number, endMs: numb
     const wy = kneePoint.y - hipPoint.y
     const magnitude = Math.hypot(ux, uy) * Math.hypot(wx, wy)
     if (!magnitude) return null
-    return Math.acos(Math.max(-1, Math.min(1, (ux * wx + uy * wy) / magnitude))) * 180 / Math.PI
+    return (Math.acos(Math.max(-1, Math.min(1, (ux * wx + uy * wy) / magnitude))) * 180) / Math.PI
   }
   const hipHeight = (frame: MotionFrame) => {
-    const hipMid = frame.points.hip.left && frame.points.hip.right
-      ? (frame.points.hip.left.y + frame.points.hip.right.y) / 2 : null
-    const ankleMid = frame.points.ankle.left && frame.points.ankle.right
-      ? (frame.points.ankle.left.y + frame.points.ankle.right.y) / 2 : null
-    const shoulderMid = frame.points.shoulder.left && frame.points.shoulder.right
-      ? (frame.points.shoulder.left.y + frame.points.shoulder.right.y) / 2 : null
+    const hipMid =
+      frame.points.hip.left && frame.points.hip.right ? (frame.points.hip.left.y + frame.points.hip.right.y) / 2 : null
+    const ankleMid =
+      frame.points.ankle.left && frame.points.ankle.right
+        ? (frame.points.ankle.left.y + frame.points.ankle.right.y) / 2
+        : null
+    const shoulderMid =
+      frame.points.shoulder.left && frame.points.shoulder.right
+        ? (frame.points.shoulder.left.y + frame.points.shoulder.right.y) / 2
+        : null
     if (hipMid === null || ankleMid === null || shoulderMid === null) return null
     const torso = Math.abs(hipMid - shoulderMid)
     return torso > 0.02 ? (ankleMid - hipMid) / torso : null
   }
   const trunk = (frame: MotionFrame) => {
-    const side = (frame.points.knee.left && frame.points.knee.right)
-      ? (frame.points.knee.left.visibility >= frame.points.knee.right.visibility ? 'left' : 'right') as 'left' | 'right'
-      : 'left'
+    const side =
+      frame.points.knee.left && frame.points.knee.right
+        ? ((frame.points.knee.left.visibility >= frame.points.knee.right.visibility ? 'left' : 'right') as
+            'left' | 'right')
+        : 'left'
     const shoulder = frame.points.shoulder[side]
     const hipPoint = frame.points.hip[side]
     if (!shoulder || !hipPoint) return null
-    return Math.atan2(Math.abs(shoulder.x - hipPoint.x), Math.max(0, hipPoint.y - shoulder.y)) * 180 / Math.PI
+    return (Math.atan2(Math.abs(shoulder.x - hipPoint.x), Math.max(0, hipPoint.y - shoulder.y)) * 180) / Math.PI
   }
-  return range(knee) >= ACTIVE_WINDOW_RULES.quietGapKneeRangeDeg
-    || range(hip) >= ACTIVE_WINDOW_RULES.quietGapHipRangeDeg
-    || range(hipHeight) >= ACTIVE_WINDOW_RULES.quietGapHipHeightRange
-    || range(trunk) >= ACTIVE_WINDOW_RULES.quietGapTrunkRangeDeg
+  return (
+    range(knee) >= ACTIVE_WINDOW_RULES.quietGapKneeRangeDeg ||
+    range(hip) >= ACTIVE_WINDOW_RULES.quietGapHipRangeDeg ||
+    range(hipHeight) >= ACTIVE_WINDOW_RULES.quietGapHipHeightRange ||
+    range(trunk) >= ACTIVE_WINDOW_RULES.quietGapTrunkRangeDeg
+  )
 }
 
 export interface AnalysisWindowPlan {
@@ -124,18 +135,38 @@ export function planAnalysisWindow(
   const active = detectActiveWindows(frames, fps)
   const whole: AnalyzedRange = { startMs: 0, endMs: duration, source: 'whole-clip' }
   if (!active.found) {
-    return { range: whole, windows: [], coverage: 0, fallback: 'no-active-window', energy: active.energy, threshold: active.threshold }
+    return {
+      range: whole,
+      windows: [],
+      coverage: 0,
+      fallback: 'no-active-window',
+      energy: active.energy,
+      threshold: active.threshold
+    }
   }
-  const coverage = duration > 0
-    ? active.windows.reduce((sum, window) => sum + (window.endMs - window.startMs), 0) / duration
-    : 0
+  const coverage =
+    duration > 0 ? active.windows.reduce((sum, window) => sum + (window.endMs - window.startMs), 0) / duration : 0
   const minCoverage = options.minCoverage ?? ACTIVE_WINDOW_RULES.minCoverage
   if (coverage < minCoverage) {
-    return { range: whole, windows: active.windows, coverage, fallback: 'low-coverage', energy: active.energy, threshold: active.threshold }
+    return {
+      range: whole,
+      windows: active.windows,
+      coverage,
+      fallback: 'low-coverage',
+      energy: active.energy,
+      threshold: active.threshold
+    }
   }
   const union = unionRange(active.windows, duration)
   if (!union) {
-    return { range: whole, windows: active.windows, coverage, fallback: 'no-active-window', energy: active.energy, threshold: active.threshold }
+    return {
+      range: whole,
+      windows: active.windows,
+      coverage,
+      fallback: 'no-active-window',
+      energy: active.energy,
+      threshold: active.threshold
+    }
   }
   // 活跃区间两侧的"安静段"如果仍有明显姿势变化，说明是慢速动作而不是走位/准备，必须并入
   const pad = ACTIVE_WINDOW_RULES.padMs
@@ -146,7 +177,10 @@ export function planAnalysisWindow(
     startMs = 0
   }
   const suffixGapStart = Math.min(duration, union.endMs + pad)
-  if (duration - suffixGapStart >= ACTIVE_WINDOW_RULES.quietGapMinMs && quietGapHasMovement(frames, suffixGapStart, duration)) {
+  if (
+    duration - suffixGapStart >= ACTIVE_WINDOW_RULES.quietGapMinMs &&
+    quietGapHasMovement(frames, suffixGapStart, duration)
+  ) {
     endMs = duration
   }
   return {

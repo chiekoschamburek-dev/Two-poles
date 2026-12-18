@@ -21,7 +21,13 @@ test('缺少真值不能通过', () => {
 })
 
 test('gate 维度为 null 或 false 都不能通过', () => {
-  assert.equal(evaluateGate([{ clip: 'null', hasTruth: true, gate: { action: true, view: null, count: true } }]).passed, false)
-  assert.equal(evaluateGate([{ clip: 'miss', hasTruth: true, gate: { action: true, view: false, count: true } }]).passed, false)
+  assert.equal(
+    evaluateGate([{ clip: 'null', hasTruth: true, gate: { action: true, view: null, count: true } }]).passed,
+    false
+  )
+  assert.equal(
+    evaluateGate([{ clip: 'miss', hasTruth: true, gate: { action: true, view: false, count: true } }]).passed,
+    false
+  )
   assert.equal(evaluateGate([{ clip: 'no-gate', hasTruth: true }]).passed, false)
 })

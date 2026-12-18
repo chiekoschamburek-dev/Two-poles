@@ -151,7 +151,14 @@ export interface AnalyzedRange {
 export interface MotionEvidence {
   version: string
   pose: { usableRatio: number; meanReliability: number; gaps: number }
-  action: { action: string; family: MotionFamily; score: number; margin: number | null; confident: boolean; source: ActionHypothesis['source'] }
+  action: {
+    action: string
+    family: MotionFamily
+    score: number
+    margin: number | null
+    confident: boolean
+    source: ActionHypothesis['source']
+  }
   view: { category: EngineView; reliability: number; stability: number }
   event: { count: number; partialCount: number; confidence: number }
   metric: Record<string, { value: number | null; reliability: number; uncertainty: number | null }>

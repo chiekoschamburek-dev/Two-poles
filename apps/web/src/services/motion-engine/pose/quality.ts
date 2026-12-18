@@ -81,12 +81,20 @@ function clamp01(value: number): number {
 
 /** 帧内躯干中点距离：作为整段尺度基准（比单侧骨长更稳） */
 function torsoLengthOf(frame: MotionFrame): number | null {
-  const shoulder = frame.points.shoulder.left && frame.points.shoulder.right
-    ? { x: (frame.points.shoulder.left.x + frame.points.shoulder.right.x) / 2, y: (frame.points.shoulder.left.y + frame.points.shoulder.right.y) / 2 }
-    : null
-  const hip = frame.points.hip.left && frame.points.hip.right
-    ? { x: (frame.points.hip.left.x + frame.points.hip.right.x) / 2, y: (frame.points.hip.left.y + frame.points.hip.right.y) / 2 }
-    : null
+  const shoulder =
+    frame.points.shoulder.left && frame.points.shoulder.right
+      ? {
+          x: (frame.points.shoulder.left.x + frame.points.shoulder.right.x) / 2,
+          y: (frame.points.shoulder.left.y + frame.points.shoulder.right.y) / 2
+        }
+      : null
+  const hip =
+    frame.points.hip.left && frame.points.hip.right
+      ? {
+          x: (frame.points.hip.left.x + frame.points.hip.right.x) / 2,
+          y: (frame.points.hip.left.y + frame.points.hip.right.y) / 2
+        }
+      : null
   if (!shoulder || !hip) return null
   const length = Math.hypot(shoulder.x - hip.x, shoulder.y - hip.y)
   return length > 0.01 ? length : null
@@ -118,11 +126,13 @@ export function assessPoseQuality(frames: MotionFrame[], fps: number): PoseQuali
       return value === null ? null : value / scale
     })
   )
-  const boneMedians: number[] = BONE_SPECS.map((_, boneIndex) =>
-    median(rawBones.map(row => row[boneIndex]).filter((value): value is number => value !== null)) ?? 0)
+  const boneMedians: number[] = BONE_SPECS.map(
+    (_, boneIndex) =>
+      median(rawBones.map(row => row[boneIndex]).filter((value): value is number => value !== null)) ?? 0
+  )
 
   // 典型位移：每个关节/侧自身中位位移，作为瞬跳判定的基准
-  const jumpKeys: { joint: typeof JUMP_JOINTS[number]; side: 'left' | 'right' }[] = []
+  const jumpKeys: { joint: (typeof JUMP_JOINTS)[number]; side: 'left' | 'right' }[] = []
   for (const joint of JUMP_JOINTS) for (const side of ['left', 'right'] as const) jumpKeys.push({ joint, side })
   const stepsByKey: number[][] = jumpKeys.map(() => [])
   for (let index = 1; index < frames.length; index++) {
@@ -131,14 +141,29 @@ export function assessPoseQuality(frames: MotionFrame[], fps: number): PoseQuali
     const dt = Math.max(1, current.timeMs - previous.timeMs)
     if (dt > Math.max(frameStepMs * 3, 120)) continue
     jumpKeys.forEach((key, keyIndex) => {
-      const before = (previous.points as unknown as Record<string, { left: MotionPoint | null; right: MotionPoint | null } | undefined>)[key.joint]?.[key.side] ?? null
-      const after = (current.points as unknown as Record<string, { left: MotionPoint | null; right: MotionPoint | null } | undefined>)[key.joint]?.[key.side] ?? null
+      const before =
+        (
+          previous.points as unknown as Record<
+            string,
+            { left: MotionPoint | null; right: MotionPoint | null } | undefined
+          >
+        )[key.joint]?.[key.side] ?? null
+      const after =
+        (
+          current.points as unknown as Record<
+            string,
+            { left: MotionPoint | null; right: MotionPoint | null } | undefined
+          >
+        )[key.joint]?.[key.side] ?? null
       const step = distance(before, after)
       if (step !== null) stepsByKey[keyIndex].push(step / scale)
     })
   }
   const typicalSteps = stepsByKey.map(values => {
-    const p = percentile(values.filter(value => value > 1e-4), 0.6)
+    const p = percentile(
+      values.filter(value => value > 1e-4),
+      0.6
+    )
     return p === null || p < 1e-3 ? 0.02 : p // 几乎没有位移时给一个很小的下限，避免把噪声当稳定
   })
 
@@ -167,28 +192,36 @@ export function assessPoseQuality(frames: MotionFrame[], fps: number): PoseQuali
       const dt = Math.max(1, frame.timeMs - previous.timeMs)
       if (dt <= Math.max(frameStepMs * 3, 120)) {
         jumpKeys.forEach((key, keyIndex) => {
-          const before = (previous.points as unknown as Record<string, { left: MotionPoint | null; right: MotionPoint | null } | undefined>)[key.joint]?.[key.side] ?? null
-          const after = (joints as unknown as Record<string, { left: MotionPoint | null; right: MotionPoint | null } | undefined>)[key.joint]?.[key.side] ?? null
+          const before =
+            (
+              previous.points as unknown as Record<
+                string,
+                { left: MotionPoint | null; right: MotionPoint | null } | undefined
+              >
+            )[key.joint]?.[key.side] ?? null
+          const after =
+            (joints as unknown as Record<string, { left: MotionPoint | null; right: MotionPoint | null } | undefined>)[
+              key.joint
+            ]?.[key.side] ?? null
           const step = distance(before, after)
           if (step === null) return
-          const ratio = (step / scale) / Math.max(typicalSteps[keyIndex], 1e-4)
+          const ratio = step / scale / Math.max(typicalSteps[keyIndex], 1e-4)
           worstJump = Math.max(worstJump, ratio)
         })
       }
     }
-    const jumpScore = worstJump <= POSE_QUALITY_CONFIG.jumpRatioLimit
-      ? 1
-      : clamp01(1 - (worstJump - POSE_QUALITY_CONFIG.jumpRatioLimit) / 4)
+    const jumpScore =
+      worstJump <= POSE_QUALITY_CONFIG.jumpRatioLimit
+        ? 1
+        : clamp01(1 - (worstJump - POSE_QUALITY_CONFIG.jumpRatioLimit) / 4)
 
     // 3) 左右交换嫌疑：左右肩与左右髋的 x 顺序同时反向
-    const shoulderGap = (joints.shoulder.left && joints.shoulder.right)
-      ? joints.shoulder.left.x - joints.shoulder.right.x : null
-    const hipGap = (joints.hip.left && joints.hip.right)
-      ? joints.hip.left.x - joints.hip.right.x : null
+    const shoulderGap =
+      joints.shoulder.left && joints.shoulder.right ? joints.shoulder.left.x - joints.shoulder.right.x : null
+    const hipGap = joints.hip.left && joints.hip.right ? joints.hip.left.x - joints.hip.right.x : null
     let swap = false
     if (shoulderGap !== null && hipGap !== null) {
-      swap = Math.sign(shoulderGap) !== Math.sign(hipGap)
-        && Math.abs(shoulderGap) > 0.01 && Math.abs(hipGap) > 0.01
+      swap = Math.sign(shoulderGap) !== Math.sign(hipGap) && Math.abs(shoulderGap) > 0.01 && Math.abs(hipGap) > 0.01
     }
     if (swap) sideSwaps++
 
@@ -196,10 +229,7 @@ export function assessPoseQuality(frames: MotionFrame[], fps: number): PoseQuali
     const visibility = Number.isFinite(frame.visibility) ? frame.visibility : 0
     const visScore = clamp01((visibility - 0.3) / 0.5)
     const boneScore = 1 - Math.max(...deviations, 0)
-    const reliabilityValue = visScore
-      * (0.4 + 0.6 * boneScore)
-      * (0.35 + 0.65 * jumpScore)
-      * (swap ? 0.7 : 1)
+    const reliabilityValue = visScore * (0.4 + 0.6 * boneScore) * (0.35 + 0.65 * jumpScore) * (swap ? 0.7 : 1)
     reliability.push(Math.round(clamp01(reliabilityValue) * 1e4) / 1e4)
   }
 
@@ -215,10 +245,12 @@ export function assessPoseQuality(frames: MotionFrame[], fps: number): PoseQuali
   const usableFrames = frames.filter(frame => frame.visibility >= POSE_QUALITY_CONFIG.usableVisibility).length
   const reliableFrames = reliability.filter(value => value >= POSE_QUALITY_CONFIG.reliableThreshold).length
   const meanReliability = reliability.length
-    ? reliability.reduce((sum, value) => sum + value, 0) / reliability.length : 0
+    ? reliability.reduce((sum, value) => sum + value, 0) / reliability.length
+    : 0
   const boneStability: Record<string, number> = {}
   for (const [name] of BONE_SPECS) {
-    const values = rawBones.map(row => row[BONE_SPECS.findIndex(([boneName]) => boneName === name)])
+    const values = rawBones
+      .map(row => row[BONE_SPECS.findIndex(([boneName]) => boneName === name)])
       .filter((value): value is number => value !== null)
     boneStability[name] = Math.round(coefficientOfVariation(values) * 1000) / 1000
   }

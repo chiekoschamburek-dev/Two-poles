@@ -14,7 +14,10 @@ export const SQUAT_REVIEW_PHASES = [
 export type SquatPhaseKey = Exclude<keyof SquatRepPhases, 'side'>
 
 export function squatComparisonFrame(
-  sequence: MotionSequence, rep: RepAnalysisRecord, phase: SquatPhaseKey, showDepth: boolean
+  sequence: MotionSequence,
+  rep: RepAnalysisRecord,
+  phase: SquatPhaseKey,
+  showDepth: boolean
 ) {
   const timeMs = rep.phases?.[phase]
   const side = rep.phases?.side
@@ -31,10 +34,14 @@ export function squatComparisonFrame(
   const depthOffset = showDepth && phase === 'bottomMs' ? rep.depthOffset : null
   const hips = depthOffset === null ? null : visibleMidpoint(frame.points.hip.left, frame.points.hip.right)
   const knees = depthOffset === null ? null : visibleMidpoint(frame.points.knee.left, frame.points.knee.right)
-  const body = Object.values(frame.points).flatMap(pair => [pair?.left, pair?.right]).filter(visible)
+  const body = Object.values(frame.points)
+    .flatMap(pair => [pair?.left, pair?.right])
+    .filter(visible)
 
   return {
-    timeMs, side, aspect: frame.aspect ?? 1,
+    timeMs,
+    side,
+    aspect: frame.aspect ?? 1,
     points: [shoulder, hipPoint, kneePoint, ankle],
     body,
     kneeAngle: knee?.angle ?? null,

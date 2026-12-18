@@ -21,12 +21,47 @@ function summarizePrecheck(result: MotionPrecheckResult) {
 }
 
 function summarizeAnalysis(result: MotionAnalysisResult) {
-  const { repCount, gaitCycles, runningPace, holdSeconds, elbowMeasurementSide, usableRatio, analyzedRange, segmentation, partialRepetitions, repValidation, metrics } = result
+  const {
+    repCount,
+    gaitCycles,
+    runningPace,
+    holdSeconds,
+    elbowMeasurementSide,
+    usableRatio,
+    analyzedRange,
+    segmentation,
+    partialRepetitions,
+    repValidation,
+    metrics
+  } = result
   return {
-    repCount, gaitCycles, runningPace, holdSeconds, elbowMeasurementSide, usableRatio, analyzedRange, segmentation, partialRepetitions, repValidation, metrics,
+    repCount,
+    gaitCycles,
+    runningPace,
+    holdSeconds,
+    elbowMeasurementSide,
+    usableRatio,
+    analyzedRange,
+    segmentation,
+    partialRepetitions,
+    repValidation,
+    metrics,
     ...(result.gaitReplay?.singleSide ? { singleSide: result.gaitReplay.singleSide } : {}),
-    reps: result.reps?.map(({ startMs, bottomMs, endMs, phases, measurementSide, quality }) => ({ startMs, bottomMs, endMs, phases, measurementSide, quality })),
-    findings: result.findings.map(({ ruleId, timeMs, measured, level, confidence }) => ({ ruleId, timeMs, measured, level, confidence })),
+    reps: result.reps?.map(({ startMs, bottomMs, endMs, phases, measurementSide, quality }) => ({
+      startMs,
+      bottomMs,
+      endMs,
+      phases,
+      measurementSide,
+      quality
+    })),
+    findings: result.findings.map(({ ruleId, timeMs, measured, level, confidence }) => ({
+      ruleId,
+      timeMs,
+      measured,
+      level,
+      confidence
+    })),
     skippedRules: result.skippedRules
   }
 }
@@ -60,7 +95,13 @@ export function evaluatePrecheck(sequence: MotionSequence, templateId?: string) 
 }
 
 export function prepareAnalysis(sequence: MotionSequence, action: AnalysisAction, view: AnalysisView) {
-  const analysis = prepareMotionAnalysis({ fps: sequence.fps, frames: sequence.frames, range: sequence.range, action, view })
+  const analysis = prepareMotionAnalysis({
+    fps: sequence.fps,
+    frames: sequence.frames,
+    range: sequence.range,
+    action,
+    view
+  })
   return {
     segments: analysis.segments,
     complete() {
@@ -97,14 +138,37 @@ function point(value: unknown): boolean {
 function sequence(value: unknown, duration: number): value is MotionSequence {
   if (!record(value) || !finite(value.fps) || value.fps <= 0 || value.fps > 120 || !record(value.range)) return false
   const { startMs, endMs, source } = value.range
-  if (!finite(startMs) || !finite(endMs) || startMs < 0 || endMs <= startMs || endMs > duration || typeof source !== 'string') return false
-  if (!Array.isArray(value.frames) || !Array.isArray(value.sources) || !value.frames.length || value.frames.length > 7200
-      || value.frames.length !== value.sources.length) return false
+  if (
+    !finite(startMs) ||
+    !finite(endMs) ||
+    startMs < 0 ||
+    endMs <= startMs ||
+    endMs > duration ||
+    typeof source !== 'string'
+  )
+    return false
+  if (
+    !Array.isArray(value.frames) ||
+    !Array.isArray(value.sources) ||
+    !value.frames.length ||
+    value.frames.length > 7200 ||
+    value.frames.length !== value.sources.length
+  )
+    return false
   if (!value.sources.every(item => item === 'inference' || item === 'cache')) return false
   let previousTime = -1
   return value.frames.every(frame => {
-    if (!record(frame) || !finite(frame.timeMs) || frame.timeMs <= previousTime || frame.timeMs > duration
-      || frame.timeMs < startMs || frame.timeMs > endMs || !visible(frame.visibility) || !record(frame.points)) return false
+    if (
+      !record(frame) ||
+      !finite(frame.timeMs) ||
+      frame.timeMs <= previousTime ||
+      frame.timeMs > duration ||
+      frame.timeMs < startMs ||
+      frame.timeMs > endMs ||
+      !visible(frame.visibility) ||
+      !record(frame.points)
+    )
+      return false
     if (frame.aspect !== undefined && (!finite(frame.aspect) || frame.aspect <= 0)) return false
     previousTime = frame.timeMs
     const points = frame.points
@@ -117,19 +181,40 @@ function sequence(value: unknown, duration: number): value is MotionSequence {
 }
 
 export function parseMotionTrace(value: unknown): MotionTrace {
-  if (!record(value) || value.schemaVersion !== 1 || !finite(value.durationMs) || value.durationMs < 1
-      || !record(value.versions) || !Object.keys(motionTraceVersions).every(key => typeof (value.versions as Record<string, unknown>)[key] === 'string')
-      || !sequence(value.coarse, value.durationMs)) {
+  if (
+    !record(value) ||
+    value.schemaVersion !== 1 ||
+    !finite(value.durationMs) ||
+    value.durationMs < 1 ||
+    !record(value.versions) ||
+    !Object.keys(motionTraceVersions).every(
+      key => typeof (value.versions as Record<string, unknown>)[key] === 'string'
+    ) ||
+    !sequence(value.coarse, value.durationMs)
+  ) {
     throw new Error('动作记录版本或粗扫序列无效')
   }
   const precheck = value.precheck
-  if (!record(precheck) || !sequence(precheck.sequence, value.durationMs) || !record(precheck.expected)
-      || (precheck.templateId !== undefined && (typeof precheck.templateId !== 'string' || !actions.has(precheck.templateId)))) {
+  if (
+    !record(precheck) ||
+    !sequence(precheck.sequence, value.durationMs) ||
+    !record(precheck.expected) ||
+    (precheck.templateId !== undefined &&
+      (typeof precheck.templateId !== 'string' || !actions.has(precheck.templateId)))
+  ) {
     throw new Error('动作记录的预检序列无效')
   }
   const analysis = value.analysis
-  if (analysis !== undefined && (!record(analysis) || !sequence(analysis.sequence, value.durationMs) || !record(analysis.expected)
-      || typeof analysis.action !== 'string' || !actions.has(analysis.action) || typeof analysis.view !== 'string' || !views.has(analysis.view))) {
+  if (
+    analysis !== undefined &&
+    (!record(analysis) ||
+      !sequence(analysis.sequence, value.durationMs) ||
+      !record(analysis.expected) ||
+      typeof analysis.action !== 'string' ||
+      !actions.has(analysis.action) ||
+      typeof analysis.view !== 'string' ||
+      !views.has(analysis.view))
+  ) {
     throw new Error('动作记录的正式分析序列无效')
   }
   return value as unknown as MotionTrace

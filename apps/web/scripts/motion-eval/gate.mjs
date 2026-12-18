@@ -4,11 +4,11 @@
  */
 export function evaluateGate(results) {
   const errored = results.filter(row => typeof row.error === 'string' && row.error)
-  const invalid = results.filter(row => typeof row.error !== 'string' && (
-    row.hasTruth !== true ||
-    !row.gate ||
-    Object.values(row.gate).some(hit => hit !== true)
-  ))
+  const invalid = results.filter(
+    row =>
+      typeof row.error !== 'string' &&
+      (row.hasTruth !== true || !row.gate || Object.values(row.gate).some(hit => hit !== true))
+  )
   return {
     passed: errored.length === 0 && invalid.length === 0,
     errored,

@@ -9,28 +9,67 @@
     </div>
     <figure class="rep-review">
       <div class="review-media">
-        <video ref="video" :src="source" :controls="!measurement || !showOverlay" playsinline preload="metadata" aria-label="原视频回放"
-          @loadedmetadata="seekToTarget" @loadeddata="syncFrame" @seeking="syncFrame" @seeked="syncFrame"
-          @timeupdate="syncFrame" @play="startUpdates" @pause="stopUpdates" @ended="stopUpdates" @error="failed = true" />
+        <video
+          ref="video"
+          :src="source"
+          :controls="!measurement || !showOverlay"
+          playsinline
+          preload="metadata"
+          aria-label="原视频回放"
+          @loadedmetadata="seekToTarget"
+          @loadeddata="syncFrame"
+          @seeking="syncFrame"
+          @seeked="syncFrame"
+          @timeupdate="syncFrame"
+          @play="startUpdates"
+          @pause="stopUpdates"
+          @ended="stopUpdates"
+          @error="failed = true"
+        />
         <canvas v-if="measurement && showOverlay" ref="overlay" class="review-overlay" aria-hidden="true" />
       </div>
       <div v-if="measurement && showOverlay" class="review-controls">
         <BaseButton variant="ghost" size="sm" :disabled="!durationMs" @click="togglePlayback">
           {{ playing ? '暂停' : '播放' }}
         </BaseButton>
-        <input type="range" min="0" step="1" :max="durationMs || 1" :value="elapsedMs" :disabled="!durationMs"
-          aria-label="原片进度" :aria-valuetext="formatSeconds(elapsedMs) + ' 秒'" @input="seekFromControl" />
+        <input
+          type="range"
+          min="0"
+          step="1"
+          :max="durationMs || 1"
+          :value="elapsedMs"
+          :disabled="!durationMs"
+          aria-label="原片进度"
+          :aria-valuetext="formatSeconds(elapsedMs) + ' 秒'"
+          @input="seekFromControl"
+        />
         <span>{{ formatSeconds(elapsedMs) }} / {{ formatSeconds(durationMs) }} 秒</span>
       </div>
       <div v-if="measurement" class="review-step-controls" role="group" aria-label="逐帧核对控件">
-        <BaseButton variant="ghost" size="sm" :disabled="!durationMs" :aria-pressed="slowPlayback" @click="toggleSlowPlayback">
+        <BaseButton
+          variant="ghost"
+          size="sm"
+          :disabled="!durationMs"
+          :aria-pressed="slowPlayback"
+          @click="toggleSlowPlayback"
+        >
           0.5× 慢放
         </BaseButton>
         <template v-if="sampleTimes.length > 1">
-          <BaseButton variant="ghost" size="sm" :disabled="adjacentTimes.previous === undefined" @click="stepToSample(adjacentTimes.previous)">
+          <BaseButton
+            variant="ghost"
+            size="sm"
+            :disabled="adjacentTimes.previous === undefined"
+            @click="stepToSample(adjacentTimes.previous)"
+          >
             上一采样帧
           </BaseButton>
-          <BaseButton variant="ghost" size="sm" :disabled="adjacentTimes.next === undefined" @click="stepToSample(adjacentTimes.next)">
+          <BaseButton
+            variant="ghost"
+            size="sm"
+            :disabled="adjacentTimes.next === undefined"
+            @click="stepToSample(adjacentTimes.next)"
+          >
             下一采样帧
           </BaseButton>
         </template>
@@ -59,10 +98,16 @@
       <template v-else-if="evidence?.angle != null">
         <strong>{{ measurement.kind === 'hold' ? '身体对齐角' : sideLabel + angleName }} {{ evidence.angle }}°</strong>
         <span v-if="measurement.kind === 'hold'">肩、髋、踝越接近一条直线，角度越接近 180°。</span>
-        <span v-else>由{{ sideLabel }}侧{{ evidence.joints.map(joint => REPLAY_POINT_LABELS[joint]).join('、') }}三点在画面中构成。</span>
+        <span v-else
+          >由{{ sideLabel }}侧{{
+            evidence.joints.map(joint => REPLAY_POINT_LABELS[joint]).join('、')
+          }}三点在画面中构成。</span
+        >
       </template>
       <template v-else>
-        <strong>{{ measurement.kind === 'strike' ? '这一刻没有可用的落地标记' : '这一刻没有可读的' + angleName }}</strong>
+        <strong>{{
+          measurement.kind === 'strike' ? '这一刻没有可用的落地标记' : '这一刻没有可读的' + angleName
+        }}</strong>
         <span v-if="evidence?.missing.length">
           {{ sideLabel }}侧{{ evidence.missing.map(joint => REPLAY_POINT_LABELS[joint]).join('、') }}看不清。
         </span>
@@ -74,7 +119,9 @@
         <span v-else>这三个点的读数不足以计算角度。</span>
       </template>
     </div>
-    <p v-if="measurement && showOverlay && frame?.poseOutlier" class="pose-quality-note">这一帧有位置异常的关键点被剔除。</p>
+    <p v-if="measurement && showOverlay && frame?.poseOutlier" class="pose-quality-note">
+      这一帧有位置异常的关键点被剔除。
+    </p>
   </section>
 </template>
 
@@ -83,7 +130,11 @@ import { drawMeasurementOverlay, drawPoseLandmarks } from '@/services/motion-eng
 import { computed, onUnmounted, ref, watch } from 'vue'
 import BaseButton from '@/components/common/BaseButton.vue'
 import {
-  measurementAt, replayFrameAt, replayRange, REPLAY_POINT_LABELS, type MotionReviewTarget
+  measurementAt,
+  replayFrameAt,
+  replayRange,
+  REPLAY_POINT_LABELS,
+  type MotionReviewTarget
 } from '@/services/motion-engine/evidence/measurementReplay'
 import type { MotionSequence } from '@/services/motion-engine/pipeline/trace'
 
@@ -108,22 +159,30 @@ const formatSeconds = (ms: number) => (ms / 1000).toFixed(1)
 let animation = 0
 
 const measurement = computed(() => props.target.measurement)
-const angleName = computed(() => measurement.value?.kind === 'joint'
-  ? REPLAY_POINT_LABELS[measurement.value.joint] + '角' : '身体对齐角')
-const contactDuration = computed(() => measurement.value?.kind === 'strike' && measurement.value.strike.contactTimeMs !== null
-  ? (measurement.value.strike.contactTimeMs / 1000).toFixed(2) : null)
+const angleName = computed(() =>
+  measurement.value?.kind === 'joint' ? REPLAY_POINT_LABELS[measurement.value.joint] + '角' : '身体对齐角'
+)
+const contactDuration = computed(() =>
+  measurement.value?.kind === 'strike' && measurement.value.strike.contactTimeMs !== null
+    ? (measurement.value.strike.contactTimeMs / 1000).toFixed(2)
+    : null
+)
 const frame = computed(() => {
   const { sequence } = props
   if (!measurement.value || !sequence || currentTimeMs.value === null) return null
   return replayFrameAt(sequence.frames, sequence.fps, currentTimeMs.value, replayRange(measurement.value))
 })
-const evidence = computed(() => frame.value && measurement.value ? measurementAt(frame.value, measurement.value) : null)
-const sideLabel = computed(() => evidence.value?.side === 'left' ? '左' : '右')
+const evidence = computed(() =>
+  frame.value && measurement.value ? measurementAt(frame.value, measurement.value) : null
+)
+const sideLabel = computed(() => (evidence.value?.side === 'left' ? '左' : '右'))
 const sampleTimes = computed(() => {
   if (!measurement.value || !props.sequence || !durationMs.value) return []
   const { startMs, endMs } = replayRange(measurement.value)
   const end = Math.min(endMs, durationMs.value)
-  return props.sequence.frames.filter(sample => sample.timeMs >= startMs && sample.timeMs <= end).map(sample => sample.timeMs)
+  return props.sequence.frames
+    .filter(sample => sample.timeMs >= startMs && sample.timeMs <= end)
+    .map(sample => sample.timeMs)
 })
 const adjacentTimes = computed(() => {
   const samples = sampleTimes.value
@@ -152,8 +211,10 @@ function syncFrame() {
   const element = video.value
   playing.value = !!element && !element.paused
   elapsedMs.value = Math.round((element?.currentTime ?? 0) * 1000)
-  currentTimeMs.value = element && !element.seeking && element.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA
-    ? element.currentTime * 1000 : null
+  currentTimeMs.value =
+    element && !element.seeking && element.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA
+      ? element.currentTime * 1000
+      : null
 }
 
 function seekFromControl(event: Event) {
@@ -234,56 +295,170 @@ function drawOverlay() {
   const top = (height - pictureHeight) / 2
   const bounds = { left, top, pictureWidth, pictureHeight }
   const fixed = measurement.value?.kind === 'joint' && measurement.value.singleSide
-  if (props.target.showPose && frame.value) drawPoseLandmarks(ctx, frame.value.points, bounds, true, fixed ? evidence.value?.side : undefined)
-  if (evidence.value && (!fixed || evidence.value.angle !== null)) drawMeasurementOverlay(ctx, evidence.value, width, height, bounds, measurement.value?.kind === 'hold')
+  if (props.target.showPose && frame.value)
+    drawPoseLandmarks(ctx, frame.value.points, bounds, true, fixed ? evidence.value?.side : undefined)
+  if (evidence.value && (!fixed || evidence.value.angle !== null))
+    drawMeasurementOverlay(ctx, evidence.value, width, height, bounds, measurement.value?.kind === 'hold')
 }
 
 watch(() => props.target, seekToTarget, { flush: 'post' })
-watch(() => props.source, () => {
-  currentTimeMs.value = null
-  elapsedMs.value = 0
-  durationMs.value = 0
-  playing.value = false
-  slowPlayback.value = false
-  failed.value = false
-  playbackError.value = false
-})
+watch(
+  () => props.source,
+  () => {
+    currentTimeMs.value = null
+    elapsedMs.value = 0
+    durationMs.value = 0
+    playing.value = false
+    slowPlayback.value = false
+    failed.value = false
+    playbackError.value = false
+  }
+)
 watch(showOverlay, startUpdates)
 watch([frame, evidence, () => props.target.showPose], drawOverlay, { flush: 'post' })
-watch(overlay, (canvas, _, onCleanup) => {
-  if (!canvas) return
-  drawOverlay()
-  const observer = new ResizeObserver(drawOverlay)
-  observer.observe(canvas)
-  onCleanup(() => observer.disconnect())
-}, { flush: 'post' })
+watch(
+  overlay,
+  (canvas, _, onCleanup) => {
+    if (!canvas) return
+    drawOverlay()
+    const observer = new ResizeObserver(drawOverlay)
+    observer.observe(canvas)
+    onCleanup(() => observer.disconnect())
+  },
+  { flush: 'post' }
+)
 onUnmounted(() => cancelAnimationFrame(animation))
 </script>
 
 <style scoped>
-.review-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; margin-bottom: 10px; }
-.review-heading h2 { margin: 0; font-size: 1.15rem; }
-.overlay-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: .85rem; cursor: pointer; }
-.overlay-toggle input { accent-color: var(--pole-movement); }
-.rep-review { margin: 0; }
-.review-media { position: relative; background: #161616; border-radius: var(--radius-md); overflow: hidden; }
-.review-media video { display: block; width: 100%; max-height: 360px; object-fit: contain; }
-.review-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-figcaption, .review-reading span { color: var(--color-text-secondary); font-size: .83rem; line-height: 1.6; }
-figcaption { margin-top: 6px; }
-.review-controls { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; margin-top: 8px; }
-.review-controls input { width: 100%; margin: 0; accent-color: var(--pole-movement); }
-.review-controls span { font-size: .75rem; font-variant-numeric: tabular-nums; color: var(--color-text-secondary); }
-.review-step-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.review-step-controls [aria-pressed='true'] { color: var(--color-ink); background: var(--pole-movement-soft); }
-.sample-time { font-size: .78rem; font-variant-numeric: tabular-nums; color: var(--color-text-secondary); }
-.pose-legend { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 8px; color: var(--color-text-secondary); font-size: .78rem; }
-.pose-legend span { display: inline-flex; align-items: center; gap: 4px; }
-.pose-legend span::before { content: ''; width: 10px; height: 10px; border: 1px solid var(--color-text-secondary); border-radius: 50%; }
-.pose-side-left::before { background: #b6f4eb; }
-.pose-side-right::before { background: #e1bafc; }
-.review-reading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 10px; margin-top: 6px; }
-.review-reading strong { font-size: .94rem; }
-.pose-quality-note { margin: 4px 0 0; font-size: .83rem; color: var(--color-text-secondary); }
-.error { color: var(--color-danger); }
+.review-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.review-heading h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.overlay-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.overlay-toggle input {
+  accent-color: var(--pole-movement);
+}
+.rep-review {
+  margin: 0;
+}
+.review-media {
+  position: relative;
+  background: var(--stage-bg-raised);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.review-media video {
+  display: block;
+  width: 100%;
+  max-height: 360px;
+  object-fit: contain;
+}
+.review-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+figcaption,
+.review-reading span {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+figcaption {
+  margin-top: 6px;
+}
+.review-controls {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.review-controls input {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--pole-movement);
+}
+.review-controls span {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+.review-step-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.review-step-controls [aria-pressed='true'] {
+  color: var(--color-ink);
+  background: var(--pole-movement-soft);
+}
+.sample-time {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+.pose-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-top: 8px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+.pose-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.pose-legend span::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--color-text-secondary);
+  border-radius: 50%;
+}
+.pose-side-left::before {
+  background: var(--brand-pole-b-dark);
+}
+.pose-side-right::before {
+  background: var(--brand-pole-a-dark);
+}
+.review-reading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  margin-top: 6px;
+}
+.review-reading strong {
+  font-size: 16px;
+}
+.pose-quality-note {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+.error {
+  color: var(--color-danger);
+}
 </style>

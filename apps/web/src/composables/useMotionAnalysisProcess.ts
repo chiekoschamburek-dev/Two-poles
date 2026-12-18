@@ -3,7 +3,7 @@ import type { MotionAnalysisSegments, MotionFrame } from '@/services/motionAnaly
 import type { AnalysisView } from '@/types/domain'
 
 const stageIds = ['read', 'coarse', 'window', 'fine', 'recognize', 'measure', 'segment', 'report', 'capture'] as const
-type StageId = typeof stageIds[number]
+type StageId = (typeof stageIds)[number]
 export type MotionScanStage = 'coarse' | 'fine' | 'measure'
 
 export interface MotionScanPass {
@@ -96,9 +96,12 @@ export function useMotionAnalysisProcess() {
     // Keep a frame from each part of the scan so earlier stages stay inspectable.
     const { startMs, endMs } = pass.range
     const span = Math.max(1, endMs - startMs)
-    const slot = (timeMs: number) => Math.min(PREVIEWS_PER_PASS - 1, Math.floor(PREVIEWS_PER_PASS * (timeMs - startMs) / span))
+    const slot = (timeMs: number) =>
+      Math.min(PREVIEWS_PER_PASS - 1, Math.floor((PREVIEWS_PER_PASS * (timeMs - startMs)) / span))
     const currentSlot = slot(sample.timeMs)
-    const retained = samples.value.filter(candidate => candidate.id !== sample.id || slot(candidate.timeMs) !== currentSlot)
+    const retained = samples.value.filter(
+      candidate => candidate.id !== sample.id || slot(candidate.timeMs) !== currentSlot
+    )
     samples.value = [...retained, sample]
     lastPreviewAt = performance.now()
   }
@@ -113,7 +116,13 @@ export function useMotionAnalysisProcess() {
       const context = thumbnail.getContext('2d')
       if (!context) return
       context.drawImage(input, 0, 0, thumbnail.width, thumbnail.height)
-      append(pass, { id: pass.id, action: pass.action, timeMs, src: thumbnail.toDataURL('image/jpeg', 0.78), frame: null })
+      append(pass, {
+        id: pass.id,
+        action: pass.action,
+        timeMs,
+        src: thumbnail.toDataURL('image/jpeg', 0.78),
+        frame: null
+      })
     } catch {
       // A preview failure must leave decoding and inference usable.
     }
@@ -151,7 +160,21 @@ export function useMotionAnalysisProcess() {
   }
 
   return {
-    stages, samples, segments, report, start, finish, stop, startScan, advance,
-    shouldPreview, extracted, measured, reuse, reset, snapshot, restore
+    stages,
+    samples,
+    segments,
+    report,
+    start,
+    finish,
+    stop,
+    startScan,
+    advance,
+    shouldPreview,
+    extracted,
+    measured,
+    reuse,
+    reset,
+    snapshot,
+    restore
   }
 }

@@ -49,15 +49,14 @@ export function findingConfidence(input: {
 }): number {
   const quality = input.repVisibilityMean ?? 0.7
   const view = input.viewConfidence ?? 0.7
-  const margin = input.measured === null || input.scale <= 0
-    ? 0.6
-    : Math.min(1, Math.max(0.6, Math.abs(input.measured - input.threshold) / input.scale))
+  const margin =
+    input.measured === null || input.scale <= 0
+      ? 0.6
+      : Math.min(1, Math.max(0.6, Math.abs(input.measured - input.threshold) / input.scale))
   // 绝对阈值规则没有"组内基线"概念：priorCount 缺省时不应当作基线弱来扣分；
   // 只有一致性规则显式传入前序次数时，才按样本量给基线强度。
   const prior = input.priorCount
-  const baseline = prior === undefined
-    ? 1
-    : prior >= 4 ? 1 : prior === 3 ? 0.85 : prior >= 2 ? 0.7 : 0.5
+  const baseline = prior === undefined ? 1 : prior >= 4 ? 1 : prior === 3 ? 0.85 : prior >= 2 ? 0.7 : 0.5
   return round2(Math.max(0, Math.min(1, quality * view * margin * baseline)))
 }
 
@@ -80,7 +79,10 @@ function collectDrift(
   for (let index = CONSISTENCY_THRESHOLDS.minPriorReps; index < reps.length; index++) {
     const measured = read(reps[index])
     if (measured === null) continue
-    const prior = reps.slice(0, index).map(read).filter((value): value is number => value !== null)
+    const prior = reps
+      .slice(0, index)
+      .map(read)
+      .filter((value): value is number => value !== null)
     if (prior.length < CONSISTENCY_THRESHOLDS.minPriorReps) continue
     const baselineMedian = median(prior)
     const baselineMean = mean(prior)
@@ -137,13 +139,21 @@ const squatRomRule: MotionRule = {
     if (!drifts.length) return []
     const first = drifts[0]
     // 需求举的旗舰形状：第 5 次最低点膝角 112°，前 4 次平均 88°，活动幅度减小
-    const detail = `${affectedLabel(drifts)}最低点膝角变浅（${affectedLabel(drifts)}中首次为 ${first.measured}°，`
-      + `前 ${first.priorCount} 次平均 ${Math.round(first.baselineMean)}°、中位数 ${Math.round(first.baselineMedian)}°），活动幅度减小`
-    return [aggregateFinding(
-      'SQ-CN-01', '组内活动幅度衰减', detail, drifts, first.measured, '°',
-      `与前序中位数差 < ${CONSISTENCY_THRESHOLDS.squatRomDeltaDeg}°`,
-      { threshold: first.baselineMedian, scale: CONSISTENCY_THRESHOLDS.squatRomDeltaDeg, viewConfidence }
-    )]
+    const detail =
+      `${affectedLabel(drifts)}最低点膝角变浅（${affectedLabel(drifts)}中首次为 ${first.measured}°，` +
+      `前 ${first.priorCount} 次平均 ${Math.round(first.baselineMean)}°、中位数 ${Math.round(first.baselineMedian)}°），活动幅度减小`
+    return [
+      aggregateFinding(
+        'SQ-CN-01',
+        '组内活动幅度衰减',
+        detail,
+        drifts,
+        first.measured,
+        '°',
+        `与前序中位数差 < ${CONSISTENCY_THRESHOLDS.squatRomDeltaDeg}°`,
+        { threshold: first.baselineMedian, scale: CONSISTENCY_THRESHOLDS.squatRomDeltaDeg, viewConfidence }
+      )
+    ]
   }
 }
 
@@ -156,7 +166,10 @@ const squatTempoRule: MotionRule = {
     for (let index = CONSISTENCY_THRESHOLDS.minPriorReps; index < reps.length; index++) {
       const measured = reps[index].eccentricMs
       if (measured === null) continue
-      const prior = reps.slice(0, index).map(rep => rep.eccentricMs).filter((value): value is number => value !== null)
+      const prior = reps
+        .slice(0, index)
+        .map(rep => rep.eccentricMs)
+        .filter((value): value is number => value !== null)
       if (prior.length < CONSISTENCY_THRESHOLDS.minPriorReps) continue
       const baselineMedian = median(prior)
       const baselineMean = mean(prior)
@@ -167,13 +180,25 @@ const squatTempoRule: MotionRule = {
     }
     if (!drifts.length) return []
     const first = drifts[0]
-    const detail = `${affectedLabel(drifts)}下蹲时长偏离前序节奏（首次 ${(first.measured / 1000).toFixed(2)} 秒，`
-      + `前 ${first.priorCount} 次平均 ${(first.baselineMean / 1000).toFixed(2)} 秒）`
-    return [aggregateFinding(
-      'SQ-CN-02', '组内节奏一致性下降', detail, drifts, round2(first.measured / 1000), '秒',
-      `与前序中位数偏离 < ${Math.round(CONSISTENCY_THRESHOLDS.squatTempoDeltaRatio * 100)}%`,
-      { threshold: first.baselineMedian, scale: first.baselineMedian * CONSISTENCY_THRESHOLDS.squatTempoDeltaRatio, viewConfidence }
-    )]
+    const detail =
+      `${affectedLabel(drifts)}下蹲时长偏离前序节奏（首次 ${(first.measured / 1000).toFixed(2)} 秒，` +
+      `前 ${first.priorCount} 次平均 ${(first.baselineMean / 1000).toFixed(2)} 秒）`
+    return [
+      aggregateFinding(
+        'SQ-CN-02',
+        '组内节奏一致性下降',
+        detail,
+        drifts,
+        round2(first.measured / 1000),
+        '秒',
+        `与前序中位数偏离 < ${Math.round(CONSISTENCY_THRESHOLDS.squatTempoDeltaRatio * 100)}%`,
+        {
+          threshold: first.baselineMedian,
+          scale: first.baselineMedian * CONSISTENCY_THRESHOLDS.squatTempoDeltaRatio,
+          viewConfidence
+        }
+      )
+    ]
   }
 }
 
@@ -182,16 +207,29 @@ const deadliftLockoutRule: MotionRule = {
   output: 'finding',
   requires: { minViewReliability: 0.6 },
   evaluate: ({ reps, viewConfidence }: MotionRuleContext) => {
-    const drifts = collectDrift(reps, rep => rep.endHipAngle, 'decreases', CONSISTENCY_THRESHOLDS.deadliftLockoutDeltaDeg)
+    const drifts = collectDrift(
+      reps,
+      rep => rep.endHipAngle,
+      'decreases',
+      CONSISTENCY_THRESHOLDS.deadliftLockoutDeltaDeg
+    )
     if (!drifts.length) return []
     const first = drifts[0]
-    const detail = `${affectedLabel(drifts)}锁定髋角变小（首次 ${first.measured}°，`
-      + `前 ${first.priorCount} 次平均 ${Math.round(first.baselineMean)}°、中位数 ${Math.round(first.baselineMedian)}°），伸髋完整度下降`
-    return [aggregateFinding(
-      'DL-CN-01', '组内锁定完整度下降', detail, drifts, first.measured, '°',
-      `相对前序中位数下降 < ${CONSISTENCY_THRESHOLDS.deadliftLockoutDeltaDeg}°`,
-      { threshold: first.baselineMedian, scale: CONSISTENCY_THRESHOLDS.deadliftLockoutDeltaDeg, viewConfidence }
-    )]
+    const detail =
+      `${affectedLabel(drifts)}锁定髋角变小（首次 ${first.measured}°，` +
+      `前 ${first.priorCount} 次平均 ${Math.round(first.baselineMean)}°、中位数 ${Math.round(first.baselineMedian)}°），伸髋完整度下降`
+    return [
+      aggregateFinding(
+        'DL-CN-01',
+        '组内锁定完整度下降',
+        detail,
+        drifts,
+        first.measured,
+        '°',
+        `相对前序中位数下降 < ${CONSISTENCY_THRESHOLDS.deadliftLockoutDeltaDeg}°`,
+        { threshold: first.baselineMedian, scale: CONSISTENCY_THRESHOLDS.deadliftLockoutDeltaDeg, viewConfidence }
+      )
+    ]
   }
 }
 
@@ -202,7 +240,7 @@ const consistencyMetricRule: MotionRule = {
     if (reps.length < 2) return []
     const knees = reps.map(rep => rep.bottomKneeAngle).filter((value): value is number => value !== null)
     const eccentric = reps.map(rep => rep.eccentricMs).filter((value): value is number => value !== null)
-    const spread = (values: number[]) => values.length > 1 ? Math.max(...values) - Math.min(...values) : null
+    const spread = (values: number[]) => (values.length > 1 ? Math.max(...values) - Math.min(...values) : null)
     const kneeSpread = spread(knees)
     const metrics: MotionAnalysisMetric[] = [
       { id: 'metric-rom-spread', label: '最低点膝角极差', value: kneeSpread === null ? '—' : kneeSpread, unit: '°' }

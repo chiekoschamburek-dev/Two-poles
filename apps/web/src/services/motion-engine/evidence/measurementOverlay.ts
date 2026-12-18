@@ -7,13 +7,21 @@ type MeasurementReading = NonNullable<ReturnType<typeof measurementAt>>
 type Picture = { left: number; top: number; pictureWidth: number; pictureHeight: number }
 
 const poseLinks = [
-  ['shoulder', 'elbow'], ['elbow', 'wrist'], ['shoulder', 'hip'], ['hip', 'knee'],
-  ['knee', 'ankle'], ['ankle', 'heel'], ['heel', 'toe']
+  ['shoulder', 'elbow'],
+  ['elbow', 'wrist'],
+  ['shoulder', 'hip'],
+  ['hip', 'knee'],
+  ['knee', 'ankle'],
+  ['ankle', 'heel'],
+  ['heel', 'toe']
 ] as const
 
 export function drawPoseLandmarks(
-  ctx: CanvasRenderingContext2D, points: MotionFrame['points'], { left, top, pictureWidth, pictureHeight }: Picture,
-  colorBySide = false, onlySide?: PoseSide
+  ctx: CanvasRenderingContext2D,
+  points: MotionFrame['points'],
+  { left, top, pictureWidth, pictureHeight }: Picture,
+  colorBySide = false,
+  onlySide?: PoseSide
 ) {
   ctx.lineWidth = 1.5
   for (const side of ['left', 'right'] as const) {
@@ -24,7 +32,8 @@ export function drawPoseLandmarks(
     const visible = (name: keyof MotionFrame['points']) => {
       const point = points[name]?.[side]
       return point && point.visibility >= REP_MEASUREMENT_MIN_VISIBILITY && pointInFrame(point)
-        ? { x: left + point.x * pictureWidth, y: top + point.y * pictureHeight } : null
+        ? { x: left + point.x * pictureWidth, y: top + point.y * pictureHeight }
+        : null
     }
     for (const [from, to] of poseLinks) {
       const a = visible(from)
@@ -46,11 +55,16 @@ export function drawPoseLandmarks(
 }
 
 export function drawMeasurementOverlay(
-  ctx: CanvasRenderingContext2D, reading: MeasurementReading, width: number, height: number,
-  { left, top, pictureWidth, pictureHeight }: Picture, showAxis = false
+  ctx: CanvasRenderingContext2D,
+  reading: MeasurementReading,
+  width: number,
+  height: number,
+  { left, top, pictureWidth, pictureHeight }: Picture,
+  showAxis = false
 ) {
   const points = reading.points.map(point =>
-    point ? { x: left + point.x * pictureWidth, y: top + point.y * pictureHeight } : null)
+    point ? { x: left + point.x * pictureWidth, y: top + point.y * pictureHeight } : null
+  )
   const [a, b, c] = points
 
   ctx.lineCap = 'round'
@@ -68,7 +82,10 @@ export function drawMeasurementOverlay(
   ctx.strokeStyle = '#ffbc73'
   ctx.fillStyle = '#ffbc73'
   ctx.lineWidth = 3
-  for (const [from, to] of [[a, b], [b, c]]) {
+  for (const [from, to] of [
+    [a, b],
+    [b, c]
+  ]) {
     if (!from || !to) continue
     ctx.beginPath()
     ctx.moveTo(from.x, from.y)

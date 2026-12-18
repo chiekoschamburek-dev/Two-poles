@@ -1,11 +1,6 @@
-/* ===== 表面效果工具类 ===== */
-/* 原文件中的 .gradient-navy、.gradient-teal、.glass、.glow-teal、.skeleton、
-   .text-gradient-* 等工具类经 grep 确认没有任何模板引用，且它们依赖的装饰渐变
-   令牌已随"单一强调色"改造删除，故整批移除，只留下确实在用的一条。 */
+/* ===== 表面效果 ===== */
 
-/* 演示回放边框上流动的扫光（ExecutionView 的 .frame-sheen 使用）。
-   旧实现动 background-position，等于每帧重绘整个覆盖层；现在改为伪元素做
-   transform 位移，动画留在合成器上，训练全程的持续开销降到可忽略。 */
+/* 演示回放边框上的流动扫光（ExecutionView 的 .frame-sheen 使用）。 */
 .gradient-shimmer {
   position: relative;
   overflow: hidden;
@@ -15,12 +10,7 @@
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(255, 255, 255, 0.3) 50%,
-    transparent 100%
-  );
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.3) 50%, transparent 100%);
   transform: translateX(-100%);
   will-change: transform;
 }
@@ -29,4 +19,98 @@
   .gradient-shimmer::after {
     animation: shimmerSweep 2s ease-in-out infinite;
   }
+}
+
+/* 极色渐晕：给栏头、封面、入口牌加温度，不做大面积染色 */
+.wash-movement {
+  background: radial-gradient(120% 130% at 0% 0%, var(--color-wash-movement), transparent 58%), var(--color-card);
+}
+
+.wash-nutrition {
+  background: radial-gradient(120% 130% at 100% 0%, var(--color-wash-nutrition), transparent 58%), var(--color-card);
+}
+
+.wash-solar {
+  background: radial-gradient(120% 130% at 50% 0%, var(--color-wash-solar), transparent 60%), var(--color-card);
+}
+
+/* 墨面：深色数据面板的底纹 */
+.ink-grid {
+  background-image:
+    linear-gradient(var(--ink-panel-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--ink-panel-line) 1px, transparent 1px), var(--gradient-ink-panel);
+  background-size:
+    36px 36px,
+    36px 36px,
+    auto;
+}
+
+/* 地形纹理：用于封面、空态、深色面板 */
+.topo-field {
+  position: relative;
+  isolation: isolate;
+}
+
+.topo-field::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: var(--texture-topo);
+  background-size: 900px auto;
+  background-position: 50% 30%;
+  opacity: 0.55;
+  border-radius: inherit;
+}
+
+html[data-theme='dark'] .topo-field::before {
+  background-image: var(--texture-topo-light);
+  opacity: 0.42;
+}
+
+/* 极色边缘光：只给悬浮卡/仪表，不铺满整页 */
+.glow-movement {
+  box-shadow: var(--shadow-glow-movement);
+}
+
+.glow-nutrition {
+  box-shadow: var(--shadow-glow-nutrition);
+}
+
+.glow-solar {
+  box-shadow: var(--shadow-glow-solar);
+}
+
+/* 双极发丝线：用于卡片顶边 */
+.edge-dual {
+  position: relative;
+}
+
+.edge-dual::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  border-radius: var(--radius-pill) var(--radius-pill) 0 0;
+  background: var(--gradient-dual-rule);
+  opacity: 0.9;
+}
+
+/* 纸面上的“折叠角”提示：只做极细的角部弧光 */
+.corner-glow {
+  position: relative;
+  overflow: hidden;
+}
+
+.corner-glow::after {
+  content: '';
+  position: absolute;
+  right: -40px;
+  top: -40px;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--color-wash-solar), transparent 70%);
+  pointer-events: none;
 }

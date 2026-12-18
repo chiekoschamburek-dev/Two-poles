@@ -9,10 +9,12 @@ export function hasPlankSupport(frame: MotionFrame): boolean {
     if (!shoulder || !hip || Math.min(shoulder.visibility, hip.visibility) < 0.5) return false
     const torso = Math.hypot((hip.x - shoulder.x) * aspect, hip.y - shoulder.y)
     if (torso < 0.04) return false
-    return [frame.points.elbow?.[side], frame.points.wrist?.[side]].some(point =>
-      !!point && point.visibility >= 0.5
-      && point.y - shoulder.y >= torso * 0.25
-      && Math.abs(point.x - shoulder.x) * aspect <= torso * 0.65
+    return [frame.points.elbow?.[side], frame.points.wrist?.[side]].some(
+      point =>
+        !!point &&
+        point.visibility >= 0.5 &&
+        point.y - shoulder.y >= torso * 0.25 &&
+        Math.abs(point.x - shoulder.x) * aspect <= torso * 0.65
     )
   })
 }

@@ -11,7 +11,8 @@ export type PoseCameraStatus = 'idle' | 'starting' | 'live' | 'unsupported' | 'd
 
 const MODEL_PATHS = POSE_MODEL_PATHS
 
-export type PoseSample = PoseMetrics & { timestamp: number }
+/** aspect = 画面宽 / 高；实时分析帧必须带它，才能与摄像头计数、离线分析保持同一角度口径 */
+export type PoseSample = PoseMetrics & { timestamp: number; aspect: number }
 
 /**
  * 只负责"看见"：拉摄像头、跑端侧姿态推理、输出关键点与关节角。
@@ -137,7 +138,9 @@ export function usePoseCamera() {
       if (seq !== startSeq || currentEngine !== engine) return
       applyMetrics(metrics)
       landmarks.value = landmarks_
-      sample.value = { ...metrics, timestamp: ts }
+      const width = video.videoWidth || 640
+      const height = video.videoHeight || 480
+      sample.value = { ...metrics, timestamp: ts, aspect: width / height }
       draw(landmarks_)
       delegate.value = currentEngine.state.delegate
       runsIn.value = currentEngine.state.runsIn
@@ -242,8 +245,14 @@ export function usePoseCamera() {
         cleanup()
         reject(new Error('摄像头没有返回画面，请检查设备是否被占用'))
       }, 8000)
-      const done = () => { cleanup(); resolve() }
-      const fail = () => { cleanup(); reject(new Error('摄像头画面无法播放')) }
+      const done = () => {
+        cleanup()
+        resolve()
+      }
+      const fail = () => {
+        cleanup()
+        reject(new Error('摄像头画面无法播放'))
+      }
       const cleanup = () => {
         window.clearTimeout(timer)
         videoEl.removeEventListener('loadedmetadata', done)
@@ -297,12 +306,16 @@ export function usePoseCamera() {
       }
       stream = media
       for (const track of media.getVideoTracks()) {
-        track.addEventListener('ended', () => {
-          if (seq !== startSeq) return
-          status.value = 'error'
-          errorMessage.value = '摄像头已断开。可重试连接或改用计时。'
-          stop()
-        }, { once: true })
+        track.addEventListener(
+          'ended',
+          () => {
+            if (seq !== startSeq) return
+            status.value = 'error'
+            errorMessage.value = '摄像头已断开。可重试连接或改用计时。'
+            stop()
+          },
+          { once: true }
+        )
       }
       video = videoEl
       canvas = canvasEl

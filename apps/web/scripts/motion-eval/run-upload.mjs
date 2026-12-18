@@ -1,7 +1,7 @@
 // Upload actual files through the production /analysis screen and read its exported trace.
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -14,6 +14,7 @@ import { scoreUpload } from './upload-score.mjs'
 const uiRoot = fileURLToPath(new URL('../../', import.meta.url))
 const repoRoot = resolve(uiRoot, '../..')
 const demoDir = resolve(uiRoot, 'public/demo-videos')
+const fixtureNames = ['dumbbell-curl.mp4', 'sit-to-stand.mp4']
 const truthDir = fileURLToPath(new URL('./truth/', import.meta.url))
 const vp8Fixture = fileURLToPath(new URL('./upload-fixtures/vp8-no-duration.webm', import.meta.url))
 const reportPath = resolve(repoRoot, '.scratch/motion-upload-eval.json')
@@ -49,20 +50,25 @@ function pageState() {
   const page = document.querySelector('.analysis-page')
   if (!page) return null
   const step = page.dataset.analysisStep
-  const message = page.querySelector('.error-line')?.textContent?.trim()
-    ?? page.querySelector('.error-list')?.textContent?.trim() ?? null
+  const message =
+    page.querySelector('.error-line')?.textContent?.trim() ??
+    page.querySelector('.error-list')?.textContent?.trim() ??
+    null
   const terminal = ['result', 'error', 'rejected', 'view-pick', 'prechecked'].includes(step) || message
   if (!terminal) return null
   return {
-    step, message, prepared: page.dataset.videoPrepared === 'true',
+    step,
+    message,
+    prepared: page.dataset.videoPrepared === 'true',
     action: page.dataset.detectedAction ?? null,
     actionConfident: page.dataset.actionConfident === 'true'
   }
 }
 
 async function exportedResult() {
-  const button = [...document.querySelectorAll('.analysis-page button')]
-    .find(item => item.textContent.trim() === '导出关键点记录')
+  const button = [...document.querySelectorAll('.analysis-page button')].find(
+    item => item.textContent.trim() === '导出关键点记录'
+  )
   if (!button) return null
   // Capture only the trace's normal Blob download in this test tab.
   const nativeClick = HTMLAnchorElement.prototype.click
@@ -83,11 +89,23 @@ async function exportedResult() {
   const analysis = trace?.analysis
   if (!analysis) return null
   const hipCenters = (analysis.expected.reps ?? []).map(rep => {
-    const frame = analysis.sequence.frames.reduce((nearest, sample) =>
-      Math.abs(sample.timeMs - rep.bottomMs) < Math.abs((nearest?.timeMs ?? Infinity) - rep.bottomMs) ? sample : nearest, null)
+    const frame = analysis.sequence.frames.reduce(
+      (nearest, sample) =>
+        Math.abs(sample.timeMs - rep.bottomMs) < Math.abs((nearest?.timeMs ?? Infinity) - rep.bottomMs)
+          ? sample
+          : nearest,
+      null
+    )
     const xs = [frame?.points.hip.left, frame?.points.hip.right]
-      .filter(point => Number.isFinite(point?.x) && point.visibility >= 0.5
-        && point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1)
+      .filter(
+        point =>
+          Number.isFinite(point?.x) &&
+          point.visibility >= 0.5 &&
+          point.x >= 0 &&
+          point.x <= 1 &&
+          point.y >= 0 &&
+          point.y <= 1
+      )
       .map(point => point.x)
     return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null
   })
@@ -119,9 +137,15 @@ async function hasInitialDuration(base64) {
 
 async function upload(cdp, pageUrl, test) {
   await cdp.send('Page.navigate', { url: pageUrl })
-  await waitFor(() => cdp.evaluate('!!document.querySelector(".analysis-page input[type=file]")').catch(() => false), '打开动作分析页面')
+  await waitFor(
+    () => cdp.evaluate('!!document.querySelector(".analysis-page input[type=file]")').catch(() => false),
+    '打开动作分析页面'
+  )
   const { root } = await cdp.send('DOM.getDocument')
-  const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '.analysis-page input[type=file]' })
+  const { nodeId } = await cdp.send('DOM.querySelector', {
+    nodeId: root.nodeId,
+    selector: '.analysis-page input[type=file]'
+  })
   const started = Date.now()
   await cdp.send('DOM.setFileInputFiles', { nodeId, files: [test.path] })
   const observation = await waitFor(() => cdp.evaluate('(' + pageState + ')()'), '等待上传分析结束', 120_000)
@@ -136,9 +160,16 @@ function printCase(row) {
     return
   }
   const media = row.media.prepared ? '可解码并定位' : '媒体准备失败'
-  const action = row.action.expected === null ? '' :
-    '｜动作 ' + (row.action.detected ?? '无') + '/' + row.action.expected + (row.action.confirmed ? '' : '（未确认）')
-  const count = row.count.expected === null ? '' : '｜次数 ' + (row.count.measured ?? '未完成') + '/' + row.count.expected
+  const action =
+    row.action.expected === null
+      ? ''
+      : '｜动作 ' +
+        (row.action.detected ?? '无') +
+        '/' +
+        row.action.expected +
+        (row.action.confirmed ? '' : '（未确认）')
+  const count =
+    row.count.expected === null ? '' : '｜次数 ' + (row.count.measured ?? '未完成') + '/' + row.count.expected
   const half = row.repetitions?.partials ?? []
   const partials = half.length ? '｜半程误计 ' + half.filter(item => item.falseComplete).length + '/' + half.length : ''
   console.log('  ' + row.clip + '｜' + media + action + count + partials + '｜' + row.step)
@@ -148,31 +179,63 @@ function printCase(row) {
 async function main() {
   const binary = chromePath()
   if (!binary) throw new Error('没有找到 Chrome。可通过 CHROME_PATH 指定浏览器路径。')
-  const files = [...new Set([
-    ...readdirSync(demoDir).sort().filter(name => /\.(mp4|webm|mov)$/i.test(name)).map(name => resolve(demoDir, name)),
-    ...extraFiles
-  ])]
+  const files = [...new Set([...fixtureNames.map(name => resolve(demoDir, name)), ...extraFiles])]
   const profile = mkdtempSync(resolve(tmpdir(), 'twopoles-upload-'))
   let server, chrome, cdp
   try {
-    server = await preview({ root: uiRoot, configFile: resolve(uiRoot, 'vite.config.ts'), preview: { port: 0, open: false } })
+    server = await preview({
+      root: uiRoot,
+      configFile: resolve(uiRoot, 'vite.config.ts'),
+      preview: { host: '127.0.0.1', port: 0, open: false }
+    })
     const pageUrl = 'http://127.0.0.1:' + server.httpServer.address().port + '/analysis'
-    chrome = spawn(binary, [
-      '--headless=new', '--no-sandbox', '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check',
-      '--disable-gpu-sandbox', '--use-gl=angle', '--enable-unsafe-swiftshader',
-      '--user-data-dir=' + profile, 'about:blank'
-    ], { stdio: 'ignore', windowsHide: true })
+    chrome = spawn(
+      binary,
+      [
+        '--headless=new',
+        '--no-sandbox',
+        '--remote-debugging-port=0',
+        '--no-first-run',
+        '--no-default-browser-check',
+        '--disable-gpu-sandbox',
+        '--use-gl=angle',
+        '--enable-unsafe-swiftshader',
+        '--user-data-dir=' + profile,
+        'about:blank'
+      ],
+      { stdio: 'ignore', windowsHide: true }
+    )
     const portFile = resolve(profile, 'DevToolsActivePort')
-    const port = await waitFor(() => existsSync(portFile) && Number(readFileSync(portFile, 'utf8').split('\n')[0]), '启动 Chrome')
+    const port = await waitFor(
+      () => existsSync(portFile) && Number(readFileSync(portFile, 'utf8').split('\n')[0]),
+      '启动 Chrome'
+    )
     const version = await waitForDebugger(port)
     const initialPage = await waitFor(async () => {
       const response = await fetch('http://127.0.0.1:' + port + '/json/list', { signal: AbortSignal.timeout(1000) })
       return (await response.json()).find(page => page.type === 'page' && page.url === 'about:blank')
     }, '等待 Chrome 测试页面')
     cdp = await Cdp.connect(initialPage.webSocketDebuggerUrl)
-    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true })
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: 390,
+      height: 844,
+      deviceScaleFactor: 1,
+      mobile: true
+    })
     await cdp.send('Page.navigate', { url: pageUrl })
-    await waitFor(() => cdp.evaluate('!!document.querySelector(".analysis-page input[type=file]")').catch(() => false), '打开动作分析页面')
+    await waitFor(
+      () =>
+        cdp
+          .evaluate(
+            `(() => {
+      if (location.origin !== ${JSON.stringify(new URL(pageUrl).origin)}) return false
+      localStorage.setItem('twopoles.v1.meta', JSON.stringify({ onboardingCompleted: true }))
+      return true
+    })()`
+          )
+          .catch(() => false),
+      '初始化测试账户'
+    )
     const results = []
     console.log('浏览器上传回归 · ' + version.Browser)
     let initialDurationKnown = null
@@ -203,13 +266,21 @@ async function main() {
     }
     const verdict = evaluateGate(results)
     mkdirSync(dirname(reportPath), { recursive: true })
-    writeFileSync(reportPath, JSON.stringify({
-      browser: version.Browser,
-      syntheticWebMMetadataHadDuration: initialDurationKnown,
-      ...(metadataProbeError ? { syntheticWebMMetadataProbeError: metadataProbeError } : {}),
-      reportScope: '本批样例回归，动作和阶段来自初标或已有复核标注',
-      results, passed: verdict.passed
-    }, null, 2))
+    writeFileSync(
+      reportPath,
+      JSON.stringify(
+        {
+          browser: version.Browser,
+          syntheticWebMMetadataHadDuration: initialDurationKnown,
+          ...(metadataProbeError ? { syntheticWebMMetadataProbeError: metadataProbeError } : {}),
+          reportScope: '本批样例回归，动作和阶段来自初标或已有复核标注',
+          results,
+          passed: verdict.passed
+        },
+        null,
+        2
+      )
+    )
     console.log('逐片明细 ' + reportPath)
     if (initialDurationKnown === false) console.log('VP8 WebM 固定样本在初次读取元数据时没有有限时长')
     if (initialDurationKnown === true) console.log('当前浏览器直接读出了 VP8 WebM 的时长')
@@ -239,4 +310,7 @@ async function main() {
   }
 }
 
-main().catch(error => { console.error(error.message); process.exitCode = 1 })
+main().catch(error => {
+  console.error(error.message)
+  process.exitCode = 1
+})

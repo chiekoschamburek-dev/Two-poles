@@ -14,7 +14,8 @@ import type {
   AnalysisAction,
   AnalysisView,
   MotionAnalysisFinding,
-  MotionAnalysisMetric
+  MotionAnalysisMetric,
+  MotionEvidenceJson
 } from '@/types/domain'
 import {
   MOTION_ENGINE_VERSION,
@@ -88,7 +89,13 @@ export interface EvidenceInput {
   metrics: MotionAnalysisMetric[]
   skippedRules: { ruleId: string; reason: string }[]
   analyzedRange?: { startMs: number; endMs: number; source: string } | null
-  actionConfidence?: { confident: boolean; score: number | null; margin: number | null; family: string | null; source: 'rule' | 'model' | 'user' } | null
+  actionConfidence?: {
+    confident: boolean
+    score: number | null
+    margin: number | null
+    family: string | null
+    source: 'rule' | 'model' | 'user'
+  } | null
 }
 
 /** 组装证据 JSON；所有字段都可缺失，绝不为"看起来完整"编造数值 */
@@ -105,8 +112,10 @@ export function buildMotionEvidence(input: EvidenceInput): MotionEvidencePayload
     },
     pose: {
       usableRatio: Math.round(input.usableRatio * 1000) / 1000,
-      meanReliability: input.meanReliability === undefined || input.meanReliability === null
-        ? null : Math.round(input.meanReliability * 1000) / 1000,
+      meanReliability:
+        input.meanReliability === undefined || input.meanReliability === null
+          ? null
+          : Math.round(input.meanReliability * 1000) / 1000,
       gaps: input.gaps ?? 0
     },
     action: {
@@ -147,7 +156,7 @@ export function buildMotionEvidence(input: EvidenceInput): MotionEvidencePayload
 }
 
 /** 证据 JSON 用于持久化时限制体积（服务端 TEXT 列，避免异常数据撑爆同步包） */
-export function compactEvidence(evidence: MotionEvidencePayload, limit = 6000): string {
+export function compactEvidence(evidence: MotionEvidenceJson, limit = 6000): string {
   const text = JSON.stringify(evidence)
   if (text.length <= limit) return text
   const trimmed = JSON.stringify({
@@ -155,7 +164,7 @@ export function compactEvidence(evidence: MotionEvidencePayload, limit = 6000): 
     compacted: true,
     finding: {
       ...evidence.finding,
-      skippedRules: evidence.finding.skippedRules.slice(0, 3).map(item => ({
+      skippedRules: evidence.finding?.skippedRules?.slice(0, 3).map(item => ({
         ruleId: item.ruleId,
         reason: item.reason.slice(0, 80)
       }))

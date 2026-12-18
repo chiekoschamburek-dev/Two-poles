@@ -49,11 +49,12 @@ function percentile(values: number[], p: number): number | null {
 /** 取关节角变化率（度/秒）：比原始角度更能反映"正在动" */
 function angleRate(previous: MotionFrame, current: MotionFrame, joint: 'knee' | 'hip' | 'elbow'): number | null {
   const read = (frame: MotionFrame): number | null => {
-    const points = joint === 'knee'
-      ? [frame.points.hip.left, frame.points.knee.left, frame.points.ankle.left]
-      : joint === 'hip'
-        ? [frame.points.shoulder.left, frame.points.hip.left, frame.points.knee.left]
-        : [frame.points.shoulder.left, frame.points.elbow?.left ?? null, frame.points.wrist?.left ?? null]
+    const points =
+      joint === 'knee'
+        ? [frame.points.hip.left, frame.points.knee.left, frame.points.ankle.left]
+        : joint === 'hip'
+          ? [frame.points.shoulder.left, frame.points.hip.left, frame.points.knee.left]
+          : [frame.points.shoulder.left, frame.points.elbow?.left ?? null, frame.points.wrist?.left ?? null]
     if (points.some(point => !point)) return null
     const [a, b, c] = points as { x: number; y: number }[]
     const ux = a.x - b.x
@@ -62,7 +63,7 @@ function angleRate(previous: MotionFrame, current: MotionFrame, joint: 'knee' | 
     const vy = c.y - b.y
     const magnitude = Math.hypot(ux, uy) * Math.hypot(vx, vy)
     if (!magnitude) return null
-    return Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy) / magnitude))) * 180 / Math.PI
+    return (Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy) / magnitude))) * 180) / Math.PI
   }
   const before = read(previous)
   const after = read(current)
@@ -74,12 +75,20 @@ function angleRate(previous: MotionFrame, current: MotionFrame, joint: 'knee' | 
 /** 相对躯干的肢体位移速度：归一化坐标/秒，除以躯干长后与身高/机位距离无关 */
 function limbSpeed(previous: MotionFrame, current: MotionFrame): number | null {
   const torso = (frame: MotionFrame): number | null => {
-    const shoulder = frame.points.shoulder.left && frame.points.shoulder.right
-      ? { x: (frame.points.shoulder.left.x + frame.points.shoulder.right.x) / 2, y: (frame.points.shoulder.left.y + frame.points.shoulder.right.y) / 2 }
-      : null
-    const hip = frame.points.hip.left && frame.points.hip.right
-      ? { x: (frame.points.hip.left.x + frame.points.hip.right.x) / 2, y: (frame.points.hip.left.y + frame.points.hip.right.y) / 2 }
-      : null
+    const shoulder =
+      frame.points.shoulder.left && frame.points.shoulder.right
+        ? {
+            x: (frame.points.shoulder.left.x + frame.points.shoulder.right.x) / 2,
+            y: (frame.points.shoulder.left.y + frame.points.shoulder.right.y) / 2
+          }
+        : null
+    const hip =
+      frame.points.hip.left && frame.points.hip.right
+        ? {
+            x: (frame.points.hip.left.x + frame.points.hip.right.x) / 2,
+            y: (frame.points.hip.left.y + frame.points.hip.right.y) / 2
+          }
+        : null
     if (!shoulder || !hip) return null
     const length = Math.hypot(shoulder.x - hip.x, shoulder.y - hip.y)
     return length > 0.02 ? length : null
@@ -91,8 +100,16 @@ function limbSpeed(previous: MotionFrame, current: MotionFrame): number | null {
   let count = 0
   for (const joint of ['ankle', 'wrist', 'knee'] as const) {
     for (const side of ['left', 'right'] as const) {
-      const before = (previous.points[joint] as { left: { x: number; y: number } | null; right: { x: number; y: number } | null } | undefined)?.[side] ?? null
-      const after = (current.points[joint] as { left: { x: number; y: number } | null; right: { x: number; y: number } | null } | undefined)?.[side] ?? null
+      const before =
+        (
+          previous.points[joint] as
+            { left: { x: number; y: number } | null; right: { x: number; y: number } | null } | undefined
+        )?.[side] ?? null
+      const after =
+        (
+          current.points[joint] as
+            { left: { x: number; y: number } | null; right: { x: number; y: number } | null } | undefined
+        )?.[side] ?? null
       if (!before || !after) continue
       total += Math.hypot(after.x - before.x, after.y - before.y) / scale
       count++
@@ -117,7 +134,11 @@ function smooth(values: number[], windowFrames: number): number[] {
  * 从粗扫帧估计逐帧运动能量并切出活跃区间。
  * 返回的区间已经合并、留白、裁到 [0, duration]；没有可用区间时 found=false。
  */
-export function detectActiveWindows(frames: MotionFrame[], fps: number, options: ActiveWindowOptions = {}): ActiveWindowResult {
+export function detectActiveWindows(
+  frames: MotionFrame[],
+  fps: number,
+  options: ActiveWindowOptions = {}
+): ActiveWindowResult {
   const minEnergy = options.minEnergy ?? 6
   const mergeGapMs = options.mergeGapMs ?? 500
   const minWindowMs = options.minWindowMs ?? 900
@@ -139,7 +160,7 @@ export function detectActiveWindows(frames: MotionFrame[], fps: number, options:
   }
   raw[0] = raw[1] ?? 0
 
-  const smoothed = smooth(raw, options.smoothFrames ?? (Math.max(3, Math.round(fps * 0.3)) | 1))
+  const smoothed = smooth(raw, options.smoothFrames ?? Math.max(3, Math.round(fps * 0.3)) | 1)
   const energy: MotionEnergyFrame[] = frames.map((frame, index) => ({
     timeMs: frame.timeMs,
     energy: Math.round(Math.min(400, smoothed[index]) * 100) / 100,

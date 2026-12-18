@@ -1,95 +1,135 @@
-# 两仪 · 演示版
+# 两仪 · TwoPoles
 
-首页双栏并排。左侧运动区上方是「跟练」，下方是「动作分析」。右侧整栏是「拍照识别」入口。
+运动与饮食双极协同 App。产品以本机优先和离线可用为基础，可选账号登录、跨设备同步和 Node 后端导出；前端支持 PWA 和 Capacitor Android。
 
-| 页面 | 操作 |
-| --- | --- |
-| 跟练 `/execution` | 选择深蹲、坐站或站姿弯举，打开摄像头后查看骨架和完成次数。 |
-| 动作分析 `/analysis` | 选择本地动作视频，查看测量和规则提示，也可点「生成分析建议」获取 AI 解读。 |
-| 拍照识别 `/food` | 在手机上拍照，或选择本地图片。模型列出可能的食材，低置信度时仍列出候选并提示仅供参考。 |
+## 技术栈
 
-## 本机启动
+- 前端：Vue 3、TypeScript、Pinia、Vue Router、Vite
+- 端侧能力：MediaPipe Pose Landmarker、EfficientDet、IndexedDB、Service Worker
+- 安卓：Capacitor 8 与 Android 原生本地通知
+- 后端：Node.js 24、原生 HTTP、内置 `node:sqlite`
+- 部署：阿里云 ESA Pages、边缘函数和独立 Node API 主机
 
-需要 Node.js 24 和有 PyTorch 的 Python 环境。
+## 仓库结构
 
-```sh
-npm ci --prefix apps/web
+```text
+Two-poles/
+├── apps/
+│   ├── web/                    # 前端、PWA、动作评测、Capacitor Android
+│   │   ├── public/             # 静态资源、演示视频、PWA 与 APK
+│   │   ├── scripts/            # 构建、图标、资产与评测脚本
+│   │   ├── src/
+│   │   │   ├── components/     # 布局、通用组件、双极、饮食、档案、报告
+│   │   │   ├── composables/    # 姿态、计数、语音、分析、提醒和唤醒锁
+│   │   │   ├── services/       # 规则、存储、同步、API、识别和运动学
+│   │   │   ├── stores/app.ts   # Pinia 主状态
+│   │   │   ├── views/          # 路由页面
+│   │   │   └── router/index.ts # 前端路由
+│   │   └── android/            # Capacitor 原生工程
+│   └── api/                    # 可选账号、同步、报告、导出与 SQLite
+│       ├── http/routes/        # auth、profile、sessions、meals、plans 等路由
+│       ├── db/                 # schema、迁移、事务和数据库入口
+│       ├── llm.js              # /api/llm/* 模型代理边缘入口
+│       └── api.test.mjs        # Node API 集成测试
+├── assets/                     # 品牌、ER 图、架构图和界面素材
+├── docs/
+│   ├── web.md                  # 前端工程说明
+│   ├── api.md                  # 后端接口说明
+│   ├── deploy.md               # 部署说明
+│   ├── pipelines.md            # 动作分析与食物识别流程
+│   ├── motion-analysis-v2.md   # 动作分析引擎 v2
+│   ├── assistant.md            # 两仪助手原理与边界
+│   └── project-overview.md     # 全项目详细解析
+├── food-trainning/             # 独立食物识别模型训练工程（数据/权重不入库）
+├── .github/workflows/ci.yml    # 持续集成
+├── CONTEXT.md                  # 领域术语和当前口径
+├── esa.jsonc                   # ESA 静态站点与边缘函数配置
+└── package.json                # 根目录统一脚本入口
+```
+
+完整解析见 [docs/project-overview.md](docs/project-overview.md)。领域术语以 [CONTEXT.md](CONTEXT.md) 为准。
+
+## 快速开始
+
+根目录提供统一脚本：
+
+```bash
+npm --prefix apps/web install
 npm run dev
 ```
 
-打开终端显示的本机网址。浏览器在本机处理摄像头和视频，照片通过本机的 Python 服务推理。手机局域网访问可用 `npm run dev -- --host 0.0.0.0`。手机浏览器实时跟练需要 HTTPS，并应让同源的 `/api/food` 代理到 Python 服务。
+打开 `http://localhost:5173`。
 
-食物服务优先从 `food-trainning/runs/ing_dinov2_hybrid_real_unknown_v2/best.pt` 读取按新划分训练的未收录头，缺少该产物时回退 `runs/ing_dinov2_hybrid/best.pt`。新签出时需要复制对应的本地训练产物，或用 `DEMO_FOOD_CHECKPOINT` 指定路径。DINOv2 主干首次使用时需要已缓存的 timm 权重或联网下载。
+前端默认纯本机运行，不需要启动后端。首次使用实时姿态分析时：
 
-本机存在 `food-trainning/runs/ing_dinov2_localized/best.pt` 时，服务在整图通过拒识后补查番茄、鸡蛋、土豆和绿叶菜。局部头复用 DINOv2 主干，对相邻图像块和放大的局部重新打分。重新训练时，从 `food-trainning` 目录运行以下命令，并将数据路径替换为已有的 FoodSeg103 标注目录。
-
-```powershell
-./.venv/Scripts/python.exe -m tools.train_localized_ingredients --data 'D:/path/to/foodseg103' --thresholds benchmarks/localized-ingredients/thresholds.json
+```bash
+cd apps/web
+npm run camera:assets
 ```
 
-已有训练环境可直接复用。新建仅用于演示的环境时，装 PyTorch、torchvision、timm、NumPy 和 Pillow 即可。以下是 Windows PowerShell 的 CPU 环境示例。
+摄像头只能在 localhost 或 HTTPS 上使用。
 
-```powershell
-py -m venv food-trainning/.venv
-food-trainning/.venv/Scripts/python.exe -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-food-trainning/.venv/Scripts/python.exe -m pip install timm numpy pillow
+## 可选后端
+
+启动 Node API：
+
+```bash
+cd apps/api
+npm start
 ```
 
-脚本会自动发现 `food-trainning/.venv`。可选环境变量如下。
+默认监听 `http://127.0.0.1:8787/api/v1`。
 
-| 变量 | 用途 |
-| --- | --- |
-| `DEMO_PYTHON` | 指定其他虚拟环境中的 Python 可执行文件路径。 |
-| `DEMO_FOOD_CHECKPOINT` | 指定自训权重文件；默认优先真实域 unknown 头，缺失时回退 hybrid。 |
-| `DEMO_FOOD_DEVICE` | 默认使用 `cpu`，亦可指定已配置的设备，例如 `cuda:0`。 |
-| `DEMO_FOOD_PORT` | Python 服务端口，默认 `8789`，开发和预览共用。 |
+另一终端启动前端并连接后端：
 
-## AI 动作解读
-
-动作分析完成后点击「生成分析建议」。浏览器发送动作名称、拍摄视角、测量值、规则关注项和证据限制的摘要。原始视频、截图、关键点坐标和文件名留在设备上。
-
-`npm run dev` 和 `npm run preview` 通过同源的 `POST /api/motion/interpret` 请求 AI 解读。已有 `apps/web/.env` 中的 AI 接口地址、密钥和模型名可直接复用，独立 Git 工作目录也能读取主目录的配置。也可在终端环境或项目根目录的 `.env.local` 配置以下变量。
-
-| 变量 | 用途 |
-| --- | --- |
-| `MOTION_AI_API_KEY` | AI 服务端密钥，也可使用 `ZHIPUAI_API_KEY`。 |
-| `MOTION_AI_BASE_URL` | 对话接口地址，默认 `https://open.bigmodel.cn/api/paas/v4`。 |
-| `MOTION_AI_MODEL` | 服务端使用的模型标识，留空时使用项目内置模型。 |
-
-服务在响应超时、模型不可用或未配置时在解读卡片显示提示，动作分析结果可继续使用。
-
-## 验证
-
-- `npm run check` 检查前端类型、动作自检、合成序列、冻结夹具回放、上传计分、AI 解读接口和正式构建。
-- `npm run eval:upload -- --gate` 用 Chrome 从动作分析页面上传库内原视频，核对媒体读取、动作识别、完整次数和半程误计。
-- `npm run build` 后运行 `npm run preview`，同时启动构建版网页和食物服务。
-- `npm run food:serve` 单独启动模型服务。健康检查为 `GET /api/food/health`。
-- 食物模型的训练、评测和类别映射见 [food-trainning](food-trainning/README.md)。
-
-## 动作分析回放
-
-在「动作分析」选择一个本地视频即可开始。可识别的动作会自动跑完，证据不足的动作和拍摄视角可用页面上的选项快速纠正。「跑姿」结果先显示步频、视频内的速度变化和可用的动作观察。速度变化由侧拍中髋部相对支撑脚的位移估计，只比较同一段视频里前后快慢。正拍、背拍或有效步数不足时，仍可查看其他已测结果。跑步摆臂可展开逐个周期查看关键帧。
-
-结果页直接展示动作测量和曲线。每项数据说明对应的动作变化并保留测量单位。拖动曲线下方的时间条可读出这一刻的数值，也可以打开原片核对对应动作。
-
-视频分析的「逐次测量」列出每次完整动作的主关节可测帧比例。关节可见度不足时，对应测量值留空。断帧或主关节可测帧不足时，暂停计算该次节奏和逐次角速度峰值。跟练完成一次动作后也会检查该次采样质量。
-
-深蹲的「逐次测量与回放」会显示本次测量侧。点击「开始下蹲」「最低点」或「回位」可打开测量回放。原片会叠加测量侧的髋、膝、踝与膝角，可随时关闭标记。没能定位的阶段会标为「未定位」，仍可打开这次动作的片段查看。可用 `npm run eval:replay -- --gate --phases` 对照冻结样本的完整次数、半程和逐次时间偏差。
-
-在动作分析结果或预检拒绝页选「导出关键点记录」。JSON 记录粗扫、预检精扫和正式分析各自的区间、采样时间、关节坐标、可见度、缓存来源和算法版本。原始画面留在浏览器中。
-
-在演示仓库根目录回放这份 JSON。
-
-```powershell
-npm run eval:trace -- 'C:/path/to/twopoles-motion-trace.json' --compare
+```bash
+# PowerShell
+$env:VITE_API_BASE_URL="same-origin"
+npm run dev
 ```
 
-回放直接使用已有关键点。命令分别比较粗扫得出的采样决策、预检结果和正式分析结果。`--compare` 在发生差异时返回非零退出码。去掉此选项可在改动算法后输出新结果，方便核查次数、重复边界和规则结果的变化。预检拒绝的记录包含前两阶段。
+完整接口和环境变量见 [docs/api.md](docs/api.md)。生产环境必须设置独立随机的 `AUTH_SECRET`，并配置 HTTPS、刷新 Cookie 和精确 CORS 白名单。
 
-食物模型的裁剪对照、标注来源和复现命令见 [食堂照片实验](food-trainning/benchmarks/gold100/demo-framing.md)。
+## 常用检查
 
-公开实拍的拒识阈值验收、固定清单与复现方法见 [公开食材拒识实验](food-trainning/benchmarks/public-food-acceptance/README.md)。
+```bash
+npm run check         # lint + 格式 + 类型 + 自检 + API/同步测试 + 动作评测门禁 + 构建
+npm run typecheck
+npm run selfcheck
+npm run test:api
+npm run test:sync
+npm run eval:replay -- --gate
+npm run build
+```
 
-重训未知输出与两个独立判断的比较见 [难负样本拒识实验](food-trainning/benchmarks/food-rejection-refit/README.md)。
+部分端到端脚本位于前端包中：
 
-含词表内外食材的餐盘阈值对照见 [混合餐盘拒识校准](food-trainning/benchmarks/mixed-food-rejection/README.md)。
+```bash
+cd apps/web
+npm run test:sync
+npm run verify:web
+npm run verify:execution
+npm run eval:fixtures
+```
+
+## 部署
+
+- 静态站点、PWA 和 `/api/llm/*`：阿里云 ESA Pages/边缘函数。
+- `/api/v1/*`：独立部署到 Node 24 主机，由 ESA 边缘函数转发。
+- Android：通过 Capacitor 同步原生工程并构建 APK；页面更新可通过线上 WebView 即时生效，原生插件或权限变更才需要换包。
+
+详细步骤见 [docs/deploy.md](docs/deploy.md)。
+
+## 文档导航
+
+| 主题 | 文档 |
+|---|---|
+| 全项目架构、数据流和模块职责 | [docs/project-overview.md](docs/project-overview.md) |
+| 前端页面、组件、状态与端侧能力 | [docs/web.md](docs/web.md) |
+| 两仪助手（bot）的对话、主动提醒与模型边界 | [docs/assistant.md](docs/assistant.md) |
+| 后端接口、认证、同步和 SQLite | [docs/api.md](docs/api.md) |
+| 部署、LLM 密钥和 APK 发布 | [docs/deploy.md](docs/deploy.md) |
+| 动作分析与食物识别管线 | [docs/pipelines.md](docs/pipelines.md) |
+| 动作分析引擎 v2 | [docs/motion-analysis-v2.md](docs/motion-analysis-v2.md) |
+| 独立食物识别训练工程 | [food-trainning/README.md](food-trainning/README.md) |
+| 领域术语 | [CONTEXT.md](CONTEXT.md) |

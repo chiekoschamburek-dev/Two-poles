@@ -18,7 +18,9 @@ const FIXTURES = resolve(UI_ROOT, 'scripts/motion-eval/fixtures')
 const MANIFEST = resolve(FIXTURES, 'manifest.json')
 
 const clips = existsSync(BASELINE)
-  ? readdirSync(BASELINE).filter(file => file.endsWith('.series.json')).sort()
+  ? readdirSync(BASELINE)
+      .filter(file => file.endsWith('.series.json'))
+      .sort()
   : []
 if (!clips.length) {
   console.error('baseline/ 下没有 .series.json，先跑 npm run eval:motion -- --recapture 采样')
@@ -42,11 +44,19 @@ const entries = clips.map(file => {
     frameCount: Array.isArray(parsed.frames) ? parsed.frames.length : null
   }
 })
-writeFileSync(MANIFEST, JSON.stringify({
-  schemaVersion: 1,
-  frozenAt: new Date().toISOString(),
-  note: 'replay 只读 fixtures/；刷新夹具必须显式重跑 freeze-fixtures，保证评测数据变更可审计',
-  clips: entries
-}, null, 2))
+writeFileSync(
+  MANIFEST,
+  JSON.stringify(
+    {
+      schemaVersion: 1,
+      frozenAt: new Date().toISOString(),
+      note: 'replay 只读 fixtures/；刷新夹具必须显式重跑 freeze-fixtures，保证评测数据变更可审计',
+      clips: entries
+    },
+    null,
+    2
+  )
+)
 console.log(`已冻结 ${entries.length} 条夹具 -> ${FIXTURES}`)
-for (const entry of entries) console.log(`  ${entry.clip.padEnd(20)} ${entry.sha256.slice(0, 12)} ${entry.frameCount ?? '?'} 帧`)
+for (const entry of entries)
+  console.log(`  ${entry.clip.padEnd(20)} ${entry.sha256.slice(0, 12)} ${entry.frameCount ?? '?'} 帧`)

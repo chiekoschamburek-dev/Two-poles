@@ -72,3 +72,6 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
+
+# APK 版本清单是构建产物（npm run build 生成到 dist/apk/）
+apps/web/public/apk/version.json

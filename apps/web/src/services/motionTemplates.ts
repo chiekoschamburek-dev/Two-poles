@@ -11,7 +11,8 @@ import type { RepRule } from '@/composables/repMachine'
 export const MOTION_TEMPLATES_VERSION = 'motion-templates-v1'
 
 export type MotionCategory = 'strength' | 'bodyweight' | 'cardio' | 'core' | 'mobility'
-export type MotionPattern = 'squat' | 'hinge' | 'push' | 'pull' | 'curl' | 'lunge' | 'core-hold' | 'gait' | 'sit-to-stand'
+export type MotionPattern =
+  'squat' | 'hinge' | 'push' | 'pull' | 'curl' | 'lunge' | 'core-hold' | 'gait' | 'sit-to-stand'
 /** 分析形态：计次 / 步态 / 静态保持 */
 export type AnalysisKind = 'reps' | 'gait' | 'hold'
 export type TemplatePoint = 'shoulder' | 'elbow' | 'wrist' | 'hip' | 'knee' | 'ankle' | 'heel' | 'toe'
@@ -256,6 +257,15 @@ export function motionTemplateProblems(): string[] {
     if (template.visible && !template.note) problems.push(`选择器里的模板要有一句说明：${template.id}`)
   }
   return problems
+}
+
+/**
+ * 动作未确认时是否必须先选一个动作。
+ * 跑姿没有动作选择器，存疑档也允许按跑姿分析；其他动作必须由用户确认。
+ */
+export function requiresActionConfirmation(action: string, confirmed: boolean): boolean {
+  // 跑姿/步行由步态特征判定且没有动作选择器，存疑档也允许按识别结果分析
+  return !confirmed && action !== 'running' && action !== 'walk'
 }
 
 /** 离线分段规则：优先复用实时配置的同一份阈值 */

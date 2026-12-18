@@ -12,6 +12,17 @@ import type { RecognitionFeatures } from './features'
 
 export type MotionFamily = 'strength' | 'locomotion' | 'isometric' | 'other' | 'unknown'
 
+/**
+ * 平板支撑的躯干角口径。识别层与测量层都从这里取数：
+ * - minFrame：单帧算不算“有支撑”；
+ * - minMean：整段均值算不算平板，也用于 confident。
+ * 两处曾经各写 50/55/60 三个数字，导致“已识别为平板”和“保持区间不足”同时出现。
+ */
+export const PLANK_TRUNK_DEG = {
+  minFrame: 50,
+  minMean: 55
+} as const
+
 export const FAMILY_THRESHOLDS = {
   /** 左右膝角相关低于该值才可能是交替步态 */
   locomotionMaxSync: 0.35,
@@ -22,7 +33,7 @@ export const FAMILY_THRESHOLDS = {
   /** 静态保持：膝/髋幅度、髋高变化上限与持续时长 */
   isometricMaxKneeRange: 14,
   isometricMaxHipDrop: 0.22,
-  isometricMinTrunk: 55,
+  isometricMinTrunk: PLANK_TRUNK_DEG.minMean,
   isometricMinDurationSec: 3,
   isometricMinSupportRatio: 0.5,
   /** 力量动作最小行程 */
@@ -61,11 +72,13 @@ export function decideFamily(features: RecognitionFeatures): FamilyDecision {
   }
 
   // 静态保持：低幅度 + 身体近水平 + 持续
-  if (features.durationSec >= FAMILY_THRESHOLDS.isometricMinDurationSec
-    && (features.kneeRange ?? 99) <= FAMILY_THRESHOLDS.isometricMaxKneeRange
-    && (features.hipDrop ?? 99) <= FAMILY_THRESHOLDS.isometricMaxHipDrop
-    && (features.trunkMean ?? 0) >= FAMILY_THRESHOLDS.isometricMinTrunk
-    && features.plankSupportRatio >= FAMILY_THRESHOLDS.isometricMinSupportRatio) {
+  if (
+    features.durationSec >= FAMILY_THRESHOLDS.isometricMinDurationSec &&
+    (features.kneeRange ?? 99) <= FAMILY_THRESHOLDS.isometricMaxKneeRange &&
+    (features.hipDrop ?? 99) <= FAMILY_THRESHOLDS.isometricMaxHipDrop &&
+    (features.trunkMean ?? 0) >= FAMILY_THRESHOLDS.isometricMinTrunk &&
+    features.plankSupportRatio >= FAMILY_THRESHOLDS.isometricMinSupportRatio
+  ) {
     const durationScore = clamp01(features.durationSec / 6)
     const levelScore = clamp01(((features.trunkMean ?? 0) - 40) / 40)
     scores.isometric = round2(0.5 * durationScore + 0.5 * levelScore)
@@ -86,8 +99,11 @@ export function decideFamily(features: RecognitionFeatures): FamilyDecision {
   }
 
   // 其他：有小幅运动但够不上任何一类
-  const anyMovement = (features.kneeRange ?? 0) >= 12 || (features.hipRange ?? 0) >= 12
-    || (features.elbowRange ?? 0) >= 30 || (features.gait.cycles ?? 0) >= 1
+  const anyMovement =
+    (features.kneeRange ?? 0) >= 12 ||
+    (features.hipRange ?? 0) >= 12 ||
+    (features.elbowRange ?? 0) >= 30 ||
+    (features.gait.cycles ?? 0) >= 1
   scores.other = anyMovement ? round2(clamp01(0.2 + 0.2 * (features.durationSec >= 3 ? 1 : 0))) : 0.5
 
   const ranked = (Object.entries(scores) as [MotionFamily, number][])
@@ -111,8 +127,13 @@ export function decideFamily(features: RecognitionFeatures): FamilyDecision {
 
 /** 大类的中文说明，用于预检原因与调试 */
 export function familyLabel(family: MotionFamily): string {
-  return family === 'strength' ? '力量动作'
-    : family === 'locomotion' ? '步态'
-      : family === 'isometric' ? '静态保持'
-        : family === 'other' ? '其他运动' : '未知'
+  return family === 'strength'
+    ? '力量动作'
+    : family === 'locomotion'
+      ? '步态'
+      : family === 'isometric'
+        ? '静态保持'
+        : family === 'other'
+          ? '其他运动'
+          : '未知'
 }

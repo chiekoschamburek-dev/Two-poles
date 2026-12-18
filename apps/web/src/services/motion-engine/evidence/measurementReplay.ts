@@ -22,7 +22,12 @@ export interface MotionReviewTarget {
 }
 
 export const REPLAY_POINT_LABELS = {
-  shoulder: '肩', elbow: '肘', wrist: '腕', hip: '髋', knee: '膝', ankle: '踝'
+  shoulder: '肩',
+  elbow: '肘',
+  wrist: '腕',
+  hip: '髋',
+  knee: '膝',
+  ankle: '踝'
 } as const
 
 /** 深蹲细化后的起止帧可能在计次区间之外。 */
@@ -34,7 +39,10 @@ export function repetitionRange(rep: RepAnalysisRecord): ReplayRange {
 }
 
 export function replayFrameAt(
-  frames: readonly MotionFrame[], fps: number, timeMs: number, range: ReplayRange
+  frames: readonly MotionFrame[],
+  fps: number,
+  timeMs: number,
+  range: ReplayRange
 ): MotionFrame | null {
   if (!Number.isFinite(timeMs) || !Number.isFinite(fps) || fps <= 0) return null
   const { startMs: start, endMs: end } = range
@@ -60,8 +68,7 @@ export function replayFrameAt(
 }
 
 function visible(point: MotionPoint | null | undefined): point is MotionPoint {
-  return !!point && point.visibility >= REP_MEASUREMENT_MIN_VISIBILITY
-    && pointInFrame(point)
+  return !!point && point.visibility >= REP_MEASUREMENT_MIN_VISIBILITY && pointInFrame(point)
 }
 
 export function replayRange(measurement: ReplayMeasurement): ReplayRange {
@@ -71,13 +78,22 @@ export function replayRange(measurement: ReplayMeasurement): ReplayRange {
 }
 
 export function measurementAt(frame: MotionFrame, measurement: ReplayMeasurement) {
-  const side = measurement.kind === 'strike' ? measurement.strike.side
-    : measurement.kind === 'hold' ? measurement.side ?? holdMeasurementSide(frame)
-      : measurement.side === undefined ? jointMeasurementSide(frame, measurement.joint) : measurement.side
+  const side =
+    measurement.kind === 'strike'
+      ? measurement.strike.side
+      : measurement.kind === 'hold'
+        ? (measurement.side ?? holdMeasurementSide(frame))
+        : measurement.side === undefined
+          ? jointMeasurementSide(frame, measurement.joint)
+          : measurement.side
   if (!side) return null
 
-  const joints = measurement.kind === 'strike' ? ['hip', 'ankle'] as const
-    : measurement.kind === 'hold' ? ['shoulder', 'hip', 'ankle'] as const : JOINT_POINTS[measurement.joint]
+  const joints =
+    measurement.kind === 'strike'
+      ? (['hip', 'ankle'] as const)
+      : measurement.kind === 'hold'
+        ? (['shoulder', 'hip', 'ankle'] as const)
+        : JOINT_POINTS[measurement.joint]
   const points = joints.map(joint => {
     const point = frame.points[joint]?.[side]
     return visible(point) ? point : null

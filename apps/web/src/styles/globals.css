@@ -1,8 +1,9 @@
-/* ===== Global Styles ===== */
+/* ===== 全局：双相训练年鉴 ===== */
 /* 设计令牌由 main.ts 统一引入，避免与 animations/gradients 重复 */
 
-/* === Reset === */
-*, *::before, *::after {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
@@ -13,20 +14,18 @@ html {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-size-adjust: 100%;
-  /* 吸顶页头与手机底部胶囊都是 fixed，键盘 Tab 到页面下半部分时
-     元素会被压在他们后面（WCAG 2.4.11）。用 scroll-padding 让浏览器
-     把聚焦元素滚到安全区内，而不是被遮挡。 */
-  scroll-padding-top: calc(var(--topbar-height) + var(--safe-top) + 8px);
+  scroll-padding-top: calc(var(--topbar-height) + var(--safe-top) + 10px);
   scroll-padding-bottom: 16px;
 }
 
 @media (max-width: 767px) {
   html {
-    scroll-padding-bottom: calc(var(--mobile-nav-height) + var(--safe-bottom) + 20px);
+    scroll-padding-bottom: calc(var(--mobile-nav-height) + var(--safe-bottom) + 22px);
   }
 }
 
 body {
+  position: relative;
   font-family: var(--font-family);
   font-size: var(--font-size-base);
   line-height: var(--line-height-normal);
@@ -38,12 +37,11 @@ body {
   background-repeat: no-repeat;
   background-size: cover;
   min-height: 100vh;
-  /* dvh 跟随浏览器地址栏收放；不支持的浏览器保留上面的 vh */
   min-height: 100dvh;
   overflow-x: hidden;
 }
 
-/* 颗粒层：负 z-index 让它落在画布背景之上、所有内容之下，侧栏等不透明表面自然遮住 */
+/* 纸纹：压掉大面积平涂的塑料感 */
 body::before {
   content: '';
   position: fixed;
@@ -54,39 +52,83 @@ body::before {
   opacity: var(--texture-grain-opacity);
 }
 
-/* === Typography === */
-h1, h2, h3, h4, h5, h6 {
-  font-family: var(--font-display);
-  font-weight: var(--font-weight-semibold);
+/* 训练地形：只做低透明背景，不抢内容 */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: var(--texture-topo);
+  background-size: 1100px auto;
+  background-position: 12% -8%;
+  opacity: 0.55;
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.7), transparent 62%);
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.7), transparent 62%);
+}
+
+html[data-theme='dark'] body::after {
+  background-image: var(--texture-topo-light);
+  opacity: 0.42;
+}
+
+/* === 字体 === */
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
   line-height: var(--line-height-tight);
   color: var(--color-ink);
 }
 
-h1, h2 {
-  letter-spacing: var(--tracking-display);
+h1,
+h2 {
+  font-family: var(--font-display);
   font-weight: 700;
+  letter-spacing: var(--tracking-display);
   text-wrap: balance;
 }
 
-h1 { font-size: var(--font-size-5xl); }
-h2 { font-size: var(--font-size-4xl); }
-h3 { font-size: var(--font-size-3xl); }
-h4 { font-size: var(--font-size-2xl); }
-h5 { font-size: var(--font-size-xl); }
-h6 { font-size: var(--font-size-lg); }
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--font-family);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-tight);
+}
+
+h1 {
+  font-size: var(--font-size-5xl);
+}
+h2 {
+  font-size: var(--font-size-4xl);
+}
+h3 {
+  font-size: var(--font-size-3xl);
+}
+h4 {
+  font-size: var(--font-size-2xl);
+}
+h5 {
+  font-size: var(--font-size-lg);
+}
+h6 {
+  font-size: var(--font-size-base);
+}
 
 p {
   margin-bottom: var(--space-4);
 }
 
-h3 { letter-spacing: -0.02em; }
-
 ::selection {
-  background: rgba(15, 118, 110, 0.18);
+  background: var(--color-accent-soft);
   color: var(--color-ink);
 }
 
-/* === Links === */
+/* === 链接 === */
 a {
   color: var(--color-accent);
   text-decoration: none;
@@ -98,16 +140,17 @@ a:hover {
 }
 
 a:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-solar);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
 
-/* === Buttons === */
+/* === 按钮 === */
 button {
   font-family: inherit;
   font-size: inherit;
   line-height: inherit;
+  color: inherit;
   cursor: pointer;
   border: none;
   background: none;
@@ -118,40 +161,63 @@ button:disabled {
   opacity: 0.5;
 }
 
-/* === Inputs === */
-input, textarea, select {
+/* === 输入 === */
+input,
+textarea,
+select {
   font-family: inherit;
   font-size: inherit;
   line-height: inherit;
   color: inherit;
 }
 
-/* 输入控件：凹陷"井位"+ 双层聚焦环（替代浏览器默认外框，键盘聚焦同样清晰） */
-input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+input:not([type='checkbox']):not([type='radio']):not([type='range']),
 textarea,
 select {
-  box-shadow: inset 0 1px 2px rgba(21, 24, 27, 0.06);
-  transition: border-color var(--motion-fast) var(--easing-ease-out), box-shadow var(--motion-fast) var(--easing-ease-out);
+  background: var(--surface-field);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 1px 2px rgba(22, 17, 11, 0.05);
+  transition:
+    border-color var(--motion-fast) var(--easing-ease-out),
+    box-shadow var(--motion-fast) var(--easing-ease-out),
+    background var(--motion-fast);
 }
 
-input:focus, textarea:focus, select:focus {
+input:not([type='checkbox']):not([type='radio']):not([type='range']):hover,
+textarea:hover,
+select:hover {
+  border-color: var(--color-border-strong);
+}
+
+input:focus,
+textarea:focus,
+select:focus {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
+  border-color: var(--color-accent);
 }
 
-/* === Lists === */
-ul, ol {
+/* 原生 <option> 由系统菜单绘制，不继承 .card.ink 的浅色文字；显式给主题选项色，避免白底浅字 */
+option {
+  color: var(--color-option-fg);
+  background-color: var(--color-option-bg);
+}
+
+/* === 列表 === */
+ul,
+ol {
   list-style: none;
 }
 
-/* === Focus visible (keyboard only) === */
+/* === 焦点（仅键盘） === */
 *:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-solar);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
 
-/* === Utility Classes === */
+/* === 通用工具 === */
 .container {
   width: 100%;
   max-width: var(--content-max-width);
@@ -161,25 +227,45 @@ ul, ol {
   padding-right: var(--space-6);
 }
 
-/* 小标签：10px + 大字距，是这套版面的节奏来源；Latin/数字走 Bahnschrift，中文自动回退 */
+/* 中文微标签：正字距、不做大写；数字单位交给 .num */
 .micro {
-  font-family: var(--font-num);
-  font-size: 10px;
+  font-family: var(--font-family);
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: var(--tracking-micro);
-  text-transform: uppercase;
+  letter-spacing: var(--tracking-normal);
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
 }
 
-/* 等宽数字：所有"量"都用它，比较两组数字时字宽不跳 */
+/* 等宽数字：所有“量”都用它 */
 .num {
   font-family: var(--font-num);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
+  letter-spacing: var(--tracking-tight);
 }
 
-.hairline { height: 1px; background: var(--color-divider); border: 0; }
+/* 技术单位/编号：只给拉丁与数字 */
+.tech {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: var(--tracking-normal);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.hairline {
+  height: 1px;
+  background: var(--color-divider);
+  border: 0;
+}
+
+/* 双极分隔线：从余烬到太阳金再到青玉 */
+.dual-rule {
+  height: 1px;
+  border: 0;
+  background: var(--gradient-dual-hair);
+}
 
 .visually-hidden {
   position: absolute;
@@ -193,16 +279,33 @@ ul, ol {
   border-width: 0;
 }
 
+/* 深色仪表作用域：放在墨面容器上，子组件自动读浅色文字 */
+.surface-ink {
+  color: var(--ink-panel-fg);
+  --color-text-primary: var(--ink-panel-fg);
+  --color-text-secondary: rgba(244, 239, 230, 0.78);
+  --color-text-muted: var(--ink-panel-muted);
+  --color-ink: var(--ink-panel-fg);
+  --color-card: rgba(255, 255, 255, 0.055);
+  --color-card-raised: rgba(255, 255, 255, 0.08);
+  --color-border: var(--ink-panel-line);
+  --color-border-strong: rgba(244, 239, 230, 0.24);
+  --color-divider: rgba(244, 239, 230, 0.08);
+  --hair: rgba(244, 239, 230, 0.12);
+  --hair-soft: rgba(244, 239, 230, 0.07);
+  --hair-strong: rgba(244, 239, 230, 0.22);
+  --surface-field: rgba(255, 255, 255, 0.05);
+}
 
-/* === Scrollbar === */
+/* === 滚动条 === */
 html {
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar-color) transparent;
 }
 
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 9px;
+  height: 9px;
 }
 
 ::-webkit-scrollbar-track {
@@ -210,13 +313,13 @@ html {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: linear-gradient(180deg, var(--scroll-thumb), var(--scroll-thumb));
+  background: var(--scroll-thumb);
   border: 3px solid transparent;
   background-clip: content-box;
   border-radius: var(--radius-pill);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: linear-gradient(180deg, var(--scroll-thumb-hover), var(--scroll-thumb-hover));
+  background: var(--scroll-thumb-hover);
   background-clip: content-box;
 }

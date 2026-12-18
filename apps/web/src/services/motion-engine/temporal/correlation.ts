@@ -36,7 +36,11 @@ export function pearson(a: (number | null)[], b: (number | null)[]): number | nu
  * 滞后相关：步态里左右腿的相位差不是整数帧，最大相关不一定在 lag=0。
  * 返回 |r| 最大且 r<0 的滞后（用于交替性）；没有负相关时返回 0 滞后。
  */
-export function laggedAlternation(a: (number | null)[], b: (number | null)[], maxLag = 8): { lag: number; r: number | null } {
+export function laggedAlternation(
+  a: (number | null)[],
+  b: (number | null)[],
+  maxLag = 8
+): { lag: number; r: number | null } {
   let best: { lag: number; r: number | null } = { lag: 0, r: pearson(a, b) }
   for (let lag = 1; lag <= maxLag; lag++) {
     const shiftedA = a.slice(lag)
@@ -61,7 +65,10 @@ export function zeroCrossings(values: (number | null)[]): number {
   const valid = values.filter((value): value is number => value !== null && Number.isFinite(value))
   if (valid.length < 2) return 0
   const sorted = [...valid].sort((x, y) => x - y)
-  const mid = sorted.length % 2 ? sorted[Math.floor(sorted.length / 2)] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2
+  const mid =
+    sorted.length % 2
+      ? sorted[Math.floor(sorted.length / 2)]
+      : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2
   let crossings = 0
   let previousSign = 0
   for (const value of values) {
